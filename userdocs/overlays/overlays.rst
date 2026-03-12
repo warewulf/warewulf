@@ -369,7 +369,7 @@ wwclient replaces a file when its size, mode, or modification time differs
 from the overlay's copy, and a symbolic link when its target differs. Because
 rebuilding an overlay gives every file in it a new modification time, wwclient
 replaces every file of a rebuilt runtime overlay, even one whose contents have
-not changed.
+not changed (see :ref:`systemd-services`).
 
 wwclient contacts the ``ipaddr`` value from ``warewulf.conf`` by default. This
 can be overridden by specifying a ``WW_IPADDR`` environment variable, which can
@@ -704,6 +704,174 @@ systemd mounts
 Two overlays, **systemd.mount** and **systemd.swap**, configure mounted and swap
 storage based on the configuration of native file system fields. They are often
 paired with the ``mkfs`` and ``mkswap`` overlays.
+
+.. _systemd-services:
+
+systemd services
+----------------
+
+The **systemd.service** overlay generates systemd service unit files from a
+``systemd.service`` resource defined in the node or profile configuration.
+Each entry in the resource map defines one service unit (``<name>.service``),
+enabled in each target named by its ``WantedBy`` field (``multi-user.target``
+by default). Resources can only be managed with
+``wwctl node edit`` or ``wwctl profile edit``.
+
+Resource field names use systemd's native capitalization, so the resource
+definition reads like a unit file:
+
+.. code-block:: yaml
+
+   nodes:
+     n1:
+       resources:
+         systemd.service:
+           site-tuning:
+             Type: oneshot
+             After: network-online.target
+             RemainAfterExit: "yes"
+             ExecStart: /usr/local/sbin/site-tuning.sh
+             Description: Site-specific post-boot tuning
+           my-daemon:
+             ExecStart: /usr/local/bin/my-daemon --config /etc/my-daemon.conf
+             Description: Custom site daemon
+             Restart: on-failure
+
+The following fields are supported:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Field
+     - systemd section
+     - Default
+   * - *(map key)*
+     - *(unit filename: ``<key>.service``)*
+     - required
+   * - ``Description``
+     - ``[Unit]``
+     - ``Warewulf-managed service: <name>``
+   * - ``After``
+     - ``[Unit]``
+     - ``network-online.target``
+   * - ``Before``
+     - ``[Unit]``
+     - *(none)*
+   * - ``Wants``
+     - ``[Unit]``
+     - *(none)*
+   * - ``Requires``
+     - ``[Unit]``
+     - *(none)*
+   * - ``ConditionPathExists``
+     - ``[Unit]``
+     - *(none)*
+   * - ``Type``
+     - ``[Service]``
+     - *(systemd default)*
+   * - ``RemainAfterExit``
+     - ``[Service]``
+     - *(none)*
+   * - ``ExecStartPre``
+     - ``[Service]``
+     - *(none)*
+   * - ``ExecStart``
+     - ``[Service]``
+     - *(none)*
+   * - ``ExecStartPost``
+     - ``[Service]``
+     - *(none)*
+   * - ``ExecStop``
+     - ``[Service]``
+     - *(none)*
+   * - ``Restart``
+     - ``[Service]``
+     - *(none)*
+   * - ``WantedBy``
+     - ``[Install]``
+     - ``multi-user.target``
+   * - ``PathChanged``
+     - ``[Path]``
+     - *(none)*
+   * - ``PathModified``
+     - ``[Path]``
+     - *(none)*
+
+Fields not specified are omitted from the generated unit file, deferring to
+systemd's built-in defaults. ``WantedBy`` may name several targets, separated
+by spaces; the unit is enabled in each of them.
+
+To add a custom script, first write it into the node image or a site overlay,
+then reference it from the resource definition. For example:
+
+.. code-block:: shell
+
+   # Add the script to the node image
+   wwctl image exec rockylinux-9 -- bash -c \
+     'cat > /usr/local/sbin/site-tuning.sh << EOF
+   #!/bin/bash
+   sysctl -w vm.swappiness=10
+   EOF
+   chmod +x /usr/local/sbin/site-tuning.sh'
+
+   # Define the service in the profile's resources
+   wwctl profile edit default
+
+.. code-block:: yaml
+
+   default:
+     resources:
+       systemd.service:
+         site-tuning:
+           Type: oneshot
+           ExecStart: /usr/local/sbin/site-tuning.sh
+
+Add **systemd.service** to the system overlays of the nodes or profiles that
+should run the services.
+
+Acting on changed files
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A service that sets ``PathChanged`` or ``PathModified`` runs when a file
+changes, rather than at boot. For such a service, the overlay also generates a
+systemd path unit (``<name>.path``) that watches the given paths and starts the
+service, and it enables the path unit instead of the service. Each field takes a
+path or a list of paths. See ``systemd.path(5)`` for the difference between the
+two.
+
+This is a way to act on files that Warewulf updates on running nodes. For
+example, with the **chrony** overlay among the node's runtime overlays, to
+restart ``chronyd`` when it updates ``/etc/chrony.conf``:
+
+.. code-block:: yaml
+
+   default:
+     resources:
+       systemd.service:
+         chrony-restart:
+           Type: oneshot
+           ExecStart: systemctl try-restart chronyd
+           PathChanged: /etc/chrony.conf
+
+To take effect without a reboot, a watched file must be in a runtime overlay,
+which :ref:`wwclient <wwclient>` applies periodically.
+
+.. note::
+
+   The service runs whenever wwclient replaces a watched file, which is not
+   only when its contents change. wwclient replaces every file of a runtime
+   overlay after the overlay is rebuilt: by ``wwctl overlay build``, or, with
+   ``warewulf:autobuild overlays`` enabled (as in the default
+   ``warewulf.conf``), after any change to the node registry, such as
+   ``wwctl node set``. The service also runs shortly after boot, when wwclient
+   first applies the runtime overlay. Its command should therefore be safe to
+   run at any time, as ``systemctl try-restart`` is.
+
+   Watch files, not directories. Each time wwclient applies the runtime
+   overlay (every ``warewulf:update interval`` seconds), it sets the mode,
+   owner, and modification time of every directory in it, so a path unit
+   watching such a directory runs every time, whether or not anything in the
+   directory changed.
 
 mig
 ----

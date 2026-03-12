@@ -107,6 +107,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   rendering: `RenderResult` re-renders the current file's output as a new
   template, and `RenderPass` returns the current file's pass number
   (0-indexed). #2161
+- New `systemd.service` overlay generates systemd service units from a
+  `systemd.service` resource on nodes or profiles, including path units that
+  start a service when a file changes. #1134
 
 ### Changed
 
