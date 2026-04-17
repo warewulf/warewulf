@@ -103,6 +103,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   detect an outdated initramfs.
 - A security policy (`SECURITY.md`) describing supported versions and how to
   report vulnerabilities privately. #2317
+- `{{ RenderResult }}` and `{{ RenderPass }}` template functions for recursive
+  rendering: `RenderResult` re-renders the current file's output as a new
+  template, and `RenderPass` returns the current file's pass number
+  (0-indexed). #2161
 
 ### Changed
 
