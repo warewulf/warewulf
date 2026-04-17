@@ -300,7 +300,7 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 			{Name: ""},
 		},
 	}
-	renderWriter := &multiFileWriter{current: &renderState.Files[0].Buffer}
+	renderWriter := &multiFileWriter{current: renderState.Files[0]}
 	funcMap := buildTemplateFuncMap(fullPath, TemplateStruct{}, renderState, renderWriter)
 	tmpl, err := template.New(path.Base(fullPath)).Option("missingkey=default").Funcs(funcMap).ParseFiles(fullPath)
 	if err != nil {
@@ -1309,6 +1309,8 @@ type RenderedFile struct {
 	IsSymlink bool
 	Target    string
 	Buffer    bytes.Buffer
+	ReRender  bool
+	Pass      int // render pass that produced Buffer; 0 for the initial pass, incremented on each re-render of this file
 }
 
 // RenderedTemplate is the complete output of rendering a .ww template file.
@@ -1324,11 +1326,11 @@ type RenderedTemplate struct {
 }
 
 type multiFileWriter struct {
-	current *bytes.Buffer // redirected by file() and softlink() closures
+	current *RenderedFile // the file being written; redirected by file() and by re-renders
 }
 
 func (w *multiFileWriter) Write(p []byte) (n int, err error) {
-	return w.current.Write(p)
+	return w.current.Buffer.Write(p)
 }
 
 // buildTemplateFuncMap constructs the template FuncMap for a .ww template.
@@ -1338,11 +1340,8 @@ func (w *multiFileWriter) Write(p []byte) (n int, err error) {
 // supply their own isolated state.
 func buildTemplateFuncMap(fileName string, data TemplateStruct, result *RenderedTemplate, writer *multiFileWriter) template.FuncMap {
 	softlinkFn := func(target string) string {
-		if len(result.Files) > 0 {
-			last := result.Files[len(result.Files)-1]
-			last.IsSymlink = true
-			last.Target = target
-		}
+		writer.current.IsSymlink = true
+		writer.current.Target = target
 		return ""
 	}
 
@@ -1357,9 +1356,9 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 
 	// fileFn switches the active write target; returns "" so no output is emitted.
 	fileFn := func(name string) string {
-		f := &RenderedFile{Name: name}
+		f := &RenderedFile{Name: name, Pass: writer.current.Pass}
 		result.Files = append(result.Files, f)
-		writer.current = &f.Buffer
+		writer.current = f
 		return ""
 	}
 
@@ -1381,6 +1380,16 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 		return ""
 	}
 
+	renderFileAgainFn := func() string {
+		wwlog.Debug("renderFileAgain")
+		writer.current.ReRender = true
+		return ""
+	}
+
+	renderPassFn := func() int {
+		return writer.current.Pass
+	}
+
 	funcMap := template.FuncMap{
 		"Include":           templateFileInclude,
 		"IncludeFrom":       templateImageFileInclude,
@@ -1398,6 +1407,8 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 		"UniqueField":       UniqueField,
 		"SystemdEscape":     unit.UnitNameEscape,
 		"SystemdEscapePath": unit.UnitNamePathEscape,
+		"RenderResult":      renderFileAgainFn,
+		"RenderPass":        renderPassFn,
 	}
 
 	for key, value := range sprig.TxtFuncMap() {
@@ -1416,7 +1427,7 @@ func RenderTemplate(fileName string, data TemplateStruct) (*RenderedTemplate, er
 		BackupFile: true,
 		Files:      []*RenderedFile{{Name: ""}},
 	}
-	writer := &multiFileWriter{current: &result.Files[0].Buffer}
+	writer := &multiFileWriter{current: result.Files[0]}
 	funcMap := buildTemplateFuncMap(fileName, data, result, writer)
 
 	tmpl, err := template.New(path.Base(fileName)).Option("missingkey=default").Funcs(funcMap).ParseFiles(fileName)
@@ -1431,6 +1442,22 @@ func RenderTemplate(fileName string, data TemplateStruct) (*RenderedTemplate, er
 			result.WriteFile = false
 		} else {
 			return nil, fmt.Errorf("could not execute template: %w", err)
+		}
+	}
+
+	// Re-render any files that called RenderResult. Each file loops until its
+	// re-rendered output no longer calls RenderResult, and counts its own passes.
+	// Index-based iteration is required so that file() calls inside a recursive
+	// render, which append new entries to result.Files, are also visited.
+	for i := 0; i < len(result.Files); i++ {
+		f := result.Files[i]
+		for f.ReRender {
+			f.ReRender = false
+			f.Pass++
+			writer.current = f
+			if err := f.recursiveRender(data, result, writer); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -1466,4 +1493,25 @@ func (overlay Overlay) GetFiles() (files []string, err error) {
 		return nil
 	})
 	return
+}
+
+func (currentFile *RenderedFile) recursiveRender(data TemplateStruct, result *RenderedTemplate, writer *multiFileWriter) error {
+	funcMap := buildTemplateFuncMap(currentFile.Name, data, result, writer)
+	content := currentFile.Buffer.String()
+	currentFile.Buffer.Reset()
+	tmpl, err := template.New(currentFile.Name).Option("missingkey=default").Funcs(funcMap).Parse(content)
+	if err != nil {
+		return fmt.Errorf("could not recursively parse template: %v", err)
+	}
+	if err = tmpl.Execute(writer, data); err != nil {
+		if errors.Is(err, errAbort) {
+			// abort() halts execution at the call site; content up to that point
+			// is preserved in result.Files[0].Buffer for debugging via overlay show / API.
+			result.WriteFile = false
+		} else {
+			return fmt.Errorf("could not execute template: %w", err)
+		}
+	}
+
+	return nil
 }
