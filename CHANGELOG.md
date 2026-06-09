@@ -107,6 +107,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   rendering: `RenderResult` re-renders the current file's output as a new
   template, and `RenderPass` returns the current file's pass number
   (0-indexed). #2161
+- deb packages for Ubuntu 24.04, Ubuntu 26.04 and Debian 13. #867
 
 ### Changed
 

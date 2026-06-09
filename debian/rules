@@ -1,0 +1,65 @@
+#!/usr/bin/make -f
+
+export DH_VERBOSE = 1
+export PATH := /usr/lib/go-1.26/bin:$(PATH)
+
+MAKEVARS = \
+	OFFLINE_BUILD=1 \
+	OS=ubuntu \
+	PREFIX=/usr \
+	BINDIR=/usr/bin \
+	SYSCONFDIR=/etc \
+	DATADIR=/usr/share \
+	MANDIR=/usr/share/man \
+	DOCDIR=/usr/share/doc \
+	LOCALSTATEDIR=/var/lib \
+	CACHEDIR=/var/cache \
+	SRVDIR=/srv \
+	SYSTEMDDIR=/usr/lib/systemd/system \
+	BASHCOMPDIR=/etc/bash_completion.d \
+	FIREWALLDDIR=/usr/lib/firewalld/services \
+	WWCLIENTDIR=/warewulf \
+	IPXESOURCE=/usr/share/ipxe \
+	DRACUTMODDIR=/usr/lib/dracut/modules.d \
+	SOSPLUGINS=/usr/lib/python3/dist-packages/sos/report/plugins
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	$(MAKE) defaults $(MAKEVARS)
+
+override_dh_auto_build:
+	$(MAKE) build docs $(MAKEVARS)
+
+override_dh_auto_install:
+	$(MAKE) install install-sos DESTDIR=$(CURDIR)/debian/tmp $(MAKEVARS)
+
+override_dh_install:
+	dh_install --sourcedir=debian/tmp
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(MAKE) test $(MAKEVARS)
+endif
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --exclude=overlays/wwclient
+
+# Not `make clean`: its cleandist target would delete LICENSE_DEPENDENCIES.md
+# and third-party/, which come from the dist tarball and cannot be regenerated
+# in an offline build.
+override_dh_auto_clean:
+	$(MAKE) cleanconfig cleantest cleanbin cleandocs cleanmake $(MAKEVARS)
+
+# Keep the modes `make install` sets on overlay templates (e.g. 0600 ssh host
+# key templates, 0750 host overlay rootfs directories).
+override_dh_fixperms:
+	dh_fixperms --exclude usr/share/warewulf/overlays
+
+# Like the RPM: do not enable or start warewulfd on install; restart it on
+# upgrade only if it is enabled or running.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable

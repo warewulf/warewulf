@@ -29,6 +29,7 @@ jobs:
       needs-build: ${{ steps.commits.outputs.needs-build }}
       commits: ${{ steps.commits.outputs.commits }}
       version: ${{ steps.version.outputs.version }}
+      date: ${{ steps.version.outputs.date }}
 
     steps:
       - name: Checkout Code
@@ -76,6 +77,8 @@ jobs:
           VERSION=$(make version)
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
           echo "Version: ${VERSION}"
+          # Dates the build's debian/changelog entry, for reproducible debs
+          echo "date=$(git log -1 --format=%cD)" >> $GITHUB_OUTPUT
 
       - name: Upload spec
         uses: actions/upload-artifact@v4
@@ -184,8 +187,90 @@ jobs:
       - name: Build the Docker image
         run: docker build . --file Dockerfile --no-cache --pull
 
+  debs:
+    needs: dist
+    if: >-
+      github.event_name == 'push'
+      || inputs.force
+      || needs.dist.outputs.needs-build == 'true'
+    name: Build DEBs
+    runs-on: ${{ matrix.runs-on }}
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        dist: [ubuntu24.04, ubuntu26.04, debian13]
+        include:
+          - dist: ubuntu24.04
+            image: ubuntu:24.04
+          - dist: ubuntu26.04
+            image: ubuntu:26.04
+          - dist: debian13
+            image: debian:trixie
+          # The arch-independent packages (warewulf-dracut, warewulf-sos)
+          # are built on x86_64 only.
+          - arch: x86_64
+            runs-on: ubuntu-24.04
+            build: --build=binary
+          - arch: aarch64
+            runs-on: ubuntu-24.04-arm
+            build: --build=any
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # Debian builds a -dbgsym package automatically; Ubuntu does not.
+      # Keep the release assets the same on every distribution.
+      DEB_BUILD_OPTIONS: noautodbgsym
+    steps:
+      - name: Enable the Go 1.26 repository
+        run: |
+          . /etc/os-release
+          apt-get update
+          if [ "${ID}" = ubuntu ]; then
+            apt-get install -y --no-install-recommends \
+              software-properties-common ca-certificates gnupg
+            add-apt-repository -y ppa:longsleep/golang-backports
+          else
+            echo "deb http://deb.debian.org/debian ${VERSION_CODENAME}-backports main" \
+              >/etc/apt/sources.list.d/backports.list
+          fi
+          apt-get update
+
+      - name: Download dist
+        uses: actions/download-artifact@v4
+        with:
+          name: warewulf-dist
+
+      - name: Unpack source
+        run: |
+          VERSION='${{ needs.dist.outputs.version }}'
+          mkdir -p build
+          cp warewulf-${VERSION}.tar.gz build/warewulf_${VERSION}.orig.tar.gz
+          tar -C build -xzf build/warewulf_${VERSION}.orig.tar.gz
+
+      - name: Install build dependencies
+        run: |
+          apt-get build-dep -y --no-install-recommends \
+            ./build/warewulf-${{ needs.dist.outputs.version }}
+
+      - name: Build DEBs
+        run: |
+          VERSION='${{ needs.dist.outputs.version }}'
+          cd build/warewulf-${VERSION}
+          scripts/gen-deb-changelog.sh "${VERSION}" '${{ needs.dist.outputs.date }}' debian/changelog
+          dpkg-buildpackage -us -uc ${{ matrix.build }}
+
+      - name: Upload DEBs
+        uses: actions/upload-artifact@v4
+        with:
+          name: warewulf-debs-${{ matrix.dist }}-${{ matrix.arch }}
+          retention-days: 7
+          path: |
+            build/*.deb
+
   release:
-    needs: [dist, rpms]
+    needs: [dist, rpms, debs]
     if: >-
       github.event_name == 'push'
       || inputs.force
@@ -211,12 +296,12 @@ jobs:
           # and its tag. Without this an empty download would destroy the good
           # nightly and only be caught by the create step afterwards, leaving no
           # release at all. Unmatched globs make ls exit non-zero.
-          ls -l artifacts/*.tar.gz artifacts/*.rpm
+          ls -l artifacts/*.tar.gz artifacts/*.rpm artifacts/*.deb
 
       - name: Skip nightly release (not the default branch)
         if: github.event_name != 'push' && env.IS_NIGHTLY != 'true'
         run: |
-          echo "::notice::Built RPMs from ${{ github.ref_name }} but did not publish:" \
+          echo "::notice::Built packages from ${{ github.ref_name }} but did not publish:" \
                "the nightly release only tracks ${{ github.event.repository.default_branch }}."
 
       - name: Delete previous release (nightly)
@@ -233,6 +318,7 @@ jobs:
           gh release create "${{ github.ref_name }}" \
             artifacts/*.tar.gz \
             artifacts/*.rpm \
+            artifacts/*.deb \
             --repo ${{ github.repository }} \
             --title "${{ github.ref_name }}" \
             --draft
@@ -244,6 +330,7 @@ jobs:
           gh release create "nightly" \
             artifacts/*.tar.gz \
             artifacts/*.rpm \
+            artifacts/*.deb \
             --repo ${{ github.repository }} \
             --target "${{ github.sha }}" \
             --title "nightly" \
