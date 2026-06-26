@@ -13,6 +13,13 @@ case "$1" in
         if [ -f /etc/warewulf/auth.conf ]; then
             chmod 0600 /etc/warewulf/auth.conf
         fi
+        # dnsmasq is configured before this package, while
+        # /etc/dnsmasq.d/warewulf.conf is still a .dpkg-new file that dnsmasq
+        # ignores, so it may have failed on port 53 next to systemd-resolved.
+        # Start it again now that bind-dynamic is in place.
+        if [ -d /run/systemd/system ] && systemctl is-failed --quiet dnsmasq.service; then
+            deb-systemd-invoke restart dnsmasq.service || true
+        fi
         ;;
 esac
 

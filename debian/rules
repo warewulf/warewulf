@@ -19,7 +19,7 @@ MAKEVARS = \
 	BASHCOMPDIR=/etc/bash_completion.d \
 	FIREWALLDDIR=/usr/lib/firewalld/services \
 	WWCLIENTDIR=/warewulf \
-	IPXESOURCE=/usr/share/ipxe \
+	IPXESOURCE=/usr/lib/ipxe \
 	DRACUTMODDIR=/usr/lib/dracut/modules.d \
 	SOSPLUGINS=/usr/lib/python3/dist-packages/sos/report/plugins
 
@@ -34,6 +34,8 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	$(MAKE) install install-sos DESTDIR=$(CURDIR)/debian/tmp $(MAKEVARS)
+	install -m 0644 etc/warewulf.conf-debian $(CURDIR)/debian/tmp/etc/warewulf/warewulf.conf
+	install -D -m 0644 debian/dnsmasq-warewulf.conf $(CURDIR)/debian/tmp/etc/dnsmasq.d/warewulf.conf
 
 override_dh_install:
 	dh_install --sourcedir=debian/tmp

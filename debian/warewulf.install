@@ -1,5 +1,6 @@
 usr/bin/wwctl
 etc/warewulf
+etc/dnsmasq.d/warewulf.conf
 etc/bash_completion.d/wwctl
 etc/logrotate.d/warewulfd.conf
 usr/lib/systemd/system/warewulfd.service

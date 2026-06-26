@@ -107,7 +107,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   rendering: `RenderResult` re-renders the current file's output as a new
   template, and `RenderPass` returns the current file's pass number
   (0-indexed). #2161
-- deb packages for Ubuntu 24.04, Ubuntu 26.04 and Debian 13. #867
+- deb packages for Ubuntu 24.04, Ubuntu 26.04 and Debian 13. They use dnsmasq
+  for DHCP and TFTP and the iPXE binaries from the distribution's `ipxe`
+  package in `/usr/lib/ipxe`; these are also the compiled-in defaults when
+  building on Debian or Ubuntu. #867
 
 ### Changed
 
@@ -245,6 +248,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- The `90wwinit` dracut module now waits for the network on images that use
+  `systemd-networkd` (or any non-NetworkManager configuration). Previously
+  only NetworkManager got a readiness gate (via `nm-wait-online`), so the
+  initramfs could try to fetch the Warewulf image before the network was up.
+  #867
 
 ### Dependencies
 
