@@ -437,6 +437,12 @@ example, ``initramfs-5.14.0-741.24.1.el9_9.0.1.x86_64.img`` matches kernel
 version ``5.14.0-741.24.1``. This image is loaded by iPXE (or GRUB) which
 directs dracut to fetch the node's image during boot.
 
+The wwinit module fetches the system and runtime overlays from a privileged
+(< 1024) TCP port, so the two-stage boot works when ``warewulf:secure``
+includes ``system``. Single-stage iPXE and GRUB boots cannot do this. Rebuild
+any initramfs built with an earlier ``warewulf-dracut`` package before
+securing ``system``.
+
 The wwinit module provisions to tmpfs. By default, tmpfs is permitted to use up
 to 50% of physical memory. This size limit may be adjusted using the kernel
 argument ``wwinit.tmpfs.size``. (This parameter is passed to the ``size`` option
