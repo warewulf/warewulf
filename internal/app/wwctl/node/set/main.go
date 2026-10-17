@@ -5,8 +5,10 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/hostlist"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/tpm"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
@@ -63,6 +65,11 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 		}
 
 		changed := cmd.Flags().Changed
+		if changed("tpm") && util.BoolP(vars.nodeConf.TpmP) {
+			for _, warning := range tpm.ServerWarnings(warewulfconf.Get()) {
+				wwlog.Warn("%s", warning)
+			}
+		}
 		nodeChanges := map[string][]node.Change{}
 		for _, nId := range args {
 			wwlog.Debug("evaluating node: %s", nId)
