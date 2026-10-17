@@ -61,8 +61,8 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 
 		changed := cmd.Flags().Changed
 		if changed("tpm") && util.BoolP(vars.profileConf.TpmP) {
-			for _, warning := range tpm.ServerWarnings(warewulfconf.Get()) {
-				wwlog.Warn("%s", warning)
+			for _, problem := range tpm.ServerProblems(warewulfconf.Get()) {
+				wwlog.Warn("%s", problem.Message)
 			}
 		}
 		profileChanges := map[string][]node.Change{}
