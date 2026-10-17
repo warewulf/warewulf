@@ -60,7 +60,7 @@ func HandleRuntimeOverlay(w http.ResponseWriter, req *http.Request) {
 		sendResponse(w, req, "", "", nil, ctx)
 		return
 	}
-	if ctx.remoteNode.TpmEnabled() && (ctx.tpm.GetSecret() == "" || ctx.tpm.GetSecret() != ctx.rinfo.tpmsecret) {
+	if ctx.remoteNode.Tpm() && ctx.conf.Warewulf.TLSEnabled() && (ctx.tpm.GetSecret() == "" || ctx.tpm.GetSecret() != ctx.rinfo.tpmsecret) {
 		w.WriteHeader(http.StatusUnauthorized)
 		wwlog.Denied("incorrect tpm secret for node %s:", ctx.remoteNode.Id())
 		updateStatus(&NodeStatus{
