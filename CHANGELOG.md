@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
   reads `warewulf.conf`. #2228
 
+### Changed
+
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
+  halts or drops to its emergency shell; in a single-stage boot, the node
+  reboots after one minute and retries. Previously the failure was ignored and
+  boot continued. #2089 #2337
+
 ### Fixed
 
 - The `warewulf` firewalld service now opens the default TLS port (9874), so
