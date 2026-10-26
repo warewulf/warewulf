@@ -98,6 +98,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
 - dhcpd sites with `grubboot` disabled now answer HTTP boot clients; put PXE
   ahead of HTTP in the firmware boot order to stay on iPXE. #2231
+- warewulfd serves provisioning files only from within their directories, so
+  node settings such as `image name` or `ipxe template` can no longer select
+  files elsewhere. Kernels, initramfs images, and bootloaders are served only
+  from the node's own image rootfs. Symlinks that lead outside these
+  directories are not followed; an image directory may itself be a symlink or
+  a bind mount.
+- Image names `.` and `..` are rejected as invalid.
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk during dracut. Previously the
+  failure was ignored and boot continued.
 
 ### Fixed
 
