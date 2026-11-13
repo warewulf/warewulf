@@ -507,13 +507,13 @@ The dependencies and their licenses are as follows:
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://cs.opensource.google/go/x/sys/+/v0.49.0:LICENSE>
+**License URL:** <https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE>
 
 ## golang.org/x/term
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://cs.opensource.google/go/x/term/+/v0.47.0:LICENSE>
+**License URL:** <https://cs.opensource.google/go/x/term/+/v0.48.0:LICENSE>
 
 ## golang.org/x/text
 
