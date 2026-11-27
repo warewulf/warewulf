@@ -2,15 +2,19 @@ package info
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/app/wwctl/table"
+	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/overlay"
+	"github.com/warewulf/warewulf/internal/pkg/vault"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 	"golang.org/x/exp/maps"
 )
@@ -51,8 +55,27 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	varFields := ov.ParseVarFields(filePath)
-	if varFields == nil {
+	overlayFile := ov.File(filePath)
+	noPassword, err := encryptedTemplateWithoutSource(overlayFile)
+	if err != nil {
+		return err
+	}
+	if noPassword && Render {
+		return fmt.Errorf("could not render %s: no vault password source configured; %s", filePath, overlay.PasswordSourceHint)
+	}
+	if noPassword {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+			"%s is encrypted as a whole, so its variables cannot be listed without a vault password; %s, or run wwctl vault decrypt --file.\n",
+			filePath, overlay.PasswordSourceHint)
+	}
+
+	// An encrypted template cannot be parsed without its password. Without a
+	// source there is nothing to list, so continue with no variables rather
+	// than let ParseVarFields report a decryption failure.
+	var varFields map[string]overlay.FieldInfo
+	if noPassword {
+		varFields = map[string]overlay.FieldInfo{}
+	} else if varFields = ov.ParseVarFields(filePath); varFields == nil {
 		return fmt.Errorf("could not parse variables for %s in overlay %s", filePath, overlayName)
 	}
 	commentMap := ov.ParseCommentVars(filePath)
@@ -65,6 +88,31 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	return printStaticTable(cmd, varFields, commentMap)
+}
+
+// encryptedTemplateWithoutSource reports whether the template content is a
+// complete whole-file ciphertext and no vault password source is configured.
+// A source that is configured but broken is returned as an error.
+func encryptedTemplateWithoutSource(path string) (bool, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false, nil // ParseVarFields reports unreadable files
+	}
+	if !vault.IsCiphertext(strings.TrimSpace(string(content))) {
+		return false, nil
+	}
+
+	var configFile string
+	if conf := config.Get(); conf.Warewulf != nil {
+		configFile = conf.Warewulf.VaultPasswordFile
+	}
+	if _, err := vault.LoadPasswords("", configFile); err != nil {
+		if errors.Is(err, vault.ErrNoPasswordSource) {
+			return true, nil
+		}
+		return false, fmt.Errorf("reading vault passwords for %s: %w", path, err)
+	}
+	return false, nil
 }
 
 func printStaticTable(cmd *cobra.Command, varFields map[string]overlay.FieldInfo, commentMap map[string]string) error {
