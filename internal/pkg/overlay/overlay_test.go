@@ -11,10 +11,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/util"
+	"github.com/warewulf/warewulf/internal/pkg/vault"
 
 	"github.com/cavaliergopher/cpio"
 )
@@ -1166,5 +1168,405 @@ func readCpio(name string) (headers map[string]*cpio.Header, err error) {
 			return headers, err
 		}
 		headers[header.Name] = header
+	}
+}
+
+func Test_RenderTemplate_DecryptResources(t *testing.T) {
+	const password = "correct horse battery staple"
+	const plaintext = "s3cret-v4lue"
+
+	ciphertext, err := vault.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	otherCiphertext, err := vault.Encrypt("production", "other-s3cret",
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	// Guarded lookups, as documented: a missing resource must become a
+	// decryption error rather than an "index of nil pointer" template error.
+	const resourceTemplate = `{{- $ciphertext := "" -}}
+{{- with .Resources -}}
+{{- with index . "vault" -}}
+{{- $ciphertext = index . "db_password" -}}
+{{- end -}}
+{{- end -}}
+DB_PASSWORD={{ decrypt $ciphertext }}`
+
+	tests := []struct {
+		name      string
+		nodesConf string
+		node      string
+		template  string
+		want      string
+		wantErr   error
+	}{
+		{
+			name: "ciphertext inherited from a profile",
+			nodesConf: fmt.Sprintf(`
+nodeprofiles:
+  db-nodes:
+    resources:
+      vault:
+        db_password: '%s'
+nodes:
+  node001:
+    profiles:
+      - db-nodes
+`, ciphertext),
+			node:     "node001",
+			template: resourceTemplate,
+			want:     "DB_PASSWORD=" + plaintext,
+		},
+		{
+			name: "ciphertext set on the node",
+			nodesConf: fmt.Sprintf(`
+nodeprofiles: {}
+nodes:
+  node001:
+    resources:
+      vault:
+        db_password: '%s'
+`, ciphertext),
+			node:     "node001",
+			template: resourceTemplate,
+			want:     "DB_PASSWORD=" + plaintext,
+		},
+		{
+			name: "node value takes precedence over profile",
+			nodesConf: fmt.Sprintf(`
+nodeprofiles:
+  db-nodes:
+    resources:
+      vault:
+        db_password: '%s'
+nodes:
+  node001:
+    profiles:
+      - db-nodes
+    resources:
+      vault:
+        db_password: '%s'
+`, otherCiphertext, ciphertext),
+			node:     "node001",
+			template: resourceTemplate,
+			want:     "DB_PASSWORD=" + plaintext,
+		},
+		{
+			// Different nodes may carry different ciphertexts, so the same
+			// template renders a different plaintext per node.
+			name: "two nodes decrypt different ciphertexts",
+			nodesConf: fmt.Sprintf(`
+nodeprofiles: {}
+nodes:
+  node001:
+    resources:
+      vault:
+        db_password: '%s'
+  node002:
+    resources:
+      vault:
+        db_password: '%s'
+`, ciphertext, otherCiphertext),
+			node:     "node001",
+			template: resourceTemplate,
+			want:     "DB_PASSWORD=" + plaintext,
+		},
+		{
+			name: "node without resources fails decryption",
+			nodesConf: `
+nodeprofiles: {}
+nodes:
+  node001: {}
+`,
+			node:     "node001",
+			template: resourceTemplate,
+			wantErr:  vault.ErrMalformedCiphertext,
+		},
+		{
+			name: "wrong password propagates as an error",
+			nodesConf: fmt.Sprintf(`
+nodeprofiles: {}
+nodes:
+  node001:
+    resources:
+      vault:
+        db_password: '%s'
+`, ciphertext),
+			node:     "node001",
+			template: resourceTemplate,
+			wantErr:  vault.ErrAuthentication,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantErr == vault.ErrAuthentication {
+				t.Setenv(vault.PasswordsEnvVar, `{"production": "the wrong password"}`)
+			} else {
+				t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+			}
+
+			env := testenv.New(t)
+			defer env.RemoveAll()
+
+			env.WriteFile("etc/warewulf/nodes.conf", tt.nodesConf)
+
+			nodeDB, err := node.New()
+			require.NoError(t, err)
+
+			nodeData, err := nodeDB.GetNode(tt.node)
+			require.NoError(t, err)
+
+			allNodes, err := nodeDB.FindAllNodes()
+			require.NoError(t, err)
+
+			tstruct, err := InitStruct("test-overlay", nodeData, allNodes)
+			require.NoError(t, err)
+
+			env.WriteFile("test.ww", tt.template)
+			rt, err := RenderTemplate(env.GetPath("test.ww"), tstruct)
+
+			if tt.wantErr != nil {
+				require.Error(t, err)
+				assert.Nil(t, rt)
+				assert.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, rt.Files[0].Buffer.String())
+		})
+	}
+}
+
+func Test_readTemplateSource(t *testing.T) {
+	const password = "correct horse battery staple"
+
+	newCiphertext := func(t *testing.T, plaintext string) string {
+		t.Helper()
+		ciphertext, err := vault.Encrypt("production", plaintext,
+			map[string]string{"production": password})
+		require.NoError(t, err)
+		return ciphertext
+	}
+
+	t.Run("plaintext is returned verbatim", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		const source = "NODE={{ .Id }}\n\n"
+		env.WriteFile("app.conf.ww", source)
+
+		got, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		require.NoError(t, err)
+		assert.Equal(t, source, got, "plaintext must not be trimmed")
+	})
+
+	t.Run("encrypted template is decrypted", func(t *testing.T) {
+		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		const source = "NODE={{ .Id }}\nDB_USER=admin\n"
+		env.WriteFile("app.conf.ww", newCiphertext(t, source)+"\n")
+
+		got, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		require.NoError(t, err)
+		assert.Equal(t, source, got)
+	})
+
+	t.Run("surrounding whitespace is tolerated", func(t *testing.T) {
+		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		env.WriteFile("app.conf.ww", "\n  "+newCiphertext(t, "x")+"  \n\n")
+
+		got, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		require.NoError(t, err)
+		assert.Equal(t, "x", got)
+	})
+
+	t.Run("incomplete envelope is an error", func(t *testing.T) {
+		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		env.WriteFile("app.conf.ww", "WWVAULT[v1:production:abc\n")
+
+		_, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		assert.ErrorIs(t, err, vault.ErrMalformedCiphertext)
+	})
+
+	t.Run("nested whole-file encryption is rejected", func(t *testing.T) {
+		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		env.WriteFile("app.conf.ww", newCiphertext(t, newCiphertext(t, "x"))+"\n")
+
+		_, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "nested whole-file encryption")
+	})
+
+	t.Run("missing password source", func(t *testing.T) {
+		t.Setenv(vault.PasswordsEnvVar, "")
+		t.Setenv(vault.PasswordFileEnvVar, "")
+		require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
+
+		env := testenv.New(t)
+		defer env.RemoveAll()
+
+		env.WriteFile("app.conf.ww", newCiphertext(t, "x")+"\n")
+
+		_, err := readTemplateSource(env.GetPath("app.conf.ww"))
+		assert.ErrorIs(t, err, vault.ErrPasswordSource)
+		assert.ErrorIs(t, err, vault.ErrNoPasswordSource)
+		assert.Contains(t, err.Error(), "vault password file",
+			"the hint must name the configuration setting")
+		assert.Contains(t, err.Error(), vault.PasswordFileEnvVar)
+	})
+}
+
+func Test_VaultPasswordFile(t *testing.T) {
+	const password = "correct horse battery staple"
+	const plaintext = "s3cret-v4lue"
+
+	ciphertext, err := vault.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+
+	env.WriteFile("passwords.json", `{"production": "`+password+`"}`)
+	require.NoError(t, os.Chmod(env.GetPath("passwords.json"), 0o600))
+	env.WriteFile("with-function.ww", `DB_PASSWORD={{ decrypt "`+ciphertext+`" }}`)
+	env.WriteFile("whole-file.ww", ciphertext+"\n")
+
+	conf := warewulfconf.Get()
+	old := conf.Warewulf.VaultPasswordFile
+	conf.Warewulf.VaultPasswordFile = env.GetPath("passwords.json")
+	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+
+	t.Setenv(vault.PasswordsEnvVar, "")
+	t.Setenv(vault.PasswordFileEnvVar, "")
+
+	rendered, err := RenderTemplate(env.GetPath("with-function.ww"), TemplateStruct{})
+	require.NoError(t, err)
+	assert.Equal(t, "DB_PASSWORD="+plaintext, rendered.Files[0].Buffer.String())
+
+	source, err := readTemplateSource(env.GetPath("whole-file.ww"))
+	require.NoError(t, err)
+	assert.Equal(t, plaintext, source)
+}
+
+func Test_BuildOverlayIndir_EncryptedTemplate(t *testing.T) {
+	const password = "correct horse battery staple"
+	const plaintext = "DB_HOST=localhost\n"
+
+	ciphertext, err := vault.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	setup := func(t *testing.T) *testenv.TestEnv {
+		t.Helper()
+		env := testenv.New(t)
+		t.Cleanup(env.RemoveAll)
+
+		env.WriteFile("var/lib/warewulf/overlays/o1/rootfs/app.conf.ww", ciphertext+"\n")
+		env.MkdirAll("/image")
+
+		passwordFile := filepath.Join(env.BaseDir, "passwords.json")
+		require.NoError(t, os.WriteFile(passwordFile, []byte(`{"production": "`+password+`"}`), 0o600))
+		return env
+	}
+
+	t.Run("WW_VAULT_PASSWORD_FILE", func(t *testing.T) {
+		env := setup(t)
+		t.Setenv(vault.PasswordFileEnvVar, env.GetPath("passwords.json"))
+		t.Setenv(vault.PasswordsEnvVar, "")
+
+		require.NoError(t, BuildOverlayIndir(node.Node{}, nil, []string{"o1"}, env.GetPath("/image")))
+		assert.Equal(t, plaintext, env.ReadFile("/image/app.conf"))
+	})
+
+	t.Run("warewulf.conf", func(t *testing.T) {
+		env := setup(t)
+		env.WriteFile("etc/warewulf/warewulf.conf",
+			"warewulf:\n  vault password file: "+env.GetPath("passwords.json")+"\n")
+		env.Configure()
+		t.Setenv(vault.PasswordFileEnvVar, "")
+		t.Setenv(vault.PasswordsEnvVar, "")
+
+		require.NoError(t, BuildOverlayIndir(node.Node{}, nil, []string{"o1"}, env.GetPath("/image")))
+		assert.Equal(t, plaintext, env.ReadFile("/image/app.conf"))
+	})
+}
+
+func Test_RenderTemplate_EncryptedTemplate(t *testing.T) {
+	const password = "correct horse battery staple"
+
+	tests := map[string]struct {
+		source  string
+		env     string
+		want    string
+		wantErr error
+	}{
+		"renders the decrypted template": {
+			source: "NODE={{ .Id }}\nDB_HOST=localhost\n",
+			env:    `{"production": "` + password + `"}`,
+			want:   "NODE=node001\nDB_HOST=localhost\n",
+		},
+		"wrong password": {
+			source:  "NODE={{ .Id }}\n",
+			env:     `{"production": "the wrong password"}`,
+			wantErr: vault.ErrAuthentication,
+		},
+		"missing password source": {
+			source:  "NODE={{ .Id }}\n",
+			env:     "",
+			wantErr: vault.ErrPasswordSource,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(vault.PasswordsEnvVar, tt.env)
+			if tt.env == "" {
+				require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
+			}
+
+			env := testenv.New(t)
+			defer env.RemoveAll()
+
+			ciphertext, err := vault.Encrypt("production", tt.source,
+				map[string]string{"production": password})
+			require.NoError(t, err)
+			env.WriteFile("app.conf.ww", ciphertext+"\n")
+
+			rt, err := RenderTemplate(env.GetPath("app.conf.ww"),
+				TemplateStruct{Id: "node001"})
+
+			if tt.wantErr != nil {
+				require.Error(t, err)
+				assert.Nil(t, rt)
+				assert.ErrorIs(t, err, tt.wantErr)
+				// Neither the ciphertext nor a source fragment may reach the
+				// error text, which ends up in logs.
+				assert.NotContains(t, err.Error(), "WWVAULT[")
+				assert.NotContains(t, err.Error(), "NODE=")
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, rt.Files[0].Buffer.String())
+		})
 	}
 }

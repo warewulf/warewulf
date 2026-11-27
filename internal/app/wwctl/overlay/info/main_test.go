@@ -3,11 +3,15 @@ package info
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
+	"github.com/warewulf/warewulf/internal/pkg/vault"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
@@ -541,6 +545,109 @@ func TestOverlayInfoMissingNode(t *testing.T) {
 
 	_, err := executeInfoCommand("--node", "missing", "test-overlay", "test.ww")
 	assert.ErrorContains(t, err, "could not get node missing")
+}
+
+func TestOverlayInfoEncryptedTemplateNoSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(vault.PasswordsEnvVar, "")
+	t.Setenv(vault.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.VaultPasswordFile
+	conf.Warewulf.VaultPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+
+	ciphertext, err := vault.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	cmd := GetCommand()
+	stdout := new(bytes.Buffer)
+	stderr := new(bytes.Buffer)
+	cmd.SetOut(stdout)
+	cmd.SetErr(stderr)
+	wwlog.SetLogWriter(stderr)
+	cmd.SetArgs([]string{"test-overlay", "secret.ww"})
+
+	err = cmd.Execute()
+	assert.NoError(t, err)
+	assert.Contains(t, stderr.String(), "encrypted as a whole")
+	assert.Contains(t, stderr.String(), "vault password file")
+	assert.Contains(t, stderr.String(), "wwctl vault decrypt --file")
+	assert.NotContains(t, stderr.String(), "Could not read template file")
+	assert.Contains(t, stdout.String(), "VARIABLE")
+}
+
+func TestOverlayInfoEncryptedTemplateNoSourceRender(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(vault.PasswordsEnvVar, "")
+	t.Setenv(vault.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.VaultPasswordFile
+	conf.Warewulf.VaultPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+
+	ciphertext, err := vault.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	_, err = executeInfoCommand("--node", "node1", "--render", "test-overlay", "secret.ww")
+	assert.ErrorContains(t, err, "no vault password source configured")
+	assert.ErrorContains(t, err, "vault password file")
+	assert.NotContains(t, err.Error(), "could not parse variables")
+}
+
+func TestOverlayInfoEncryptedTemplateWithSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(vault.PasswordsEnvVar, "")
+	t.Setenv(vault.PasswordFileEnvVar, "")
+
+	passwordFile := filepath.Join(t.TempDir(), "vault-passwords.json")
+	assert.NoError(t, os.WriteFile(passwordFile, []byte(`{"production": "password"}`), 0o600))
+	conf := config.Get()
+	old := conf.Warewulf.VaultPasswordFile
+	conf.Warewulf.VaultPasswordFile = passwordFile
+	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+
+	ciphertext, err := vault.Encrypt("production", "{{ .Id }}\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	output, err := executeInfoCommand("test-overlay", "secret.ww")
+	assert.NoError(t, err)
+	assert.Contains(t, output, ".Id")
+	assert.NotContains(t, output, "encrypted as a whole")
+}
+
+func TestOverlayInfoInlineCiphertextWithoutSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(vault.PasswordsEnvVar, "")
+	t.Setenv(vault.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.VaultPasswordFile
+	conf.Warewulf.VaultPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+
+	ciphertext, err := vault.Encrypt("production", "hunter2",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/inline.ww",
+		`{{/* .Id: node */}}`+"\n{{ .Id }}\n{{ decrypt \""+ciphertext+"\" }}\n")
+
+	output, err := executeInfoCommand("test-overlay", "inline.ww")
+	assert.NoError(t, err)
+	assert.Contains(t, output, ".Id")
+	assert.NotContains(t, output, "encrypted as a whole")
 }
 
 func executeInfoCommand(args ...string) (string, error) {
