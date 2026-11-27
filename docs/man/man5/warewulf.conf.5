@@ -104,6 +104,18 @@ Default: true
 .IP
 
 .TP
+\fBvault password file\fP
+
+Absolute path to a JSON file mapping vault IDs to passwords for overlay
+template decryption. The file must be a regular file and must not be
+accessible by group or others; use \fBchmod 600\fP.
+
+This setting overrides the \fBWW_VAULT_PASSWORDS\fP environment variable.
+For \fBwwctl vault\fP commands, \fBWW_VAULT_PASSWORD_FILE\fP and the
+\fB--vault-password-file\fP option override this setting.
+.IP
+
+.TP
 \fBdatastore\fP
 
 The location where Warewulf caches and stores OCI data.
