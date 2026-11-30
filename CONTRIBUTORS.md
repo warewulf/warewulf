@@ -112,3 +112,4 @@
 - Daniel Summer [@dsummer](https://github.com/dsummer)
 - Ekdanai Kummee [@raven-clown](https://github.com/raven-clown)
 - Shu Yang [@MemoryController](https://github.com/MemoryController)
+- Sebastian Schmitt <sebastian.schmitt@gwdg.de>
