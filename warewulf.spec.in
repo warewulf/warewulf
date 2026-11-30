@@ -50,6 +50,9 @@ Conflicts: warewulf-provision
 Conflicts: warewulf-ipmi
 
 %if 0%{?is_suse}
+# The pre-install script creates the group that owns nodes.conf.
+Provides: group(%{wwgroup})
+Requires(pre): /usr/sbin/groupadd
 BuildRequires: distribution-release
 BuildRequires: systemd-rpm-macros
 BuildRequires: go >= 1.26.1

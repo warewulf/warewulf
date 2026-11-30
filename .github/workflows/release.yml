@@ -108,7 +108,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        dist: [el10, el9, el8, suse.lp156]
+        dist: [el10, el9, el8, suse.lp160]
         include:
           - dist: el8
             target: rocky+epel-8
@@ -116,8 +116,8 @@ jobs:
             target: rocky+epel-9
           - dist: el10
             target: rocky+epel-10
-          - dist: suse.lp156
-            target: opensuse-leap-15.6
+          - dist: suse.lp160
+            target: opensuse-leap-16.0
           - arch: x86_64
             runs-on: ubuntu-24.04
           - arch: aarch64
@@ -148,8 +148,16 @@ jobs:
           then
             root="${eol_root}"
           fi
-          mock --root="${root}" --rebuild --spec=warewulf.spec --sources=. \
-          && mock --root="${root}" --chroot -- bash -c "make -C /builddir/build/BUILD/warewulf-${{ needs.dist.outputs.version }} test"
+          mock --root="${root}" --rebuild --spec=warewulf.spec --sources=.
+          mock --root="${root}" --chroot -- bash -ec '
+            cd /builddir/build/BUILD
+            pkg="warewulf-${{ needs.dist.outputs.version }}"
+            # RPM 4.20 and newer add a per-package build directory.
+            if [ -d "${pkg}-build" ]; then
+              cd "${pkg}-build"
+            fi
+            make -C "${pkg}" test
+          '
 
       - name: Upload RPMs
         uses: actions/upload-artifact@v4

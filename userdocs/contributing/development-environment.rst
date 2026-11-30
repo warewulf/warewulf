@@ -16,7 +16,7 @@ Options include:
 * UTM
 
 A Warewulf development environment should likely use Rocky Linux 9 or openSUSE
-LEAP 15, though there are ongoing development efforts using Debian and Ubuntu as
+Leap 16.0, though there are ongoing development efforts using Debian and Ubuntu as
 well.
 
 Compiling Warewulf for a Development Server

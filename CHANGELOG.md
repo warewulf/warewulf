@@ -52,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Release RPMs for openSUSE Leap now target 16.0 on x86_64 and aarch64. #2366
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
   fields can receive values from both profiles and the node. #2163
 - `wwctl overlay show --render` now reports an error for an undefined node
