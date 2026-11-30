@@ -1,6 +1,7 @@
 package configure
 
 import (
+	"debug/pe"
 	"fmt"
 	"os"
 	"path"
@@ -76,30 +77,69 @@ func TFTP() (err error) {
 	return nil
 }
 
-func CopyShimGrub() (err error) {
-	conf := warewulfconf.Get()
-	wwlog.Debug("copy shim and grub binaries from host")
-	shimPath := image.ShimFind("")
-	if shimPath == "" {
-		return fmt.Errorf("no shim found on the host os")
+func CopyShimGrub() error {
+	tftpDir := path.Join(warewulfconf.Get().TFTP.TftpRoot, "warewulf")
+	files := make(map[string]string)
+	var defaultShim, defaultGrub string
+	for _, machine := range []uint16{pe.IMAGE_FILE_MACHINE_AMD64, pe.IMAGE_FILE_MACHINE_ARM64} {
+		shim := image.ShimFind("", machine)
+		grub := image.GrubFind("", machine)
+		if shim == "" || grub == "" {
+			if shim != "" || grub != "" {
+				wwlog.Warn("Missing shim or GRUB for PE machine %#x", machine)
+			}
+			continue
+		}
+
+		// Keep the original filenames for x86, or for ARM when it is the only pair.
+		if defaultShim == "" {
+			defaultShim, defaultGrub = shim, grub
+		}
+		switch machine {
+		case pe.IMAGE_FILE_MACHINE_AMD64:
+			files["grubx64.efi"] = grub
+		case pe.IMAGE_FILE_MACHINE_ARM64:
+			// Some shims request grub.efi, so ARM needs its own directory.
+			armDir := path.Join(tftpDir, "aarch64")
+			if err := os.MkdirAll(armDir, 0o755); err != nil {
+				return err
+			}
+			// Share the TFTP configuration warewulfd records for TPM boots.
+			if err := os.Symlink("../grub.cfg", path.Join(armDir, "grub.cfg")); err != nil && !os.IsExist(err) {
+				return err
+			}
+			files["grubaa64.efi"] = grub
+			files["aarch64/shim.efi"] = shim
+			files["aarch64/grub.efi"] = grub
+			files["aarch64/grubaa64.efi"] = grub
+		}
 	}
-	err = util.CopyFile(shimPath, path.Join(conf.TFTP.TftpRoot, "warewulf", "shim.efi"))
-	if err != nil {
-		return err
+	if defaultShim == "" {
+		// Preserve the generic boot files on installations using another EFI machine.
+		defaultShim = image.ShimFind("")
+		if defaultShim == "" {
+			return fmt.Errorf("no shim found on the host")
+		}
+		header, err := pe.Open(defaultShim)
+		if err != nil {
+			return fmt.Errorf("reading shim %s: %w", defaultShim, err)
+		}
+		_ = header.Close()
+		defaultGrub = image.GrubFind("", header.Machine)
+		if defaultGrub == "" {
+			return fmt.Errorf("no GRUB found for shim %s (PE machine %#x)", defaultShim, header.Machine)
+		}
 	}
-	_ = os.Chmod(path.Join(conf.TFTP.TftpRoot, "warewulf", "shim.efi"), 0o755)
-	grubPath := image.GrubFind("")
-	if grubPath == "" {
-		return fmt.Errorf("no grub found on host os")
-	}
-	// shim loads grubx64.efi on x86_64 and grubaa64.efi on aarch64.
-	for _, name := range []string{"grub.efi", "grubx64.efi", "grubaa64.efi"} {
-		dest := path.Join(conf.TFTP.TftpRoot, "warewulf", name)
-		if err = util.CopyFile(grubPath, dest); err != nil {
+	files["shim.efi"] = defaultShim
+	files["grub.efi"] = defaultGrub
+	for name, src := range files {
+		dst := path.Join(tftpDir, name)
+		if err := util.CopyFile(src, dst); err != nil {
 			return err
 		}
-		_ = os.Chmod(dest, 0o755)
+		if err := os.Chmod(dst, 0o755); err != nil {
+			return err
+		}
 	}
-
 	return nil
 }

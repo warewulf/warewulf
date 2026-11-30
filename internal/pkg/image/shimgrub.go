@@ -1,12 +1,16 @@
 package image
 
 import (
+	"debug/pe"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
+
+var hostRoot = "/"
 
 func shimDirs() []string {
 	return []string{
@@ -46,38 +50,36 @@ func grubNames() []string {
 /*
 find the path of the shim binary in image
 */
-func ShimFind(image string) string {
-	var image_path string
+func ShimFind(image string, machines ...uint16) string {
+	imagePath := hostRoot
 	if image != "" {
-		image_path = RootFsDir(image)
-	} else {
-		image_path = "/"
+		imagePath = RootFsDir(image)
 	}
-	wwlog.Debug("Finding shim under paths: %s", image_path)
-	return BootLoaderFindPath(image_path, shimNames, shimDirs)
+	wwlog.Debug("Finding shim under paths: %s", imagePath)
+	names := shimNames()
+	if len(machines) > 0 {
+		names = append(names, "shimaa64.efi")
+	}
+	return BootLoaderFindPath(imagePath, names, shimDirs(), machines...)
 }
 
 /*
 find a grub.efi in the used image
 */
-func GrubFind(image string) string {
-	var image_path string
+func GrubFind(image string, machines ...uint16) string {
+	imagePath := hostRoot
 	if image != "" {
-		image_path = RootFsDir(image)
-	} else {
-		image_path = "/"
+		imagePath = RootFsDir(image)
 	}
-	wwlog.Debug("Finding grub under paths: %s", image_path)
-	return BootLoaderFindPath(image_path, grubNames, grubDirs)
+	wwlog.Debug("Finding grub under paths: %s", imagePath)
+	return BootLoaderFindPath(imagePath, grubNames(), grubDirs(), machines...)
 }
 
-/*
-find the path of the shim binary in image
-*/
-func BootLoaderFindPath(cpath string, names func() []string, paths func() []string) string {
-	for _, bdir := range paths() {
+// BootLoaderFindPath finds the first matching bootloader, optionally filtering by PE machine.
+func BootLoaderFindPath(cpath string, names, paths []string, machines ...uint16) string {
+	for _, bdir := range paths {
 		wwlog.Debug("Checking directory: %s", bdir)
-		for _, bname := range names() {
+		for _, bname := range names {
 			wwlog.Debug("Checking for bootloader name: %s", path.Join(cpath, bdir, bname))
 			shimPaths, err := filepath.Glob(path.Join(cpath, bdir, bname))
 			if err != nil {
@@ -87,9 +89,21 @@ func BootLoaderFindPath(cpath string, names func() []string, paths func() []stri
 				wwlog.Debug("Checking for bootloader path: %s", shimPath)
 				// Only succeeds if shimPath exists and, if a
 				// symlink, links to a path that also exists
-				if _, err := os.Stat(shimPath); err == nil {
-					return shimPath
+				if _, err := os.Stat(shimPath); err != nil {
+					continue
 				}
+				if len(machines) > 0 {
+					binary, err := pe.Open(shimPath)
+					if err != nil {
+						wwlog.Debug("Could not read PE header from %s: %s", shimPath, err)
+						continue
+					}
+					_ = binary.Close()
+					if !slices.Contains(machines, binary.Machine) {
+						continue
+					}
+				}
+				return shimPath
 			}
 		}
 	}
