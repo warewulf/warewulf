@@ -127,11 +127,18 @@ func Manufacturer(ekCert []byte) string {
 }
 
 // FormatEventLog renders a measurement log, limited to pcrFilter if it is
-// not empty. The events are not verified.
-func FormatEventLog(log []byte, pcrFilter []int) (string, error) {
+// not empty. The events are not verified. If pcrs is not nil, each PCR's
+// events are headed by whether they replay to its value in pcrs.
+func FormatEventLog(log []byte, pcrs map[int][]byte, pcrFilter []int) (string, error) {
 	el, err := attest.ParseEventLog(log)
 	if err != nil {
 		return "", fmt.Errorf("parsing event log: %v", err)
+	}
+	var replays map[int]Replay
+	if pcrs != nil {
+		if replays, err = ReplayPCRs(log, pcrs); err != nil {
+			return "", err
+		}
 	}
 
 	events := el.Events(attest.HashSHA256)
@@ -143,16 +150,17 @@ func FormatEventLog(log []byte, pcrFilter []int) (string, error) {
 		pcrEvents[event.Index] = append(pcrEvents[event.Index], fmt.Sprintf("Type=%s Digest=%x Data=%s\n", event.Type, event.Digest, FormatEventData(event)))
 	}
 	for _, idx := range slices.Sorted(maps.Keys(pcrEvents)) {
-		if len(pcrFilter) > 0 {
-			found := false
-			for _, p := range pcrFilter {
-				if p == idx {
-					found = true
-					break
-				}
-			}
-			if !found {
-				continue
+		if len(pcrFilter) > 0 && !slices.Contains(pcrFilter, idx) {
+			continue
+		}
+		if pcrs != nil {
+			switch r, quoted := replays[idx]; {
+			case !quoted:
+				fmt.Fprintf(&sb, "PCR[%d]: not quoted (unverified)\n", idx)
+			case r.Replayed:
+				fmt.Fprintf(&sb, "PCR[%d]: replays\n", idx)
+			default:
+				fmt.Fprintf(&sb, "PCR[%d]: does not replay (unverified)\n", idx)
 			}
 		}
 		for _, ev := range pcrEvents[idx] {

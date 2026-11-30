@@ -2,6 +2,7 @@ package tpm
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -117,4 +118,114 @@ func parseEFIImageLoadPath(data []byte) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("Addr: 0x%x, Len: %d", header.LoadAddr, header.Length), nil
+}
+
+const (
+	evNoAction      = attest.EventType(0x00000003)
+	evEFIHCRTMEvent = attest.EventType(0x80000010)
+)
+
+// Replay is the result of replaying one PCR's events from an event log.
+type Replay struct {
+	// Events are the events that extended the PCR, in order.
+	Events []attest.Event
+	// Replayed reports whether Events reproduce the PCR's value.
+	Replayed bool
+}
+
+// ReplayPCRs replays the SHA-256 events of log for each PCR in pcrs. It is
+// for display, to show which events can be trusted, and is not part of
+// attestation; see VerifyEvidence.
+//
+// PCR 0 starts at the startup locality: 4 if the log has an H-CRTM event,
+// otherwise the locality of a StartupLocality event, otherwise 0.
+func ReplayPCRs(log []byte, pcrs map[int][]byte) (map[int]Replay, error) {
+	el, err := attest.ParseEventLog(log)
+	if err != nil {
+		return nil, fmt.Errorf("parsing event log: %v", err)
+	}
+	var locality byte
+	hcrtm := false
+	replays := make(map[int]Replay, len(pcrs))
+	for _, e := range el.Events(attest.HashSHA256) {
+		if _, ok := pcrs[e.Index]; !ok {
+			continue
+		}
+		if e.Type == evNoAction {
+			if e.Index == 0 && len(e.Data) == 17 && strings.HasPrefix(string(e.Data), "StartupLocality") {
+				locality = e.Data[16]
+			}
+			continue
+		}
+		if e.Index == 0 && e.Type == evEFIHCRTMEvent {
+			hcrtm = true
+		}
+		r := replays[e.Index]
+		r.Events = append(r.Events, e)
+		replays[e.Index] = r
+	}
+	if hcrtm {
+		locality = 4
+	}
+	for i, want := range pcrs {
+		r := replays[i]
+		value := make([]byte, sha256.Size)
+		if i == 0 {
+			value[len(value)-1] = locality
+		}
+		r.Replayed = true
+		for _, e := range r.Events {
+			if len(e.Digest) != sha256.Size {
+				r.Replayed = false
+				break
+			}
+			sum := sha256.Sum256(append(value, e.Digest...))
+			value = sum[:]
+		}
+		r.Replayed = r.Replayed && bytes.Equal(value, want)
+		replays[i] = r
+	}
+	return replays, nil
+}
+
+// EventChange is an event removed from or added to a PCR's events.
+type EventChange struct {
+	Added bool
+	Event attest.Event
+}
+
+// DiffEvents returns the events removed from old and added in new, in log
+// order. Events are equal if their type and digest are.
+func DiffEvents(old, new []attest.Event) []EventChange {
+	same := func(a, b attest.Event) bool { return a.Type == b.Type && bytes.Equal(a.Digest, b.Digest) }
+	// lcs[i][j] is the length of the longest common subsequence of old[i:]
+	// and new[j:].
+	lcs := make([][]int, len(old)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(new)+1)
+	}
+	for i := len(old) - 1; i >= 0; i-- {
+		for j := len(new) - 1; j >= 0; j-- {
+			if same(old[i], new[j]) {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	var changes []EventChange
+	i, j := 0, 0
+	for i < len(old) || j < len(new) {
+		switch {
+		case i < len(old) && j < len(new) && same(old[i], new[j]):
+			i, j = i+1, j+1
+		case i < len(old) && (j == len(new) || lcs[i+1][j] >= lcs[i][j+1]):
+			changes = append(changes, EventChange{Event: old[i]})
+			i++
+		default:
+			changes = append(changes, EventChange{Added: true, Event: new[j]})
+			j++
+		}
+	}
+	return changes
 }

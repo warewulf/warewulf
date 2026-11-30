@@ -252,6 +252,18 @@ func TestStoreSavesOnError(t *testing.T) {
 	assert.Equal(t, tpm.CodeEKChanged, st.LastAttempt.Code, "state is saved when fn fails")
 }
 
+func TestRecordRejected(t *testing.T) {
+	var st tpm.State
+	ev := &tpm.Evidence{EventLog: []byte("log")}
+	st.RecordRejected(&tpm.Error{Code: tpm.CodeEventLogReplay}, ev, time.Now())
+	assert.Equal(t, tpm.CodeEventLogReplay, st.LastAttempt.Code)
+	assert.Same(t, ev, st.LastAttempt.Evidence, "rejected evidence is kept")
+
+	st.Record(nil, time.Now())
+	assert.True(t, st.LastAttempt.OK())
+	assert.Nil(t, st.LastAttempt.Evidence, "a later attempt replaces it")
+}
+
 // An interrupted write leaves only a temporary file; the previous state is
 // intact.
 func TestStoreInterruptedWrite(t *testing.T) {

@@ -242,6 +242,9 @@ func TestTPMQuoteRejects(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, res.StatusCode)
 		assert.Equal(t, tpm.CodeBootFilesUnknown, errorCode(t, res))
 		assert.Equal(t, "TPM-FAIL", statusDB.Nodes["n1"].Security)
+		attempt := loadState(t).LastAttempt
+		require.NotNil(t, attempt.Evidence, "the rejected evidence is kept for diagnosis")
+		assert.NotEmpty(t, attempt.Evidence.EventLog)
 	})
 }
 

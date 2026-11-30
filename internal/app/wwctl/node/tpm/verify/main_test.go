@@ -36,7 +36,7 @@ func Test_Verify(t *testing.T) {
 
 	out, err = run("--eventlog", "--pcr", "9", "n1")
 	require.NoError(t, err)
-	assert.Contains(t, out, "PCR[9]")
+	assert.Contains(t, out, "PCR[9]: replays")
 	assert.NotContains(t, out, "PCR[0]")
 
 	// A firmware change is recorded as a candidate with a hint to approve it.
@@ -48,6 +48,7 @@ func Test_Verify(t *testing.T) {
 	assert.Contains(t, out, "n1: CANDIDATE")
 	assert.Regexp(t, `candidate: +[0-9a-f]{16}: baseline_changed, PCRs \[0\] differ`, out)
 	assert.Regexp(t, `wwctl node tpm approve n1 --candidate [0-9a-f]{16}`, out)
+	assert.Regexp(t, `PCR\[0\] changed:\n +\+ \S+ firmware update \([0-9a-f]{16}\)\n`, out, "the events that changed")
 
 	// Tampered stored evidence fails verification.
 	require.NoError(t, tpm.DefaultStore().Update("n1", func(st *tpm.State) error {
@@ -60,6 +61,33 @@ func Test_Verify(t *testing.T) {
 
 	_, err = run("--pcr", "9", "n1")
 	assert.Error(t, err, "--pcr requires --eventlog")
+}
+
+// The evidence of a failed attestation is kept as received, and shown with
+// --eventlog.
+func Test_VerifyFailedAttempt(t *testing.T) {
+	warewulfd.SetNoDaemon()
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	tpm.ResetDefaultStore()
+	defer tpm.ResetDefaultStore()
+	env.WriteFile("etc/warewulf/nodes.conf", `nodes:
+  n1:
+    tpm: true`)
+	f := tpmtest.MustNew()
+	f.ExtendSilently(tpm.PCRBootFiles, make([]byte, 32))
+	_, err := f.Attest(tpm.DefaultStore(), "n1")
+	require.Error(t, err)
+
+	out, err := run("n1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "last attest:   eventlog_replay")
+	assert.NotContains(t, out, "as received")
+
+	out, err = run("--eventlog", "n1")
+	require.NoError(t, err)
+	assert.Contains(t, out, "last attempt's event log, as received (unverified):")
+	assert.Contains(t, out, "PCR[9]: does not replay (unverified)")
 }
 
 // Evidence behind a secret the node hasn't used is unproven, and evidence

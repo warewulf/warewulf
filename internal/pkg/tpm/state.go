@@ -56,7 +56,10 @@ type Enrollment struct {
 	EKCert        []byte         `json:"ek_cert,omitempty"`
 	EKFingerprint string         `json:"ek_fingerprint"`
 	Baseline      map[int][]byte `json:"baseline"`
-	At            time.Time      `json:"at"`
+	// EventLog is the event log of the attestation the baseline came from,
+	// kept to show which events changed in a later candidate.
+	EventLog []byte    `json:"event_log,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 // Candidate is attestation evidence that verified but differs from the
@@ -101,6 +104,9 @@ type Attempt struct {
 	At     time.Time `json:"at"`
 	Code   Code      `json:"code,omitempty"` // empty on success
 	Detail string    `json:"detail,omitempty"`
+	// Evidence is what a node sent in an attestation that failed
+	// verification, kept as received for diagnosis. It is unverified.
+	Evidence *Evidence `json:"evidence,omitempty"`
 }
 
 // OK reports whether the attempt succeeded.
@@ -153,6 +159,7 @@ func (s *State) Evaluate(ev *Evidence, v *Verified, now time.Time) (*Enrollment,
 		EKCert:        ev.EKCert,
 		EKFingerprint: v.EKFingerprint,
 		Baseline:      BaselineOf(v.PCRs),
+		EventLog:      ev.EventLog,
 		At:            now,
 	}
 	if s.Enrolled == nil {
@@ -321,6 +328,13 @@ func (s *State) Record(err error, now time.Time) {
 		a.Detail = err.Error()
 	}
 	s.LastAttempt = a
+}
+
+// RecordRejected notes an attestation whose evidence ev failed verification
+// with err, keeping ev for diagnosis.
+func (s *State) RecordRejected(err error, ev *Evidence, now time.Time) {
+	s.Record(err, now)
+	s.LastAttempt.Evidence = ev
 }
 
 // Status summarizes s for display.

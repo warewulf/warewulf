@@ -41,7 +41,13 @@ func CobraRunE(cmd *cobra.Command, args []string, jsonFlag bool) error {
 		if err != nil {
 			return err
 		}
-		s := NodeTpmStatus{Node: id, State: st.Status(), LastAttempt: st.LastAttempt, Secret: st.SecretStatus()}
+		s := NodeTpmStatus{Node: id, State: st.Status(), Secret: st.SecretStatus()}
+		if a := st.LastAttempt; a != nil {
+			// The evidence of a failed attempt is for wwctl node tpm verify.
+			last := *a
+			last.Evidence = nil
+			s.LastAttempt = &last
+		}
 		if e := st.Enrolled; e != nil {
 			s.Manufacturer, s.EKFingerprint = tpm.Manufacturer(e.EKCert), e.EKFingerprint
 		}

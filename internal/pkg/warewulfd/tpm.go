@@ -99,7 +99,7 @@ func handleTPMQuote(w http.ResponseWriter, req *http.Request, ctx *requestContex
 		sent := st.SentFiles()
 		v, err := tpm.VerifyEvidence(&ev, ev.Nonce, sent)
 		if err != nil {
-			st.Record(err, now)
+			st.RecordRejected(err, &ev, now)
 			return err
 		}
 		enroll, candidate, evalErr := st.Evaluate(&ev, v, now)

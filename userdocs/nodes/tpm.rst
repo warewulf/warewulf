@@ -44,9 +44,10 @@ Measurement and PCRs
   records each file it loads (the kernel, the images, ``grub.cfg``) into PCR 9.
 
 Event log
-  The list of everything that was measured, in order. Replaying it must
-  reproduce the PCR values, which lets the server see each individual
-  measurement.
+  The list of everything that was measured, in order. Replaying the entries
+  for PCR 9 must reproduce its value, which lets the server see each file GRUB
+  measured. The firmware PCRs are compared by value with the enrollment, so
+  their entries are shown for diagnosis but don't need to replay.
 
 Endorsement key (EK)
   A key built into the TPM at manufacture. It identifies the TPM, and so the
@@ -97,9 +98,16 @@ Requirements
 * GRUB boot (``warewulf:grubboot``). GRUB is the boot loader that measures the
   files it loads. iPXE does not, so nodes booted by iPXE cannot attest.
 * A TPM 2.0 enabled in each node's firmware.
-* GRUB with its ``tpm`` module, as in distribution-signed GRUB builds. Any GRUB
-  modules must be built into the GRUB image: modules loaded at boot are
-  measured too, but they are not files Warewulf sent, so attestation fails.
+* GRUB with the ``tpm`` module built in. Distribution-signed GRUB builds
+  include it on x86_64, and on aarch64 from EL10, but EL9's signed aarch64 GRUB
+  does not, so it measures nothing. Any other GRUB modules must also be built
+  into the GRUB image: modules loaded at boot are measured too, but they are
+  not files Warewulf sent, so attestation fails.
+
+  The GRUB that measures is the one that loads the kernel. With TFTP boot,
+  that is the server's GRUB, which ``wwctl configure tftp`` copies from the
+  server's own operating system, unless the node chainloads the shim and GRUB
+  from its image.
 
 ``wwctl check`` reports whether the server meets these requirements for the
 nodes that have TPM attestation enabled, and lists TPM changes awaiting
@@ -181,6 +189,14 @@ Firmware updates and BIOS changes
        enrolled TPM:  Infineon, EK sha256 3f2a... (since 2026-09-01 10:02:11)
        candidate:     9c41d07be2a35f18: baseline_changed, PCRs [0] differ; Infineon, EK sha256 3f2a... (seen 2026-10-17 09:12:44)
                       if expected, accept it with: wwctl node tpm approve n1 --candidate 9c41d07be2a35f18
+         PCR[0] changed:
+           - EV_S_CRTM_VERSION 1.21.0 (5e1d2a8c4b7f0913)
+           + EV_S_CRTM_VERSION 1.22.0 (a17c3e02d9b84f6e)
+
+  ``verify`` lists the event log entries that changed in each differing PCR,
+  compared with the log from enrollment. Firmware PCRs are compared by value,
+  so their log entries are a guide to what changed, not proof: a side whose
+  entries don't reproduce its PCR value is marked "unverified".
 
   If the change is expected, approve it by its candidate ID. The node attests
   successfully on its next attempt (``wwclient`` retries on its own):
@@ -221,7 +237,7 @@ Commands
 * ``wwctl node tpm verify [NODES]``: details for each node, re-verifying the
   evidence behind its current secret. Evidence for a secret the node hasn't
   used yet is marked "unconfirmed". ``--eventlog`` (and ``--pcr``) shows the
-  measurements. ``--file FILE`` does the same for a copy of a node's state
+  measurements, noting for each PCR whether its entries reproduce its value. ``--file FILE`` does the same for a copy of a node's state
   file, for example from a backup or another server.
 * ``wwctl node tpm approve NODE --candidate ID``: accept a node's candidate.
   ``wwctl node tpm approve --all [NODES]``: accept baseline changes in bulk.
@@ -242,7 +258,9 @@ with more detail. ``wwclient`` retries after 30 seconds, then less often.
 A successful attestation, or a changed TPM or baseline, is shown as the last
 attempt only once the node has proven it holds its TPM. Attempts that fail
 verification can't prove where they came from, so they are shown as received:
-treat those as a diagnostic.
+treat those as a diagnostic. The server keeps the evidence of the last failed
+attempt, and ``wwctl node tpm verify --eventlog`` shows its event log, so you
+can see what the node measured without access to the node.
 
 .. list-table::
    :header-rows: 1
@@ -260,11 +278,12 @@ treat those as a diagnostic.
        kernel, image or GRUB configuration, or a GRUB module loaded at boot.
    * - ``no_boot_files``
      - Nothing was measured into PCR 9: the node did not boot through GRUB
-       (for example, it booted with iPXE or from local disk).
+       (for example, it booted with iPXE or from local disk), or its GRUB has
+       no ``tpm`` module.
    * - ``no_kernel_measurement``
      - GRUB measured files, but no kernel the server sent.
    * - ``eventlog_replay``
-     - The event log does not reproduce the quoted PCR values.
+     - The event log does not reproduce the quoted PCR 9.
    * - ``quote_invalid``
      - The quote is not a valid TPM signature over the server's nonce.
    * - ``ek_cert_mismatch``

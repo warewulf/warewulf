@@ -39,6 +39,15 @@ func Test_List(t *testing.T) {
 	require.Len(t, statuses, 2)
 	assert.Len(t, statuses[0].EKFingerprint, 64)
 	assert.NotContains(t, run(t, "--json"), string(secret), "the secret is never shown")
+
+	// A failed attempt is listed without the evidence kept for diagnosis.
+	f := tpmtest.MustNew()
+	f.ExtendSilently(tpm.PCRBootFiles, make([]byte, 32))
+	_, err = f.Attest(tpm.DefaultStore(), "n2")
+	require.Error(t, err)
+	out = run(t, "--json")
+	assert.Contains(t, out, `"code": "eventlog_replay"`)
+	assert.NotContains(t, out, "evidence")
 }
 
 func run(t *testing.T, args ...string) string {

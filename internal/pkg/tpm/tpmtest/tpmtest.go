@@ -25,8 +25,9 @@ import (
 
 // Event types used by boot loaders.
 const (
-	EvNoAction = 0x03
-	EvIPL      = 0x0D
+	EvNoAction      = 0x03
+	EvIPL           = 0x0D
+	EvEFIHCRTMEvent = 0x80000010
 )
 
 const numPCRs = 24
@@ -137,6 +138,24 @@ func (t *TPM) ExtendDigest(pcr int, eventType uint32, digest, eventData []byte) 
 	h.Write(digest)
 	t.pcrs[pcr] = h.Sum(nil)
 	t.log.Add(pcr, eventType, digest, eventData)
+}
+
+// HCRTM starts PCR 0 as an H-CRTM sequence does, at locality 4 extended with
+// the H-CRTM digest of data, and logs it as an EV_EFI_HCRTM_EVENT, without a
+// StartupLocality event. Call it before anything extends PCR 0.
+func (t *TPM) HCRTM(data []byte) {
+	t.pcrs[0] = make([]byte, sha256.Size)
+	t.pcrs[0][sha256.Size-1] = 4
+	t.Extend(0, EvEFIHCRTMEvent, data)
+}
+
+// StartupLocality starts PCR 0 at locality, as TPM2_Startup from that
+// locality does, and logs a StartupLocality event. Call it before anything
+// extends PCR 0.
+func (t *TPM) StartupLocality(locality byte) {
+	t.pcrs[0] = make([]byte, sha256.Size)
+	t.pcrs[0][sha256.Size-1] = locality
+	t.log.Add(0, EvNoAction, make([]byte, sha256.Size), append([]byte("StartupLocality\x00"), locality))
 }
 
 // ExtendSilently changes pcr without logging it, as tampering would.
@@ -311,7 +330,7 @@ func (t *TPM) Attest(store *tpm.Store, node string) ([]byte, error) {
 		st.RecordSent(sent)
 		v, err := tpm.VerifyEvidence(ev, nonce, st.SentFiles())
 		if err != nil {
-			st.Record(err, time.Now())
+			st.RecordRejected(err, ev, time.Now())
 			return err
 		}
 		enroll, candidate, err := st.Evaluate(ev, v, time.Now())

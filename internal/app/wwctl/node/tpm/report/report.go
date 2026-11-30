@@ -75,12 +75,19 @@ func Write(w io.Writer, name string, st *tpm.State, pcrFilter []int, showLog boo
 		}
 		_, _ = fmt.Fprintf(w, "; %s, EK sha256 %s (seen %s)\n", tpm.Manufacturer(c.EKCert), c.EKFingerprint, Time(c.At))
 		_, _ = fmt.Fprintf(w, "                 if expected, accept it with: wwctl node tpm approve %s --candidate %s\n", name, c.ID())
+		if c.Reason == tpm.CodeBaselineChanged && st.Enrolled != nil {
+			writeBaselineChanges(w, st.Enrolled, &c.Enrollment, c.Changed)
+		}
 	}
 	_, _ = fmt.Fprintf(w, "  last attest:   %s\n", LastAttempt(st.LastAttempt))
 	if a := st.LastAttempt; a != nil && !a.OK() && a.Detail != "" {
 		_, _ = fmt.Fprintf(w, "                 %s\n", a.Detail)
 	}
 	_, _ = fmt.Fprintf(w, "  secret:        %s\n", st.SecretStatus())
+	if a := st.LastAttempt; showLog && a != nil && !a.OK() && a.Evidence != nil {
+		_, _ = fmt.Fprintf(w, "  last attempt's event log, as received (unverified):\n")
+		writeEventLog(w, a.Evidence.EventLog, a.Evidence.PCRs, pcrFilter)
+	}
 
 	// Evidence behind a pending secret is unproven until the node uses the
 	// secret (see tpm.State.Evaluate).
@@ -106,15 +113,58 @@ func Write(w io.Writer, name string, st *tpm.State, pcrFilter []int, showLog boo
 		}
 	}
 	if showLog {
-		log, logErr := tpm.FormatEventLog(ev.EventLog, pcrFilter)
-		if logErr != nil {
-			_, _ = fmt.Fprintf(w, "  event log:     %s\n", logErr)
-		} else {
-			_, _ = fmt.Fprint(w, log)
-		}
+		writeEventLog(w, ev.EventLog, ev.PCRs, pcrFilter)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
+}
+
+func writeEventLog(w io.Writer, eventLog []byte, pcrs map[int][]byte, pcrFilter []int) {
+	log, err := tpm.FormatEventLog(eventLog, pcrs, pcrFilter)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "  event log:     %s\n", err)
+		return
+	}
+	_, _ = fmt.Fprint(w, log)
+}
+
+// writeBaselineChanges lists the events that differ between the enrolled and
+// candidate event logs for each changed baseline PCR. A side whose events
+// don't replay to its baseline value is marked unverified.
+func writeBaselineChanges(w io.Writer, enrolled, candidate *tpm.Enrollment, changed []int) {
+	if len(enrolled.EventLog) == 0 || len(candidate.EventLog) == 0 {
+		_, _ = fmt.Fprintf(w, "                 (no event log recorded to show which events changed)\n")
+		return
+	}
+	before, err := tpm.ReplayPCRs(enrolled.EventLog, enrolled.Baseline)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "                 enrolled event log: %s\n", err)
+		return
+	}
+	after, err := tpm.ReplayPCRs(candidate.EventLog, candidate.Baseline)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "                 candidate event log: %s\n", err)
+		return
+	}
+	for _, i := range changed {
+		_, _ = fmt.Fprintf(w, "    PCR[%d] changed:", i)
+		if !before[i].Replayed {
+			_, _ = fmt.Fprint(w, " (enrolled events unverified)")
+		}
+		if !after[i].Replayed {
+			_, _ = fmt.Fprint(w, " (candidate events unverified)")
+		}
+		_, _ = fmt.Fprintln(w)
+		for _, c := range tpm.DiffEvents(before[i].Events, after[i].Events) {
+			sign := "-"
+			if c.Added {
+				sign = "+"
+			}
+			// The digest tells apart events whose data formats the same,
+			// such as two values of one UEFI variable.
+			_, _ = fmt.Fprintf(w, "      %s %s %s (%.8x)\n", sign, c.Event.Type, tpm.FormatEventData(c.Event), c.Event.Digest)
+		}
+	}
 }

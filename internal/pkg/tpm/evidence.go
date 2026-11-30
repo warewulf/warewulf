@@ -125,7 +125,8 @@ type Verified struct {
 	EKFingerprint string
 	AKFingerprint string
 	PCRs          map[int][]byte
-	// Events are the event log entries proven by replay against the quoted PCRs.
+	// Events are the event log entries for PCRBootFiles, proven by replay
+	// against its quoted value.
 	Events []attest.Event
 }
 
@@ -136,10 +137,16 @@ func Fingerprint(b []byte) string {
 }
 
 // VerifyEvidence checks that ev is a fresh quote over nonce from a genuine TPM
-// AK, that the event log replays to the quoted PCRs, that every file measured
-// into PCRBootFiles is one the server sent (and includes a kernel), and that
-// any EK certificate matches the EK. It does not check enrollment; see
-// DiffBaseline.
+// AK, that the event log replays to the quoted PCRBootFiles, that every file
+// measured into PCRBootFiles is one the server sent (and includes a kernel),
+// and that any EK certificate matches the EK. It does not check enrollment;
+// see DiffBaseline.
+//
+// Only PCRBootFiles is replayed, because only its events are used. The
+// baseline PCRs are trusted by their quoted values, compared with the
+// enrollment, so requiring their events to replay would add no check, and
+// would refuse platforms whose firmware logs them unconventionally, such as
+// an H-CRTM that starts PCR 0 at locality 4 without a StartupLocality event.
 func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, error) {
 	if ev == nil {
 		return nil, newError(CodeBadEvidence, "no evidence")
@@ -178,7 +185,8 @@ func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, err
 	if err != nil {
 		return nil, newError(CodeEventLogReplay, "parsing event log: %v", err)
 	}
-	events, err := el.Verify(pcrs)
+	bootPCR := pcrs[slices.IndexFunc(pcrs, func(p attest.PCR) bool { return p.Index == PCRBootFiles })]
+	events, err := el.Verify([]attest.PCR{bootPCR})
 	if err != nil {
 		return nil, newError(CodeEventLogReplay, "%v", err)
 	}
@@ -231,7 +239,7 @@ func VerifyBootFiles(events []attest.Event, sent []SentFile) error {
 		}
 	}
 	if count == 0 {
-		return newError(CodeNoBootFiles, "no boot files measured in PCR %d", PCRBootFiles)
+		return newError(CodeNoBootFiles, "no boot files measured in PCR %d: the node did not boot through GRUB, or its GRUB has no tpm module", PCRBootFiles)
 	}
 	if !kernel {
 		return newError(CodeNoKernel, "no kernel sent by this server was measured in PCR %d", PCRBootFiles)

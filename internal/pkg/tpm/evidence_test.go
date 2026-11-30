@@ -55,6 +55,20 @@ func TestVerifyEvidence(t *testing.T) {
 	assert.Equal(t, tpm.Fingerprint(f.EKPub()), v.EKFingerprint)
 	assert.Equal(t, f.PCR(0), v.PCRs[0])
 
+	t.Run("baseline PCR that does not replay", func(t *testing.T) {
+		// Like an H-CRTM that starts PCR 0 at locality 4 without logging a
+		// StartupLocality event: baseline PCRs are compared by value, not
+		// replayed.
+		f, files := booted(t)
+		f.ExtendSilently(0, make([]byte, sha256.Size))
+		n := nonce()
+		ev, err := f.Evidence(n, nil)
+		require.NoError(t, err)
+		v, err := tpm.VerifyEvidence(ev, n, files)
+		require.NoError(t, err)
+		assert.Equal(t, f.PCR(0), v.PCRs[0])
+	})
+
 	t.Run("EK certificate for the EK", func(t *testing.T) {
 		ev, err := f.Evidence(n, nil)
 		require.NoError(t, err)
@@ -172,8 +186,9 @@ func TestVerifyEvidenceUnquotedPCRs(t *testing.T) {
 	}
 }
 
-// A node that did not boot through GRUB (iPXE, local disk) has nothing in
-// PCR 9. Its PCR 9 replays trivially, so this must be rejected explicitly.
+// A node that did not boot through GRUB (iPXE, local disk), or whose GRUB has
+// no tpm module, has nothing in PCR 9. Its PCR 9 replays trivially, so this
+// must be rejected explicitly.
 func TestVerifyEvidenceNoGrubBoot(t *testing.T) {
 	f := tpmtest.MustNew()
 	f.Extend(0, 0x80000008, []byte("firmware"))
