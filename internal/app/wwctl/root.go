@@ -1,6 +1,8 @@
 package wwctl
 
 import (
+	"errors"
+	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -51,6 +53,10 @@ func init() {
 	_ = rootCmd.PersistentFlags().MarkHidden("emptyconf")
 	rootCmd.SetUsageTemplate(help.UsageTemplate)
 	rootCmd.SetHelpTemplate(help.HelpTemplate)
+	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		printUsageError(cmd, err)
+		return usageError{err}
+	})
 	rootCmd.AddCommand(overlay.GetCommand())
 	rootCmd.AddCommand(image.GetCommand())
 	rootCmd.AddCommand(node.GetCommand())
@@ -64,11 +70,55 @@ func init() {
 	rootCmd.AddCommand(genconf.GetCommand())
 	rootCmd.AddCommand(clean.GetCommand())
 	rootCmd.AddCommand(upgrade.GetCommand())
+
+	wrapArgs(rootCmd)
 }
 
 // GetRootCommand returns the root cobra.Command for the application.
 func GetRootCommand() *cobra.Command {
 	return rootCmd
+}
+
+// printUsageError prints the error, the command's use line, and a pointer to
+// --help. Argument and flag errors use it instead of the full usage block.
+func printUsageError(cmd *cobra.Command, err error) {
+	w := cmd.OutOrStderr()
+	_, _ = fmt.Fprintf(w, "%s\n", err)
+	_, _ = fmt.Fprintf(w, "Usage: %s\n", cmd.UseLine())
+	_, _ = fmt.Fprintf(w, "Run '%s --help' for more information.\n", cmd.CommandPath())
+}
+
+// usageError marks an argument or flag error whose short usage was already
+// printed.
+type usageError struct{ err error }
+
+func (e usageError) Error() string { return e.err.Error() }
+func (e usageError) Unwrap() error { return e.err }
+
+// IsUsageError reports whether err is an argument or flag error whose short
+// usage has already been printed.
+func IsUsageError(err error) bool {
+	var target usageError
+	return errors.As(err, &target)
+}
+
+// wrapArgs makes argument validation errors print the short usage. Flag errors
+// are handled by the root's flag error function.
+func wrapArgs(cmd *cobra.Command) {
+	if cmd.Args != nil {
+		validate := cmd.Args
+		cmd.Args = func(c *cobra.Command, args []string) error {
+			err := validate(c, args)
+			if err != nil {
+				printUsageError(c, err)
+				return usageError{err}
+			}
+			return nil
+		}
+	}
+	for _, child := range cmd.Commands() {
+		wrapArgs(child)
+	}
 }
 
 func rootPersistentPreRunE(cmd *cobra.Command, args []string) (err error) {

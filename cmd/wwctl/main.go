@@ -17,7 +17,9 @@ func main() {
 
 	err := root.Execute()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		if !wwctl.IsUsageError(err) {
+			fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
+		}
 		if wwctl.DebugFlag {
 			fmt.Printf("\nSTACK TRACE: %+v\n", err)
 		}
