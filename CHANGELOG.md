@@ -75,6 +75,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- `wwclient.service` reports ready only after its first successful runtime
+  overlay sync. #2343
 - Two-stage boot now finds the initramfs when its distribution tag contains
   a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
 

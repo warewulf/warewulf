@@ -1,6 +1,7 @@
 package wwclient
 
 import (
+	"compress/gzip"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -249,7 +250,6 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 			}
 		}
 	}()
-	finishedInitialSync := false
 	ipaddr := os.Getenv("WW_IPADDR")
 	if ipaddr == "" {
 		if conf.Ipaddr6 != "" {
@@ -266,11 +266,44 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		scheme = "https"
 	}
 
+	values := &url.Values{}
+	values.Set("assetkey", tag)
+	values.Set("uuid", localUUID.String())
+	values.Set("compress", "gz")
+	runtimeURL := &url.URL{
+		Scheme:   scheme,
+		Host:     fmt.Sprintf("%s:%d", ipaddr, port),
+		Path:     fmt.Sprintf("runtime/%s", wwid),
+		RawQuery: values.Encode(),
+	}
+	return runUpdates(target, runtimeURL.String(), time.Duration(duration)*time.Second, stopTimer, exitChan)
+}
+
+func runUpdates(target, runtimeURL string, interval time.Duration, stopTimer *time.Timer, exitChan <-chan bool) error {
+	finishedInitialSync := false
+	retriedInitialSync := false
 	for {
-		if err := updateSystem(target, ipaddr, port, wwid, tag, localUUID, scheme); err != nil {
+		resp, err := getRuntimeOverlay(runtimeURL, !finishedInitialSync && retriedInitialSync)
+		if err != nil {
 			return err
 		}
-		if !finishedInitialSync {
+		err = applyRuntimeOverlay(target, resp)
+		_ = resp.Body.Close()
+		if err != nil {
+			if Once || (!finishedInitialSync && retriedInitialSync) {
+				return err
+			}
+			wwlog.Error("%s", err)
+			if !finishedInitialSync {
+				// Give a transient failure one retry while ordered units are still waiting.
+				// A second failure lets systemd finish the start job and restart wwclient.
+				retriedInitialSync = true
+				stopTimer.Reset(5 * time.Second)
+			} else if resp.StatusCode != http.StatusOK {
+				// Keep the existing backoff on unsuccessful periodic HTTP requests.
+				time.Sleep(time.Minute)
+			}
+		} else if !finishedInitialSync {
 			// Notify systemd that the service has started successfully.
 			//
 			// Ignoring error and status, as this wouldn't change anything.
@@ -288,7 +321,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 			wwlog.Info("gracefully shutting down")
 			return nil
 		case <-stopTimer.C:
-			stopTimer.Reset(time.Duration(duration) * time.Second)
+			stopTimer.Reset(interval)
 		}
 	}
 }
@@ -310,25 +343,21 @@ func parseWWIDFromCmdline(cmdline string) (string, error) {
 	return "", fmt.Errorf("wwid parameter not found in kernel command line")
 }
 
-func updateSystem(target string, ipaddr string, port int, wwid string, tag string, localUUID uuid.UUID, scheme string) error {
-	var resp *http.Response
+func getRuntimeOverlay(runtimeURL string, startupRetry bool) (*http.Response, error) {
+	client := Webclient
+	if startupRetry {
+		// Bound the extra request, including its response body, if the server goes
+		// away between the failed sync and its retry.
+		retryClient := *client
+		retryClient.Timeout = time.Minute
+		client = &retryClient
+	}
 	counter := 0
 	for {
-		var err error
-		values := &url.Values{}
-		values.Set("assetkey", tag)
-		values.Set("uuid", localUUID.String())
-		values.Set("compress", "gz")
-		getURL := &url.URL{
-			Scheme:   scheme,
-			Host:     fmt.Sprintf("%s:%d", ipaddr, port),
-			Path:     fmt.Sprintf("runtime/%s", wwid),
-			RawQuery: values.Encode(),
-		}
-		wwlog.Debug("making request: %s", getURL)
-		resp, err = Webclient.Get(getURL.String())
+		wwlog.Debug("making request: %s", runtimeURL)
+		resp, err := client.Get(runtimeURL)
 		if err == nil {
-			break
+			return resp, nil
 		} else {
 			var certificateInvalidError x509.CertificateInvalidError
 			var unknownAuthorityError x509.UnknownAuthorityError
@@ -336,7 +365,10 @@ func updateSystem(target string, ipaddr string, port int, wwid string, tag strin
 			if errors.As(err, &certificateInvalidError) ||
 				errors.As(err, &unknownAuthorityError) ||
 				errors.As(err, &hostnameError) {
-				return fmt.Errorf("TLS connection failed: %w", err)
+				return nil, fmt.Errorf("TLS connection failed: %w", err)
+			}
+			if startupRetry {
+				return nil, fmt.Errorf("runtime overlay retry failed: %s", wwurl.SanitizeError(err))
 			}
 			if counter > 60 {
 				counter = 0
@@ -348,11 +380,11 @@ func updateSystem(target string, ipaddr string, port int, wwid string, tag strin
 		}
 		time.Sleep(1000 * time.Millisecond)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != 200 {
-		wwlog.Warn("not applying runtime overlay: got status code: %d", resp.StatusCode)
-		time.Sleep(60000 * time.Millisecond)
-		return nil
+}
+
+func applyRuntimeOverlay(target string, resp *http.Response) error {
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("runtime overlay request returned HTTP %d", resp.StatusCode)
 	}
 
 	wwlog.Info("applying runtime overlay")
@@ -360,8 +392,7 @@ func updateSystem(target string, ipaddr string, port int, wwid string, tag strin
 	// unpack overlay into a temporary directory
 	tempDir, err := os.MkdirTemp("", "wwclient-")
 	if err != nil {
-		wwlog.Error("failed to create temp directory: %s", err)
-		return nil
+		return fmt.Errorf("failed to create runtime overlay temp directory: %w", err)
 	}
 	defer func() {
 		if err := os.RemoveAll(tempDir); err != nil {
@@ -369,18 +400,25 @@ func updateSystem(target string, ipaddr string, port int, wwid string, tag strin
 		}
 	}()
 	wwlog.Debug("unpacking runtime overlay to %s", tempDir)
-	command := exec.Command("/bin/sh", "-c", fmt.Sprintf("gzip -dc | cpio -imu --directory=%s", tempDir))
-	command.Stdin = resp.Body
-	err = command.Run()
+	archive, err := gzip.NewReader(resp.Body)
 	if err != nil {
-		wwlog.Error("failed running cpio: %s", err)
-		return nil
+		return fmt.Errorf("failed to open compressed runtime overlay: %w", err)
+	}
+	defer func() { _ = archive.Close() }()
+	command := exec.Command("cpio", "-imu", "--directory="+tempDir)
+	command.Stdin = archive
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("failed to unpack runtime overlay: %w", err)
+	}
+	// cpio can stop at the archive trailer before gzip has verified its checksum.
+	if _, err := io.Copy(io.Discard, archive); err != nil {
+		return fmt.Errorf("failed to read compressed runtime overlay: %w", err)
 	}
 
 	// Atomically move files from temp directory to current working directory
 	err = atomicApplyOverlay(tempDir, target)
 	if err != nil {
-		wwlog.Error("failed to apply overlay: %s", err)
+		return fmt.Errorf("failed to apply runtime overlay: %w", err)
 	}
 	return nil
 }
