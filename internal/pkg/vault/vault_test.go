@@ -56,6 +56,29 @@ func TestEncryptDecrypt(t *testing.T) {
 	}
 }
 
+func TestEncryptDecryptBinary(t *testing.T) {
+	tests := []struct {
+		name      string
+		plaintext string
+	}{
+		{name: "null bytes", plaintext: "before\x00middle\x00after"},
+		{name: "arbitrary binary", plaintext: binaryPlaintext(64 << 10)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ciphertext, err := Encrypt("production", tt.plaintext, testPasswords)
+			require.NoError(t, err)
+
+			plaintext, err := Decrypt(ciphertext, testPasswords)
+			require.NoError(t, err)
+			assert.True(t, plaintext == tt.plaintext,
+				"binary plaintext must round trip: got %d bytes, want %d",
+				len(plaintext), len(tt.plaintext))
+		})
+	}
+}
+
 func TestEncryptPayloadLayout(t *testing.T) {
 	const plaintext = "x"
 	ciphertext, err := Encrypt("production", plaintext, testPasswords)
@@ -326,6 +349,21 @@ func TestDecryptRejectsWhitespace(t *testing.T) {
 	plaintext, err := Decrypt("  \n"+ciphertext+"\t\n", testPasswords)
 	assert.Empty(t, plaintext)
 	assert.ErrorIs(t, err, ErrMalformedCiphertext)
+}
+
+// binaryPlaintext returns a deterministic sequence that contains NUL bytes
+// and every byte value. It is not random, so failures reproduce.
+func binaryPlaintext(size int) string {
+	b := make([]byte, size)
+	for i := range b {
+		b[i] = byte(i*31 + 7)
+	}
+	if len(b) > 0 {
+		b[0] = 0
+		b[len(b)/2] = 0
+		b[len(b)-1] = 0
+	}
+	return string(b)
 }
 
 // mutate decodes the payload, applies fn to a copy, and re-encodes the
