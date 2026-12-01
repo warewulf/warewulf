@@ -203,6 +203,27 @@ func TestEncryptCommandFileDash(t *testing.T) {
 	assert.Equal(t, plaintext, decrypted, "multi-line stdin must round trip byte for byte")
 }
 
+func TestEncryptCommandFileBinary(t *testing.T) {
+	const password = "correct horse battery staple"
+	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	plaintext := binaryPlaintext(64 << 10)
+	plaintextFile := filepath.Join(t.TempDir(), "binary.dat")
+	require.NoError(t, os.WriteFile(plaintextFile, []byte(plaintext), 0o600))
+
+	stdout, stderr, err := run(t, []string{"--file", plaintextFile, "production"}, "")
+	require.NoError(t, err)
+
+	assert.NotContains(t, stderr, "Enter plaintext:", "no prompt when reading a file")
+
+	decrypted, err := vault.Decrypt(strings.TrimSuffix(stdout, "\n"),
+		map[string]string{"production": password})
+	require.NoError(t, err)
+	assert.True(t, decrypted == plaintext,
+		"binary file must round trip: got %d bytes, want %d",
+		len(decrypted), len(plaintext))
+}
+
 func TestEncryptCommandFileMissing(t *testing.T) {
 	t.Setenv(vault.PasswordsEnvVar, `{"production": "password"}`)
 
@@ -332,4 +353,19 @@ func TestReadPlaintextLinePipe(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "s3cret", got)
 	assert.Empty(t, out.String(), "a pipe needs no newline after the prompt")
+}
+
+// binaryPlaintext returns a deterministic sequence that contains NUL bytes
+// and every byte value. It is not random, so failures reproduce.
+func binaryPlaintext(size int) string {
+	b := make([]byte, size)
+	for i := range b {
+		b[i] = byte(i*31 + 7)
+	}
+	if len(b) > 0 {
+		b[0] = 0
+		b[len(b)/2] = 0
+		b[len(b)-1] = 0
+	}
+	return string(b)
 }

@@ -183,6 +183,26 @@ func TestDecryptCommandFile(t *testing.T) {
 	assert.Equal(t, plaintext, stdout, "plaintext must be restored byte for byte")
 }
 
+func TestDecryptCommandFileBinary(t *testing.T) {
+	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	plaintext := binaryPlaintext(64 << 10)
+	ciphertext, err := vault.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	ciphertextFile := filepath.Join(t.TempDir(), "binary.dat.ww")
+	require.NoError(t, os.WriteFile(ciphertextFile, []byte(ciphertext+"\n"), 0o600))
+
+	stdout, stderr, err := run(t, []string{"--file", ciphertextFile}, "")
+	require.NoError(t, err)
+
+	assert.NotContains(t, stderr, "Enter ciphertext:", "no prompt when reading a file")
+	assert.True(t, stdout == plaintext,
+		"binary file must be restored byte for byte: got %d bytes, want %d",
+		len(stdout), len(plaintext))
+}
+
 func TestDecryptCommandFileEmpty(t *testing.T) {
 	// An empty plaintext must round-trip: encrypt "" and the decrypted output
 	// is empty. Empty stdout is also the sharpest silence check, any stray
@@ -336,4 +356,19 @@ func TestDecryptCommandPromptError(t *testing.T) {
 	}, nil, ciphertext+"\n")
 	require.ErrorIs(t, err, sentinel)
 	assert.Empty(t, stdout)
+}
+
+// binaryPlaintext returns a deterministic sequence that contains NUL bytes
+// and every byte value. It is not random, so failures reproduce.
+func binaryPlaintext(size int) string {
+	b := make([]byte, size)
+	for i := range b {
+		b[i] = byte(i*31 + 7)
+	}
+	if len(b) > 0 {
+		b[0] = 0
+		b[len(b)/2] = 0
+		b[len(b)-1] = 0
+	}
+	return string(b)
 }
