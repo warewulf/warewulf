@@ -54,6 +54,7 @@ type WarewulfConf struct {
 	EnableHostOverlayP *bool  `yaml:"host overlay,omitempty" default:"true"`
 	GrubBootP          *bool  `yaml:"grubboot,omitempty" default:"false"`
 	SystemdName        string `yaml:"systemd name,omitempty"`
+	VaultPasswordFile  string `yaml:"vault password file,omitempty"`
 }
 
 func (conf WarewulfConf) Secure() bool {

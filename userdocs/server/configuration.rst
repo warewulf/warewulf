@@ -140,6 +140,13 @@ warewulf
 * ``warewulf:grubboot``: Controls whether iPXE (default) or GRUB is used as the
   network bootloader.
 
+* ``warewulf:vault password file``: Absolute path to a JSON file mapping vault
+  IDs to passwords for overlay template decryption. The file must be a regular
+  file and must not be accessible by group or others (``chmod 600``). It
+  overrides ``WW_VAULT_PASSWORDS``. For ``wwctl vault`` commands,
+  ``WW_VAULT_PASSWORD_FILE`` and ``--vault-password-file`` override this
+  setting.
+
 dhcp
 ====
 

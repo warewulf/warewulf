@@ -18,6 +18,7 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/server"
 	"github.com/warewulf/warewulf/internal/app/wwctl/ssh"
 	"github.com/warewulf/warewulf/internal/app/wwctl/upgrade"
+	"github.com/warewulf/warewulf/internal/app/wwctl/vault"
 	"github.com/warewulf/warewulf/internal/app/wwctl/version"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/help"
@@ -70,6 +71,7 @@ func init() {
 	rootCmd.AddCommand(genconf.GetCommand())
 	rootCmd.AddCommand(clean.GetCommand())
 	rootCmd.AddCommand(upgrade.GetCommand())
+	rootCmd.AddCommand(vault.GetCommand())
 
 	wrapArgs(rootCmd)
 }
