@@ -29,9 +29,11 @@ type WarewulfYaml struct {
 	Ipaddr      string        `yaml:"ipaddr,omitempty"`
 	Netmask     string        `yaml:"netmask,omitempty"`
 	Network     string        `yaml:"network,omitempty"`
+	Interface   string        `yaml:"-"`
 	Fqdn        string        `yaml:"fqdn,omitempty"`
 	Ipaddr6     string        `yaml:"ipaddr6,omitempty"`
 	PrefixLen6  string        `yaml:"prefixlen6,omitempty"`
+	Interface6  string        `yaml:"-"`
 	Warewulf    *WarewulfConf `yaml:"warewulf,omitempty"`
 	API         *APIConf      `yaml:"api,omitempty"`
 	DHCP        *DHCPConf     `yaml:"dhcp,omitempty"`
@@ -123,6 +125,10 @@ func (conf *WarewulfYaml) Parse(data []byte, autodetect bool) error {
 			}
 		}
 
+		if conf.Ipaddr != "" {
+			conf.Interface = GetInterfaceForIP(conf.Ipaddr)
+		}
+
 		if conf.Netmask == "" {
 			if ip := net.ParseIP(conf.Ipaddr); ip != nil {
 				if network, err := GetIPNetForIP(ip); err == nil {
@@ -153,6 +159,10 @@ func (conf *WarewulfYaml) Parse(data []byte, autodetect bool) error {
 		conf.Ipaddr6 = ip.String()
 		prefixLen6, _ := net.Mask.Size()
 		conf.PrefixLen6 = strconv.Itoa(prefixLen6)
+	}
+
+	if autodetect && conf.Ipaddr6 != "" {
+		conf.Interface6 = GetInterfaceForIP(conf.Ipaddr6)
 	}
 
 	return nil

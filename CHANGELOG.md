@@ -50,6 +50,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
 
+- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
+  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
+  reads `warewulf.conf`. #2228
+
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
