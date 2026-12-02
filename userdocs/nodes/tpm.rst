@@ -217,6 +217,13 @@ Firmware updates and BIOS changes
   real measurements. ``--all`` still doesn't pin each candidate, so use it right
   after a change you made.
 
+  A change becomes a candidate only once the node confirms it, which
+  ``wwclient`` does right after the refused attestation. If that confirmation
+  hasn't arrived, ``approve`` reports the change as not yet confirmed; run it
+  again once ``wwctl node tpm list`` shows ``CANDIDATE``. An attestation that
+  fails for another reason, such as ``boot_files_unknown``, is never a
+  candidate, and ``approve`` reports nothing to approve.
+
 Replacing a node's hardware
   A new motherboard or TPM has a different EK, which is also recorded as a
   candidate (``ek_changed``). The proof shows only that the change came from

@@ -22,7 +22,7 @@ func CobraRunE(cmd *cobra.Command, args []string, vars variables) error {
 		return err
 	}
 	if vars.all {
-		return approveAll(cmd, ids)
+		return approveAll(cmd, ids, len(args) > 0)
 	}
 	if len(ids) != 1 {
 		if vars.candidate == "" {
@@ -33,20 +33,20 @@ func CobraRunE(cmd *cobra.Command, args []string, vars variables) error {
 	return approveOne(cmd, ids[0], vars.candidate)
 }
 
-// hasCandidate reports whether node has a candidate, without writing state.
-func hasCandidate(id string) (bool, error) {
-	st, err := tpm.DefaultStore().Load(id)
-	if err != nil {
-		return false, err
+// nothingToApprove explains why st has no candidate. Nodes are checked with
+// Load, which writes nothing, so nodes without a candidate get no state file.
+func nothingToApprove(id string, st *tpm.State) string {
+	if st.HasPendingCandidate() {
+		return fmt.Sprintf("%s: change not yet confirmed by the node; approve it after the node's next attempt", id)
 	}
-	return st.Candidate != nil, nil
+	return fmt.Sprintf("%s: nothing to approve", id)
 }
 
 func approveOne(cmd *cobra.Command, id, candidateID string) error {
-	if ok, err := hasCandidate(id); err != nil {
+	if st, err := tpm.DefaultStore().Load(id); err != nil {
 		return err
-	} else if !ok {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing to approve\n", id)
+	} else if st.Candidate == nil {
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), nothingToApprove(id, st))
 		return nil
 	}
 	var c tpm.Candidate
@@ -78,13 +78,21 @@ func approveOne(cmd *cobra.Command, id, candidateID string) error {
 	return nil
 }
 
-func approveAll(cmd *cobra.Command, ids []string) error {
+// approveAll approves the baseline changes of ids. Nodes without a candidate
+// are reported only if they were named, so a bare --all lists only what it
+// acted on.
+func approveAll(cmd *cobra.Command, ids []string, named bool) error {
+	acted := false
 	for _, id := range ids {
-		if ok, err := hasCandidate(id); err != nil {
+		if st, err := tpm.DefaultStore().Load(id); err != nil {
 			return err
-		} else if !ok {
+		} else if st.Candidate == nil {
+			if named {
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), nothingToApprove(id, st))
+			}
 			continue
 		}
+		acted = true
 		var c tpm.Candidate
 		skipped := false
 		err := tpm.DefaultStore().Update(id, func(st *tpm.State) error {
@@ -100,6 +108,9 @@ func approveAll(cmd *cobra.Command, ids []string) error {
 		})
 		switch {
 		case errors.Is(err, tpm.ErrNoCandidate):
+			if named {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s: nothing to approve\n", id)
+			}
 		case err != nil:
 			return err
 		case skipped:
@@ -107,6 +118,9 @@ func approveAll(cmd *cobra.Command, ids []string) error {
 		default:
 			printApproved(cmd, id, &c)
 		}
+	}
+	if !acted && !named {
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "no candidates to approve")
 	}
 	return nil
 }

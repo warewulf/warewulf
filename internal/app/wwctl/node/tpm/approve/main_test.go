@@ -3,6 +3,7 @@ package approve
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,10 +85,36 @@ func Test_ApproveWritesNothingWithoutCandidate(t *testing.T) {
 	out, err := run("n1", "--candidate", "0123456789abcdef")
 	require.NoError(t, err)
 	assert.Equal(t, "n1: nothing to approve\n", out)
-	_, err = run("--all")
+	out, err = run("--all")
 	require.NoError(t, err)
+	assert.Equal(t, "no candidates to approve\n", out)
+	out, err = run("--all", "n1")
+	require.NoError(t, err)
+	assert.Equal(t, "n1: nothing to approve\n", out, "a named node is always reported")
 	assert.False(t, store.Exists("n1"), "no state file is created")
 	assert.False(t, store.Exists("n2"))
+}
+
+// A change the node hasn't confirmed yet isn't a candidate, so approve says
+// to wait for the node rather than nothing at all.
+func Test_ApproveUnconfirmedChange(t *testing.T) {
+	store := setup(t)
+	_, err := tpmtest.MustNew().Attest(store, "n1")
+	require.NoError(t, err)
+	require.NoError(t, store.Update("n1", func(st *tpm.State) error {
+		st.AddConfirmation([]byte("secret"), &tpm.Candidate{Reason: tpm.CodeBaselineChanged}, time.Now())
+		return nil
+	}))
+
+	want := "n1: change not yet confirmed by the node; approve it after the node's next attempt\n"
+	for _, args := range [][]string{{"--all", "n1"}, {"n1", "--candidate", "0123456789abcdef"}} {
+		out, err := run(args...)
+		require.NoError(t, err)
+		assert.Equal(t, want, out, "%v", args)
+	}
+	out, err := run("--all")
+	require.NoError(t, err)
+	assert.Equal(t, "no candidates to approve\n", out)
 }
 
 func Test_ApproveAll(t *testing.T) {
