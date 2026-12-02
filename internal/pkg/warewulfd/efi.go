@@ -51,6 +51,8 @@ func HandleEfiBoot(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	case "grub.cfg":
+		// Fetching grub.cfg starts a boot.
+		startTPMBoot(ctx)
 		dir = path.Join(ctx.conf.Paths.Sysconfdir, "warewulf/grub")
 		stageFile = path.Join(dir, "grub.cfg.ww")
 		tmplData = buildTemplateVars(ctx.conf, ctx.rinfo, ctx.remoteNode)

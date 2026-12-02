@@ -66,6 +66,11 @@ Features are classified as follows:
    * - Secure Boot
      - Preview
      - UEFI Secure Boot support via signed bootloaders.
+   * - TPM attestation
+     - Preview
+     - Releasing a node's runtime overlay only after the node proves with its
+       TPM that it is the enrolled machine and booted what the server sent.
+       Requires TLS and GRUB boot.
    * - dnsmasq
      - Preview
      - Using dnsmasq as an alternative to ISC dhcpd and TFTP for DHCP and

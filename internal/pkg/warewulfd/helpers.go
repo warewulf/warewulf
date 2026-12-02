@@ -2,6 +2,7 @@ package warewulfd
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net/http"
@@ -126,6 +127,10 @@ func sendResponse(w http.ResponseWriter, req *http.Request, dir string, stageFil
 
 			w.Header().Set("Content-Type", "text")
 			w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+			if measured(ctx) {
+				recordSent(ctx, stageFile, fmt.Sprintf("%x", sha256.Sum256(buf.Bytes())))
+			}
+
 			_, err = buf.WriteTo(w)
 			if err != nil {
 				wwlog.ErrorExc(err, "")
@@ -150,23 +155,58 @@ func sendResponse(w http.ResponseWriter, req *http.Request, dir string, stageFil
 				return
 			}
 
-			err := sendFile(w, req, dir, stageFile, ctx.remoteNode.Id())
+			fd, err := openInDir(dir, stageFile)
+			if err != nil {
+				wwlog.ErrorExc(err, "")
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			defer func() { _ = fd.Close() }()
+			if measured(ctx) {
+				// Hash the same open file that is served, so the recorded
+				// digest is of exactly the bytes the node receives.
+				digest, err := fileDigests.sum(fd)
+				if err != nil {
+					wwlog.ErrorExc(err, "")
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				recordSent(ctx, stageFile, digest)
+			}
+
+			err = serveFile(w, req, fd, ctx.remoteNode.Id())
 			if err != nil {
 				wwlog.ErrorExc(err, "")
 				return
 			}
 		}
 
-		updateStatus(ctx.remoteNode.Id(), ctx.rinfo.stage, path.Base(stageFile), ctx.rinfo.ipaddr)
+		updateStatus(&NodeStatus{
+			NodeName: ctx.remoteNode.Id(),
+			Stage:    ctx.rinfo.stage,
+			Sent:     path.Base(stageFile),
+			Ipaddr:   ctx.rinfo.ipaddr,
+			Security: ctx.security,
+		})
 
 	} else if stageFile == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		wwlog.Error("No resource selected")
-		updateStatus(ctx.remoteNode.Id(), ctx.rinfo.stage, "BAD_REQUEST", ctx.rinfo.ipaddr)
+		updateStatus(&NodeStatus{
+			NodeName: ctx.remoteNode.Id(),
+			Stage:    ctx.rinfo.stage,
+			Sent:     "BAD_REQUEST",
+			Ipaddr:   ctx.rinfo.ipaddr,
+		})
 
 	} else {
 		w.WriteHeader(http.StatusNotFound)
 		wwlog.Error("Not found: %s", stageFile)
-		updateStatus(ctx.remoteNode.Id(), ctx.rinfo.stage, "NOT_FOUND", ctx.rinfo.ipaddr)
+		updateStatus(&NodeStatus{
+			NodeName: ctx.remoteNode.Id(),
+			Stage:    ctx.rinfo.stage,
+			Sent:     "NOT_FOUND",
+			Ipaddr:   ctx.rinfo.ipaddr,
+		})
 	}
 }

@@ -6,8 +6,11 @@ import (
 	"strings"
 	"sync"
 
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/hostlist"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/overlay"
+	"github.com/warewulf/warewulf/internal/pkg/tpm"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -41,7 +44,11 @@ func loadNodeDB() (err error) {
 		return err
 	}
 
+	var tpmNodes []string
 	for _, n := range nodes {
+		if n.Tpm() {
+			tpmNodes = append(tpmNodes, n.Id())
+		}
 		if n.Discoverable.Bool() {
 			continue
 		}
@@ -52,6 +59,15 @@ func loadNodeDB() (err error) {
 	}
 
 	db.NodeInfo = TmpMap
+	if len(tpmNodes) > 0 {
+		for _, problem := range tpm.ServerProblems(warewulfconf.Get()) {
+			if problem.Fatal {
+				wwlog.Error("%s: %s", problem.Message, hostlist.Compress(tpmNodes))
+			} else {
+				wwlog.Warn("%s: %s", problem.Message, hostlist.Compress(tpmNodes))
+			}
+		}
+	}
 	return nil
 }
 

@@ -43,20 +43,14 @@ func openInDir(dir string, file string) (*os.File, error) {
 	return root.Open(rel)
 }
 
-func sendFile(
+// serveFile sends the open file fd, supporting range and conditional requests.
+func serveFile(
 	w http.ResponseWriter,
 	req *http.Request,
-	dir string,
-	filename string,
+	fd *os.File,
 	sendto string) error {
 
-	fd, err := openInDir(dir, filename)
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return err
-	}
-	defer func() { _ = fd.Close() }()
-
+	filename := fd.Name()
 	stat, err := fd.Stat()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
