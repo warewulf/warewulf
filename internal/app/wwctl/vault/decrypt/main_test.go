@@ -20,6 +20,10 @@ import (
 // Shared by the test functions below.
 const password = "correct horse battery staple"
 
+// errNoTerminal stands in for a prompt that cannot read a terminal. The real
+// prompt is covered by TestPromptPasswordNoTerminal in the common package.
+var errNoTerminal = errors.New("no terminal available for the password prompt")
+
 // run executes the command with the default password prompt.
 func run(t *testing.T, args []string, stdin string) (string, string, error) {
 	t.Helper()
@@ -69,6 +73,7 @@ func TestDecryptCommand(t *testing.T) {
 		stdin       string
 		env         string
 		unsetEnv    bool
+		prompt      passwordPrompt
 		want        string
 		wantErr     error
 		wantErrText string
@@ -118,10 +123,13 @@ func TestDecryptCommand(t *testing.T) {
 			wantErr: vault.ErrUnknownVaultID,
 		},
 		{
-			name:        "missing environment variable",
-			stdin:       ciphertext + "\n",
-			unsetEnv:    true,
-			wantErrText: "no terminal available for the password prompt",
+			name:     "missing environment variable prompts",
+			stdin:    ciphertext + "\n",
+			unsetEnv: true,
+			// A real prompt would grab /dev/tty and block when the tests run
+			// from a terminal, so inject one.
+			prompt:  func(string, bool) (string, error) { return "", errNoTerminal },
+			wantErr: errNoTerminal,
 		},
 	}
 
@@ -132,7 +140,13 @@ func TestDecryptCommand(t *testing.T) {
 				require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
 			}
 
-			stdout, stderr, err := run(t, nil, tt.stdin)
+			var stdout, stderr string
+			var err error
+			if tt.prompt != nil {
+				stdout, stderr, err = runWithPrompt(t, tt.prompt, nil, tt.stdin)
+			} else {
+				stdout, stderr, err = run(t, nil, tt.stdin)
+			}
 
 			if tt.wantErr != nil || tt.wantErrText != "" {
 				require.Error(t, err)
