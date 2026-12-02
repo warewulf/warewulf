@@ -13,7 +13,7 @@ func GetCommand() *cobra.Command {
 		DisableFlagsInUseLine: true,
 		Use:                   "tpm COMMAND [OPTIONS]",
 		Short:                 "Manage TPM attestation of nodes",
-		Long:                  "Manage TPM enrollment and attestation of nodes that use TPM (--tpm=true).",
+		Long:                  "Manage TPM enrollment and attestation of nodes that use TPM (--tpm=true).\nTPM attestation is a technology preview.",
 	}
 	baseCmd.AddCommand(list.GetCommand())
 	baseCmd.AddCommand(verify.GetCommand())

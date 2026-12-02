@@ -8,6 +8,13 @@ Warewulf can use the TPM chip in each node to make sure a node's runtime
 overlay is delivered only to the right machine, and only when that machine
 booted exactly what the Warewulf server sent it.
 
+.. note::
+
+   TPM attestation is a technology preview. Its commands, state file and
+   protocol may change in incompatible ways between releases. It has been
+   tested on x86_64 nodes booting with GRUB. See `What is and is not
+   protected`_ for its current limits.
+
 Why use it
 ==========
 
