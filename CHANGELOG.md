@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   them to an existing `warewulf.conf`.
 - Source builds default `PREFIX` to `/opt/warewulf` when no OS is detected.
   #2205
+- SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
 
 ### Fixed
 
@@ -112,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Increase minimum golang version from 1.26.1 to 1.26.10
 - Add github.com/apptainer/sif/v2 v2.21.1 for SIF image import. #2285
 - Bump github.com/go-chi/chi/v5 from 5.3.2 to 5.5.0 #2362
 - Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361

@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        go-version: ['1.25', '1.26']
+        go-version: ['1.26.10']
     steps:
       - name: Checkout Warewulf
         uses: actions/checkout@v4
