@@ -246,7 +246,8 @@ advantage that secure boot can be used. That means that only the signed kernel
 of a distribution can be booted. This can be a huge security benefit for some
 scenarios.
 
-In order to enable the grub boot method it has to be enabled in ``warewulf.conf``.
+To use GRUB for PXE boot, enable it in ``warewulf.conf``. (:ref:`HTTP boot`
+always uses GRUB, whatever this setting.)
 
 .. code-block:: yaml
 
@@ -301,10 +302,16 @@ node discovery using GRUB.
 .. _HTTP boot:
 
 HTTP boot
----------
+=========
 
-Modern EFI systems have the possibility to directly boot per http. HTTP boot is
-part of the GRUB boot chain described above, and is not a separate bootloader.
+Warewulf also supports directly booting over HTTP from a modern EFI system.
+
+.. note::
+
+   Warewulf HTTP boot always uses shim and GRUB regardless of the
+   ``warewulf:grubboot`` setting, so both must be installed in the node's image
+   (see `Booting with GRUB`_).
+
 The node firmware fetches ``shim.efi`` over HTTP instead of TFTP, and the rest
 of the chain proceeds as it does for a TFTP-booted GRUB node. Warewulf does not
 serve an iPXE binary over HTTP, so HTTP boot cannot be used to start the iPXE
@@ -332,23 +339,12 @@ directly from the node's assigned image.
 
    HTTP boot has the following limitations in the current implementation.
 
-   * The DHCP rule that hands out the HTTP boot URI is generated differently by
-     each DHCP backend. With ISC ``dhcpd`` (the default) the rule is written
-     only when ``grubboot`` is enabled, and it matches any ``HTTPClient`` vendor
-     class, so the rule matches clients of any architecture. With ``dnsmasq``
-     the rule is always written, but it matches only the vendor class
-     ``HTTPClient:Arch:00016``, which is the `IANA processor architecture type`_
-     for "x64 uefi boot from http". An aarch64 client booting over HTTP presents
-     architecture type 19, "arm uefi 64 boot from http", and is therefore not
-     matched.
    * The HTTP boot URI is built from the server's IPv4 address, so HTTP boot
      requires an IPv4 address on the provisioning interface and is not usable on
      an IPv6-only Warewulf server.
    * The ``/efiboot/`` route identifies the requesting node from the ``wwid``
      query parameter or, when that is absent, from a lookup of the client's
      address in the IPv4 ARP cache. See :ref:`server-routes` for details.
-
-.. _IANA processor architecture type: https://www.iana.org/assignments/dhcpv6-parameters/dhcpv6-parameters.xhtml#processor-architecture
 
 .. _booting with dracut:
 
