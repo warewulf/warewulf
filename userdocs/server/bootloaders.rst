@@ -246,7 +246,8 @@ advantage that secure boot can be used. That means that only the signed kernel
 of a distribution can be booted. This can be a huge security benefit for some
 scenarios.
 
-In order to enable the grub boot method it has to be enabled in ``warewulf.conf``.
+To use GRUB for PXE boot, enable it in ``warewulf.conf``. (:ref:`HTTP boot`
+always uses GRUB, whatever this setting.)
 
 .. code-block:: yaml
 
@@ -301,10 +302,16 @@ node discovery using GRUB.
 .. _HTTP boot:
 
 HTTP boot
----------
+=========
 
-Modern EFI systems have the possibility to directly boot per http. HTTP boot is
-part of the GRUB boot chain described above, and is not a separate bootloader.
+Warewulf also supports directly booting over HTTP from a modern EFI system.
+
+.. note::
+
+   Warewulf HTTP boot always uses shim and GRUB regardless of the
+   ``warewulf:grubboot`` setting, so both must be installed in the node's image
+   (see `Booting with GRUB`_).
+
 The node firmware fetches ``shim.efi`` over HTTP instead of TFTP, and the rest
 of the chain proceeds as it does for a TFTP-booted GRUB node. Warewulf does not
 serve an iPXE binary over HTTP, so HTTP boot cannot be used to start the iPXE
@@ -328,12 +335,6 @@ The flow diagram is the following:
 Warewulf delivers the initial ``shim.efi`` and ``grub.efi`` via http as taken
 directly from the node's assigned image.
 
-Both DHCP backends hand the HTTP boot URI to every client whose vendor class
-starts with ``HTTPClient``, whatever its architecture — an aarch64 client
-presents ``HTTPClient:Arch:00019``, architecture type 19, "arm uefi 64 boot
-from http", in the `IANA processor architecture type`_ registry — and whether
-or not ``grubboot`` is enabled.
-
 .. note::
 
    HTTP boot has the following limitations in the current implementation.
@@ -344,8 +345,6 @@ or not ``grubboot`` is enabled.
    * The ``/efiboot/`` route identifies the requesting node from the ``wwid``
      query parameter or, when that is absent, from a lookup of the client's
      address in the IPv4 ARP cache. See :ref:`server-routes` for details.
-
-.. _IANA processor architecture type: https://www.iana.org/assignments/dhcpv6-parameters/dhcpv6-parameters.xhtml#processor-architecture
 
 .. _booting with dracut:
 

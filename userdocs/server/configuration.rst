@@ -138,7 +138,8 @@ warewulf
   configure external services on the server. See :ref:`host-overlays`.)
 
 * ``warewulf:grubboot``: Controls whether iPXE (default) or GRUB is used as the
-  network bootloader.
+  bootloader for PXE boot. UEFI HTTP boot always uses shim and GRUB, whatever
+  this setting. (See :ref:`HTTP boot`.)
 
 dhcp
 ====
