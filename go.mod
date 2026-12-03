@@ -1,6 +1,6 @@
 module github.com/warewulf/warewulf
 
-go 1.26.1
+go 1.26.10
 
 require (
 	dario.cat/mergo v1.0.2
@@ -16,6 +16,8 @@ require (
 	github.com/cyphar/filepath-securejoin v0.7.0
 	github.com/fatih/color v1.19.0
 	github.com/go-chi/chi/v5 v5.5.0
+	github.com/google/go-attestation v0.6.1
+	github.com/google/go-tpm v0.9.8
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/go-version v1.9.0
 	github.com/kinbiko/jsonassert v1.2.0

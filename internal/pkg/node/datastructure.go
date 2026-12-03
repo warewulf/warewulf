@@ -51,6 +51,7 @@ type Profile struct {
 	Ipxe           string                 `yaml:"ipxe template,omitempty"    json:"ipxe template,omitempty"    lopt:"ipxe"                         comment:"the iPXE template name"`
 	RuntimeOverlay []string               `yaml:"runtime overlay,omitempty"  json:"runtime overlay,omitempty"  lopt:"runtime-overlays"    sopt:"R" comment:"the runtime overlay"`
 	SystemOverlay  []string               `yaml:"system overlay,omitempty"   json:"system overlay,omitempty"   lopt:"system-overlays"     sopt:"O" comment:"the system overlay"`
+	TpmP           *bool                  `yaml:"tpm,omitempty"              json:"tpm,omitempty"              lopt:"tpm"                          comment:"(preview) require TPM attestation before serving the runtime overlay" name:"Tpm"`
 	Kernel         *KernelConf            `yaml:"kernel,omitempty"           json:"kernel,omitempty"`
 	Ipmi           *IpmiConf              `yaml:"ipmi,omitempty"             json:"ipmi,omitempty"`
 	Init           string                 `yaml:"init,omitempty"             json:"init,omitempty"             lopt:"init"                sopt:"i" comment:"the init process to boot the image"`
@@ -160,4 +161,9 @@ func (partition *Partition) Resize() bool {
 // FileSystem methods
 func (fs *FileSystem) WipeFileSystem() bool {
 	return util.BoolP(fs.WipeFileSystemP)
+}
+
+// Tpm reports whether the node requires TPM attestation.
+func (n *Node) Tpm() bool {
+	return util.BoolP(n.TpmP)
 }

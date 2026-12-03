@@ -60,6 +60,9 @@ func HandleRuntimeOverlay(w http.ResponseWriter, req *http.Request) {
 		sendResponse(w, req, "", "", nil, ctx)
 		return
 	}
+	if ctx.remoteNode.Tpm() && !tpmAuthorized(w, req, ctx) {
+		return // response already written
+	}
 
 	stageFile, err := getOverlayFile(
 		ctx.remoteNode,

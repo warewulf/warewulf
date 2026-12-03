@@ -98,38 +98,118 @@ func TestRunUpdatesReadiness(t *testing.T) {
 		_, _ = w.Write(archive)
 	}))
 	defer server.Close()
-	oldOnce, oldClient := Once, Webclient
-	defer func() { Once, Webclient = oldOnce, oldClient }()
-	Once, Webclient = false, server.Client()
+	oldOnce, oldClient := once, webclient
+	defer func() { once, webclient = oldOnce, oldClient }()
+	once, webclient = false, server.Client()
 
-	socket := filepath.Join(t.TempDir(), "notify")
-	listener, err := net.ListenPacket("unixgram", socket)
-	require.NoError(t, err)
-	defer func() { _ = listener.Close() }()
-	t.Setenv("NOTIFY_SOCKET", socket)
-
-	target := t.TempDir()
-	marker := filepath.Join(target, "marker")
-	timer := time.NewTimer(time.Hour)
-	defer timer.Stop()
+	checkReady := listenForReady(t)
+	addr := server.Listener.Addr().(*net.TCPAddr)
+	opts := updateOptions{target: t.TempDir(), scheme: "http", ipaddr: addr.IP.String(), port: addr.Port, wwid: testWWID}
+	secretPath := filepath.Join(t.TempDir(), "secret")
+	marker := filepath.Join(opts.target, "marker")
 	// Stop the daemon between its first failed attempt and its retry.
 	stop := make(chan bool)
 	close(stop)
 	require.NoError(t, os.Mkdir(marker, 0o755))
-	require.NoError(t, runUpdates(target, server.URL, time.Hour, timer, stop))
-	var packet [128]byte
-	require.NoError(t, listener.SetReadDeadline(time.Now().Add(50*time.Millisecond)))
-	_, _, err = listener.ReadFrom(packet[:])
-	require.ErrorIs(t, err, os.ErrDeadlineExceeded, "a failed installation must not notify systemd")
+	require.NoError(t, runUpdates(opts, secretPath, nil, time.Hour, nil, stop))
+	checkReady(false)
 
 	require.NoError(t, os.Remove(marker))
-	Once = true
-	require.NoError(t, runUpdates(target, server.URL, time.Hour, timer, nil))
-	require.NoError(t, listener.SetReadDeadline(time.Now().Add(time.Second)))
-	n, _, err := listener.ReadFrom(packet[:])
-	require.NoError(t, err)
-	assert.Equal(t, "READY=1", string(packet[:n]))
+	once = true
+	require.NoError(t, runUpdates(opts, secretPath, nil, time.Hour, nil, nil))
+	checkReady(true)
 	content, err := os.ReadFile(marker)
 	require.NoError(t, err)
 	assert.Equal(t, "ready\n", string(content))
+}
+
+func listenForReady(t *testing.T) func(bool) {
+	t.Helper()
+	socket := filepath.Join(t.TempDir(), "notify")
+	listener, err := net.ListenPacket("unixgram", socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	t.Setenv("NOTIFY_SOCKET", socket)
+	return func(want bool) {
+		t.Helper()
+		require.NoError(t, listener.SetReadDeadline(time.Now().Add(50*time.Millisecond)))
+		var packet [128]byte
+		n, _, err := listener.ReadFrom(packet[:])
+		if want {
+			require.NoError(t, err)
+			assert.Equal(t, "READY=1", string(packet[:n]))
+		} else {
+			require.ErrorIs(t, err, os.ErrDeadlineExceeded, "a failed update must not notify systemd")
+		}
+	}
+}
+
+func TestParseWWIDFromCmdline(t *testing.T) {
+	tests := []struct {
+		cmdline     string
+		expected    string
+		expectError bool
+	}{
+		{"wwid=123", "123", false},
+		{"foo wwid=abc bar", "abc", false},
+		{"wwid=", "", true},
+		{"foo bar", "", true},
+		{"wwid=123 wwid=456", "123", false}, // it takes the first one
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.cmdline, func(t *testing.T) {
+			actual, err := parseWWIDFromCmdline(tt.cmdline)
+			if (err != nil) != tt.expectError {
+				t.Errorf("parseWWIDFromCmdline(%q) error = %v; expectError %v", tt.cmdline, err, tt.expectError)
+				return
+			}
+			if actual != tt.expected {
+				t.Errorf("parseWWIDFromCmdline(%q) = %q; expected %q", tt.cmdline, actual, tt.expected)
+			}
+		})
+	}
+}
+
+func TestWWIDFlag(t *testing.T) {
+	savedWWID, savedConf := wwid, WarewulfConfArg
+	defer func() { wwid, WarewulfConfArg = savedWWID, savedConf }()
+
+	if err := rootCmd.PersistentFlags().Set("wwid", "00:11:22:33:44:55"); err != nil {
+		t.Fatal(err)
+	}
+	if wwid != "00:11:22:33:44:55" {
+		t.Errorf("--wwid set wwid = %q", wwid)
+	}
+	if WarewulfConfArg != savedConf {
+		t.Errorf("--wwid changed WarewulfConfArg to %q", WarewulfConfArg)
+	}
+}
+
+func TestWaitNext(t *testing.T) {
+	hup := make(chan struct{}, 1)
+	exit := make(chan bool, 1)
+
+	// A SIGHUP that arrived during an update is not lost.
+	hup <- struct{}{}
+	start := time.Now()
+	if waitNext(time.Hour, hup, exit) {
+		t.Error("waitNext reported exit for a SIGHUP")
+	}
+	if time.Since(start) > time.Second {
+		t.Error("a pending SIGHUP did not end the wait")
+	}
+
+	exit <- true
+	if !waitNext(time.Hour, hup, exit) {
+		t.Error("waitNext did not report exit")
+	}
+
+	start = time.Now()
+	if waitNext(10*time.Millisecond, hup, exit) {
+		t.Error("waitNext reported exit for the timer")
+	}
+	if time.Since(start) < 10*time.Millisecond {
+		t.Error("waitNext returned before the timer")
+	}
 }

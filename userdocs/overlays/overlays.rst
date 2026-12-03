@@ -356,9 +356,14 @@ allow configuration of some settings without a reboot.
 
 On systemd nodes, ``wwclient.service`` reports ready after its first successful
 runtime overlay sync. This includes downloading an empty overlay or one whose
-files already match those installed at boot. If the server returns an HTTP
-error or the initial overlay cannot be unpacked or installed, wwclient retries
-once after five seconds. The retry allows up to one minute for the download.
+files already match those installed at boot. If the server requests
+:ref:`TPM attestation <tpm>`, wwclient stays in the activating state while
+it retries attestation. If the node needs administrator approval, ordered
+services wait for that approval and a successful overlay sync.
+
+For other HTTP errors, or if the initial overlay cannot be unpacked or
+installed, wwclient retries once after five seconds. The retry allows up to
+one minute for the download.
 If it fails, systemd fails the start job and restarts wwclient. Services that
 need overlay files at startup should specify both ``Requires=wwclient.service``
 and ``After=wwclient.service`` so they wait for readiness and stay stopped if

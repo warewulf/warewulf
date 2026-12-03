@@ -1,4 +1,4 @@
-FROM opensuse/tumbleweed:latest AS builder
+FROM opensuse/leap:16.0 AS builder
 
 RUN zypper  -n install --no-recommends gawk git go1.26 unzip &&\
   zypper -n install -t pattern devel_basis
@@ -30,7 +30,7 @@ RUN cd /warewulf-src &&\
   make install
 
 # now all again but just the bare install for running the stuff
-FROM opensuse/tumbleweed:latest
+FROM opensuse/leap:16.0
 
 LABEL Description="Warewulf Base Container"
 LABEL maintainer="Christian Goll <cgoll@suse.com>"

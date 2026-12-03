@@ -108,7 +108,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-        dist: [el10, el9, el8, suse.lp156]
+        dist: [el10, el9, el8, suse.lp161]
         include:
           - dist: el8
             target: rocky+epel-8
@@ -116,8 +116,8 @@ jobs:
             target: rocky+epel-9
           - dist: el10
             target: rocky+epel-10
-          - dist: suse.lp156
-            target: opensuse-leap-15.6
+          - dist: suse.lp161
+            target: opensuse-leap-16.1
           - arch: x86_64
             runs-on: ubuntu-24.04
           - arch: aarch64

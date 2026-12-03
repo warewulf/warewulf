@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- (preview) TPM attestation of nodes. With `--tpm=true` on a node or profile,
+  the runtime overlay is released only to the enrolled machine, after it proves
+  with its TPM that it booted the kernel and images the server sent. Requires
+  TLS and GRUB boot. See the TPM section of the user guide. #2136
+  - `wwctl node tpm` (`list`, `verify`, `approve`, `reset`) manages
+    TPM enrollment and attestation.
+  - `wwclient` attests automatically when the server requests it, and
+    `wwclient --attest` runs an attestation by hand.
+  - New `warewulfd` routes `/tpm/nonce/{wwid}`, `/tpm/quote/{wwid}` and
+    `/tpm/confirm/{wwid}`.
+  - `wwctl node status` shows how each node's last request was authenticated
+    (`TPM`, `ASSET`, or `TPM-FAIL`).
+  - `wwctl clean` removes the TPM state of deleted nodes.
+- `wwclient --wwid` sets the node's wwid when the kernel command line doesn't
+  provide one.
+- `wwctl check` reports configuration problems that keep nodes from working as
+  configured. It currently checks the server settings TPM attestation needs and
+  lists TPM changes awaiting approval, and exits non-zero on errors.
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are
@@ -50,10 +68,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
 
+- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
+  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
+  reads `warewulf.conf`. #2228
+
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
   fields can receive values from both profiles and the node. #2163
+- `wwclient` no longer exits when `/proc/cmdline` can't be read.
 - `wwctl overlay show --render` now reports an error for an undefined node
   name, rather than silently rendering the template as for the Warewulf
   server.
@@ -72,11 +95,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   them to an existing `warewulf.conf`.
 - Source builds default `PREFIX` to `/opt/warewulf` when no OS is detected.
   #2205
+- SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
 
 ### Fixed
 
 - `wwclient.service` reports ready only after its first successful runtime
-  overlay sync. #2343
+  overlay sync, including on nodes that require TPM attestation. #2343
+- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
+  loads on aarch64.
+- `wwctl` prints command usage for missing or extra arguments and unknown
+  flags. Runtime errors remain a single line, as before.
+
 - Two-stage boot now finds the initramfs when its distribution tag contains
   a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
 
@@ -87,6 +116,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The dnsmasq overlay now supplies an iPXE boot file to legacy BIOS PXE
   clients. #1336
+- The `dnsmasq` host overlay names the interface that holds `ipaddr6` in
+  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
+  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
+  when no interface that is up holds the address. #2228
 - The `warewulf` firewalld service now opens the default TLS port (9874), so
   nodes can fetch overlays when `tls: true` is set. #2326
 - The sos plugin no longer collects SSH host private keys from
@@ -111,6 +144,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Increase minimum golang version from 1.26.1 to 1.26.10
 - Add github.com/apptainer/sif/v2 v2.21.1 for SIF image import. #2285
 - Bump github.com/go-chi/chi/v5 from 5.3.2 to 5.5.0 #2362
 - Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361

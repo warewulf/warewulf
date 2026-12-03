@@ -19,6 +19,8 @@ func HandleGrub(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+	// Fetching grub.cfg starts a boot.
+	startTPMBoot(ctx)
 
 	grubDir := path.Join(ctx.conf.Paths.Sysconfdir, "warewulf/grub")
 	stageFile := path.Join(grubDir, "grub.cfg.ww")

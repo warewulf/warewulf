@@ -31,6 +31,12 @@ There are multiple ways to secure the Warewulf provisioning process:
   on the Warewulf server (e.g., via ``wwctl node set --assetkey "..."``), the
   Warewulf server will only respond to requests with a matching asset tag.
 
+* Warewulf can use a node's Trusted Platform Module (TPM) to release the
+  runtime overlay only to the enrolled machine, and only after it proves it
+  booted the kernel and images the server sent. This requires TLS and GRUB
+  boot. It is in addition to the asset key, which is still checked. See
+  :ref:`TPM <tpm>` for more information.
+
 * If the Warewulf server is configured with ``warewulf:secure: true``, then it
   will only provide the runtime overlay to a ``wwclient`` communicating from a
   privileged (< 1024) TCP port. This prevents unprivileged cluster users from
