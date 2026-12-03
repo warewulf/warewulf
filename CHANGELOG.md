@@ -68,6 +68,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
 
+- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
+  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
+  reads `warewulf.conf`. #2228
+
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
@@ -110,6 +114,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The dnsmasq overlay now supplies an iPXE boot file to legacy BIOS PXE
   clients. #1336
+- The `dnsmasq` host overlay names the interface that holds `ipaddr6` in
+  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
+  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
+  when no interface that is up holds the address. #2228
 - The `warewulf` firewalld service now opens the default TLS port (9874), so
   nodes can fetch overlays when `tls: true` is set. #2326
 - The sos plugin no longer collects SSH host private keys from
