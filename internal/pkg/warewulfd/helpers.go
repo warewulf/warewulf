@@ -37,14 +37,17 @@ func buildTemplateVars(conf *warewulfconf.WarewulfYaml, rinfo parsedRequest, rem
 	}
 
 	authority := fmt.Sprintf("%s:%d", conf.Ipaddr, conf.Warewulf.Port)
+	authorityAddr, _ := netip.ParseAddr(conf.Ipaddr)
 	ipaddr6 := ""
-	if confIpaddr6, err := netip.ParseAddr(conf.Ipaddr6); err == nil {
+	confIpaddr6, err := netip.ParseAddr(conf.Ipaddr6)
+	if err == nil {
 		ipaddr6 = confIpaddr6.String()
 	}
 	if rinfoIpaddr, err := netip.ParseAddr(rinfo.ipaddr); err == nil {
 		if rinfoIpaddr.Is6() {
 			if ipaddr6 != "" {
 				authority = fmt.Sprintf("[%s]:%d", ipaddr6, conf.Warewulf.Port)
+				authorityAddr = confIpaddr6
 			} else {
 				wwlog.Error("No valid IPv6 address configured, but request is IPv6")
 			}
@@ -62,6 +65,7 @@ func buildTemplateVars(conf *warewulfconf.WarewulfYaml, rinfo parsedRequest, rem
 		Port:          strconv.Itoa(conf.Warewulf.Port),
 		TLS:           conf.Warewulf.TLSEnabled(),
 		Authority:     authority,
+		AuthorityAddr: authorityAddr,
 		Hostname:      remoteNode.Id(),
 		Hwaddr:        rinfo.hwaddr,
 		ImageName:     remoteNode.ImageName,

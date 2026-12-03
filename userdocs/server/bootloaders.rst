@@ -458,8 +458,17 @@ The value a node will be served can be read without booting it.
    curl -s "http://<server>:<port>/ipxe/<hwaddr>" | grep 'set dracut_net'
 
 That prints one line for the ``:dracut`` entry and one for ``:dracut_static``.
-The latter builds its ``ip=`` argument from ``ipaddr``, ``gateway`` and
-``netmask``, so it does not support a node that has only an ``ipaddr6``.
+The latter configures each device statically, with at most one ``ip=`` argument
+per device.
+
+When possible, a dual-stack device uses the same address family the node used to
+fetch its iPXE script.
+
+.. note::
+
+   A dual-stack device does not use both forms because dracut's
+   ``network-legacy`` backend refuses a second ``ip=`` argument for the same
+   device and stops the boot.
 
 .. note::
 

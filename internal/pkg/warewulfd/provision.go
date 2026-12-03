@@ -2,6 +2,7 @@ package warewulfd
 
 import (
 	"net/http"
+	"net/netip"
 
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
@@ -21,6 +22,7 @@ type templateVars struct {
 	Ipaddr6       string
 	Port          string
 	Authority     string
+	AuthorityAddr netip.Addr // Authority without brackets or port
 	KernelArgs    string
 	KernelVersion string
 	Root          string

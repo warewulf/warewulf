@@ -68,11 +68,94 @@ var ipxeDracutNetTests = []struct {
 	},
 }
 
+var ipxeDracutStaticNetTests = []struct {
+	description string
+	url         string
+	remoteAddr  string
+	expected    string
+	unexpected  string
+}{
+	{
+		"IPv6-only node gets a static IPv6 address",
+		"/ipxe/00:00:00:00:00:06",
+		ipv6Remote,
+		"ip=[fd00:10::6]:::64::net:none",
+		"<nil>",
+	},
+	{
+		"IPv6-only node with a gateway gets a static IPv6 address and gateway",
+		"/ipxe/00:00:00:00:00:66",
+		ipv6Remote,
+		"ip=[fd00:10::66]::[fd00:10::1]:64::net:none",
+		"<nil>",
+	},
+	{
+		"IPv6-only node booted over IPv4 still gets its static IPv6 address",
+		"/ipxe/00:00:00:00:00:06",
+		ipv4Remote,
+		"ip=[fd00:10::6]:::64::net:none",
+		"<nil>",
+	},
+	{
+		"IPv6-only node without prefixlen6 gets no ip= argument",
+		"/ipxe/00:00:00:00:00:60",
+		ipv6Remote,
+		"ifname=net:00:00:00:00:00:60",
+		"ip=",
+	},
+	{
+		"IPv4-only node booted over IPv6 keeps a static IPv4 address",
+		"/ipxe/00:00:00:00:00:04",
+		ipv6Remote,
+		"ip=10.10.0.4:::255.255.255.0::net:on",
+		"ip=[",
+	},
+	{
+		"IPv4-only node booted over IPv4 keeps a static IPv4 address",
+		"/ipxe/00:00:00:00:00:04",
+		ipv4Remote,
+		"ip=10.10.0.4:::255.255.255.0::net:on",
+		"ip=[",
+	},
+	{
+		"dual-stack node booted over IPv6 gets a static IPv6 address",
+		"/ipxe/00:00:00:00:00:46",
+		ipv6Remote,
+		"ip=[fd00:10::46]:::64::net:none",
+		"ip=10.",
+	},
+	{
+		"dual-stack node booted over IPv4 gets a static IPv4 address",
+		"/ipxe/00:00:00:00:00:46",
+		ipv4Remote,
+		"ip=10.10.0.46:::255.255.255.0::net:on",
+		"ip=[",
+	},
+	{
+		"dual-stack node without prefixlen6 booted over IPv6 gets a static IPv4 address",
+		"/ipxe/00:00:00:00:04:60",
+		ipv6Remote,
+		"ip=10.10.0.60:::255.255.255.0::net:on",
+		"ip=[",
+	},
+	{
+		"node with no address configured gets no ip= argument",
+		"/ipxe/00:00:00:00:00:00",
+		ipv6Remote,
+		"ifname=net:00:00:00:00:00:00",
+		"ip=",
+	},
+}
+
+const (
+	ipv6Remote = "[fd00:10::10:12]:9873"
+	ipv4Remote = "10.10.0.12:9873"
+)
+
 // dracutNetLine returns the "set dracut_net" line from the given iPXE entry.
 // default.ipxe defines dracut_net twice, once under :dracut_continue and once
-// under :dracut_static_continue, and only the former is under test: the latter
-// builds its ip= argument from the IPv4 fields. Anchoring on the label keeps the
-// assertions on the intended entry even if the entries are reordered.
+// under :dracut_static_continue. Anchoring on the label keeps the assertions on
+// the intended entry even if the entries are reordered.
 func dracutNetLine(script string, label string) string {
 	inEntry := false
 	for _, line := range strings.Split(script, "\n") {
@@ -104,6 +187,15 @@ func Test_HandleIpxeDracutNet(t *testing.T) {
         device: net
         ipaddr6: fd00:10::6
         prefixlen6: "64"
+  n66:
+    image name: rockylinux-9
+    network devices:
+      default:
+        hwaddr: 00:00:00:00:00:66
+        device: net
+        ipaddr6: fd00:10::66
+        prefixlen6: "64"
+        gateway6: fd00:10::1
   n4:
     image name: rockylinux-9
     network devices:
@@ -122,6 +214,22 @@ func Test_HandleIpxeDracutNet(t *testing.T) {
         netmask: 255.255.255.0
         ipaddr6: fd00:10::46
         prefixlen6: "64"
+  n60:
+    image name: rockylinux-9
+    network devices:
+      default:
+        hwaddr: 00:00:00:00:00:60
+        device: net
+        ipaddr6: fd00:10::60
+  n460:
+    image name: rockylinux-9
+    network devices:
+      default:
+        hwaddr: 00:00:00:00:04:60
+        device: net
+        ipaddr: 10.10.0.60
+        netmask: 255.255.255.0
+        ipaddr6: fd00:10::460
   n0:
     image name: rockylinux-9
     network devices:
@@ -157,6 +265,31 @@ func Test_HandleIpxeDracutNet(t *testing.T) {
 			assert.NotEmpty(t, dracutNet, "template did not render a dracut_net line")
 			assert.Contains(t, dracutNet, tt.expected)
 			assert.NotContains(t, dracutNet, tt.unexpected)
+		})
+	}
+
+	// a dual-stack server, so that nodes can boot over either family
+	conf.Ipaddr = "10.10.0.1"
+
+	for _, tt := range ipxeDracutStaticNetTests {
+		t.Run("dracut_static: "+tt.description, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.url, nil)
+			req.RemoteAddr = tt.remoteAddr
+			w := httptest.NewRecorder()
+			HandleIpxe(w, req)
+			res := w.Result()
+			defer func() { _ = res.Body.Close() }()
+
+			data, readErr := io.ReadAll(res.Body)
+			assert.NoError(t, readErr)
+			assert.Equal(t, 200, res.StatusCode)
+
+			dracutNet := dracutNetLine(string(data), ":dracut_static_continue")
+			assert.NotEmpty(t, dracutNet, "template did not render a dracut_net line")
+			assert.Contains(t, dracutNet, tt.expected)
+			assert.NotContains(t, dracutNet, tt.unexpected)
+			// dracut's network-legacy backend rejects a second ip= for a device
+			assert.LessOrEqual(t, strings.Count(dracutNet, " ip="), 1)
 		})
 	}
 }
