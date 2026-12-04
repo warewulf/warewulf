@@ -340,7 +340,9 @@ provisioning actions:
 
 - **/warewulf/wwinit.d/:** executed in the initial root final system before the
   image is loaded into its final location. In a two-stage boot, these scripts
-  are executed in the Dracut initramfs.
+  are executed in the Dracut initramfs. Scripts run in lexical order; if one
+  exits non-zero, the remaining scripts are skipped and the node stops
+  booting.
 
 - **/warewulf/init.d/:** executed in the final root file system but before
   calling ``init``.
