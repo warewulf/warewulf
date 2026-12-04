@@ -87,13 +87,16 @@ For the ``dhcp`` template you should add following lines
 
    {{/* multiple networks */}}
    {{- range $node := $.AllNodes}}
-   {{- if eq $node.Id.Get "deliverynet" }}
+   {{- if eq $node.Id "deliverynet" }}
    {{- range $netname, $netdev := $node.NetDevs}}
    # network {{ $netname }}
-   subnet {{$netdev.Tags.network.Get}} netmask {{$netdev.Netmask.Get}} {
+   subnet {{ index $netdev.Tags "network" }} netmask {{ $netdev.Netmask }} {
        max-lease-time 120;
-       range {{$netdev.Tags.dynstart.Get}} {{$netdev.Tags.dynend.Get}};
-       next-server {{$netdev.Ipaddr.Get}};
+       range {{ index $netdev.Tags "dynstart" }} {{ index $netdev.Tags "dynend" }};
+       next-server {{ $netdev.Ipaddr }};
+   {{- if $netdev.Gateway }}
+       option routers {{ $netdev.Gateway }};
+   {{- end }}
    }
    {{- end }}
    {{- end }}
@@ -105,13 +108,25 @@ and for the ``dnsmasq`` the following lines should be added
 
    {{/* multiple networks */}}
    {{- range $node := $.AllNodes}}
-   {{- if eq $node.Id.Get "deliverynet" }}
+   {{- if eq $node.Id "deliverynet" }}
    {{- range $netname, $netdev := $node.NetDevs}}
    # network {{ $netname }}
-   dhcp-range={{$netdev.Tags.dynstart.Get}},{{$netdev.Tags.dynend.Get}},{{$netdev.Netmask.Get}},6h
+   dhcp-range={{ index $netdev.Tags "dynstart" }},{{ index $netdev.Tags "dynend" }},{{ $netdev.Netmask }},6h
    {{- end }}
    {{- end }}
    {{- end }}
 
-Note that the ``{{- if eq $node.Id.Get "deliverynet" }}`` is used to identify
+Note that the ``{{- if eq $node.Id "deliverynet" }}`` is used to identify
 the dummy host which carries the network information.
+
+If the nodes in a delivery network need a default router (for example, because
+the subnet is not directly attached to the Warewulf server), set a gateway on
+the corresponding network of the dummy node. The ``dhcp`` template above then
+adds an ``option routers`` line to that subnet.
+
+.. code-block:: shell
+
+  wwctl node set \
+    --netname deliver1 \
+    --gateway 10.0.20.1 \
+    deliverynet
