@@ -227,11 +227,11 @@ node authentication.
       edge [label2node=true]
       bios [shape=record label="{BIOS | boots from DHCP/next-server via TFTP}"]
 
-      bios->shim [lhead=cluster1,label="shim.efi"];
+      bios->shim [lhead=cluster1,label="TFTP"];
       subgraph cluster1{
         label="Grub boot"
-        shim[shape=record label="{shim.efi|from ww4 host}"];
-        grub[shape=record label="{grubx64.efi | name hardcoded in shim.efi|from ww4 host}"]
+        shim[shape=record label="{shim.efi (x86_64) or aarch64/shim.efi (aarch64)|from ww4 host}"];
+        grub[shape=record label="{grubx64.efi, grubaa64.efi or grub.efi | name hardcoded in shim|from ww4 host}"]
         shim->grub[label="TFTP"];
         grubcfg[shape=record label="{grub.cfg|static under TFTP root}"];
         grub->grubcfg[label="TFTP"];
@@ -253,6 +253,18 @@ always uses GRUB, whatever this setting.)
 
    warewulf:
      grubboot: true
+
+For IPv4 PXE boot, install a matching shim and GRUB on the Warewulf server for
+each node architecture. Run ``wwctl configure tftp`` to deploy the bootloaders
+and ``wwctl configure dhcp`` to advertise the appropriate shim to each client.
+aarch64 clients load ``warewulf/aarch64/shim.efi``. Its directory contains
+the ARM GRUB under both ``grubaa64.efi`` and ``grub.efi`` because the filename
+built into shim varies by distribution. By default, ``aarch64/grub.cfg`` links
+to ``../grub.cfg``. For TPM-based node authentication, use the shared
+``warewulf/grub.cfg`` on both architectures. Warewulf records this file when
+the node fetches its GRUB configuration over HTTP. When both architectures
+are available, ``warewulf/shim.efi`` and ``warewulf/grub.efi`` hold the
+x86_64 binaries.
 
 Nodes which are not known to Warewulf are booted with the shim/grub from the
 Warewulf server host.

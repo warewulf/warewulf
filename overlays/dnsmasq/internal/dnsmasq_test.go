@@ -22,6 +22,7 @@ func Test_dnsmasqOverlay(t *testing.T) {
 		name         string
 		conf         string
 		args         []string
+		grubBoot     bool
 		ipxeBinaries map[string]string
 		interface6   string
 		log          string
@@ -37,6 +38,18 @@ func Test_dnsmasqOverlay(t *testing.T) {
 			conf: "warewulf.conf-static",
 			args: []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
 			log:  dnsmasq_hosts_static,
+		},
+		{
+			name:     "dnsmasq:ww4-hosts.conf(GRUB boot)",
+			conf:     "warewulf.conf",
+			args:     []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			grubBoot: true,
+			log: `# for http boot always use shim/grub
+dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
+dhcp-boot=tag:x86PC,"warewulf/shim.efi"
+dhcp-boot=tag:aarch64,tag:!efi-http,"warewulf/aarch64/shim.efi"
+# iPXE binary will get the following configuration file
+dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}"`,
 		},
 		{
 			name: "dnsmasq:ww4-hosts.conf(custom BIOS binary)",
@@ -89,6 +102,7 @@ func Test_dnsmasqOverlay(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env.ImportFile("etc/warewulf/warewulf.conf", tt.conf)
 			conf := env.Configure()
+			conf.Warewulf.GrubBootP = &tt.grubBoot
 			if tt.ipxeBinaries != nil {
 				conf.TFTP.IpxeBinaries = tt.ipxeBinaries
 			}
@@ -104,7 +118,11 @@ func Test_dnsmasqOverlay(t *testing.T) {
 			assert.NoError(t, cmd.Execute())
 			assert.Empty(t, stdout.String())
 			assert.Empty(t, stderr.String())
-			assert.Equal(t, tt.log, logbuf.String())
+			if tt.grubBoot {
+				assert.Contains(t, logbuf.String(), tt.log)
+			} else {
+				assert.Equal(t, tt.log, logbuf.String())
+			}
 		})
 	}
 }
