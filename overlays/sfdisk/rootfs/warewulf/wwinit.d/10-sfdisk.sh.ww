@@ -41,7 +41,7 @@ else :
 
     if command -v blockdev >/dev/null ; then
         info "warewulf: blockdev: re-reading partition table"
-        blockdev --rereadpt {{ $device.device }}
+        blockdev --rereadpt {{ $device.device }} || info "warewulf: blockdev: failed to re-read partition table on {{ $device.device }}; continuing"
     fi
 {{- 	end }}
 {{- end }}
@@ -49,7 +49,7 @@ else :
     if command -v udevadm >/dev/null ; then
         info "warewulf: udevadm: triggering udev events for block devices"
         udevadm trigger --subsystem-match=block --action=add
-        udevadm settle
+        udevadm settle || info "warewulf: udevadm settle did not complete; continuing"
     fi
 {{- end }}
 fi
