@@ -115,3 +115,4 @@
 - Sebastian Schmitt <sebastian.schmitt@gwdg.de>
 - [@stan270](https://github.com/stan270)
 - Kane Nguyen [@KaneNguyen03](https://github.com/KaneNguyen03)
+- Dylan Duan [@Kiddo4993](https://github.com/Kiddo4993)
