@@ -148,8 +148,20 @@ jobs:
           then
             root="${eol_root}"
           fi
-          mock --root="${root}" --rebuild --spec=warewulf.spec --sources=. \
-          && mock --root="${root}" --chroot -- bash -c "make -C /builddir/build/BUILD/warewulf-${{ needs.dist.outputs.version }} test"
+          mock --root="${root}" --rebuild --spec=warewulf.spec --sources=.
+
+          # rpm <= 4.19 unpacks the source to BUILD/warewulf-<version>
+          build_dir=/builddir/build/BUILD/warewulf-${{ needs.dist.outputs.version }}
+          # rpm >= 4.20 nests it as BUILD/warewulf-<version>-build/warewulf-<version>
+          new_build_dir=/builddir/build/BUILD/warewulf-${{ needs.dist.outputs.version }}-build/warewulf-${{ needs.dist.outputs.version }}
+
+          # check for new build dir inside mock
+          if mock --root="${root}" --chroot -- bash -c "test -d ${new_build_dir}"
+          then
+            build_dir="${new_build_dir}"
+          fi
+
+          mock --root="${root}" --chroot -- bash -c "make -C ${build_dir} test"
 
       - name: Upload RPMs
         uses: actions/upload-artifact@v4
