@@ -369,6 +369,8 @@ nodes:
 // Before the console driver loads, writes to the console fail. A failed log
 // message must not fail the script, as wwinit stops the boot when it does.
 func Test_ignitionScriptUnwritableConsole(t *testing.T) {
+	// The script appends these directories to PATH, so look there too.
+	t.Setenv("PATH", os.Getenv("PATH")+":/sbin:/usr/sbin:/bin:/usr/bin")
 	if _, err := exec.LookPath("ignition"); err == nil {
 		t.Skip("ignition is installed")
 	}
