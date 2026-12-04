@@ -20,7 +20,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
-// errTPMRequired is returned by updateSystem when the server requires TPM
+// errTPMRequired is returned by getRuntimeOverlay when the server requires TPM
 // attestation before it will send the runtime overlay.
 var errTPMRequired = errors.New("server requires TPM attestation")
 

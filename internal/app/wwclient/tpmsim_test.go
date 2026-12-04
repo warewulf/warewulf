@@ -102,7 +102,8 @@ func TestSwtpmAttestation(t *testing.T) {
 
 	// Boot: the server asks for attestation, and the TPM's secret unlocks
 	// the runtime overlay.
-	assert.ErrorIs(t, updateSystem(o), errTPMRequired)
+	_, err = getRuntimeOverlay(webclient, o, false)
+	assert.ErrorIs(t, err, errTPMRequired)
 	first, err := attestTPM(webclient, o, open)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, runtime(first))

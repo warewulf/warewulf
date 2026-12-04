@@ -1,6 +1,7 @@
 package wwclient
 
 import (
+	"compress/gzip"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -248,7 +249,6 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	// an update runs.
 	hup := make(chan struct{}, 1)
 
-	// var finishedInitialSync bool = false
 	ipaddr := os.Getenv("WW_IPADDR")
 	if ipaddr == "" {
 		if conf.Ipaddr6 != "" {
@@ -308,48 +308,69 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 			}
 		}
 	}()
-	finishedInitialSync := false
-	interval := time.Duration(duration) * time.Second
-	tpmRetry := tpmRetryMin
+	return runUpdates(opts, secretPath, openTPM, time.Duration(duration)*time.Second, hup, exitChan)
+}
 
+func runUpdates(opts updateOptions, secretPath string, openTPM func() (attestor, error), interval time.Duration, hup <-chan struct{}, exitChan <-chan bool) error {
+	finishedInitialSync := false
+	retriedInitialSync := false
+	tpmRetry := tpmRetryMin
 	for {
 		next := interval
-		err := updateSystem(opts)
+		startupRetry := !finishedInitialSync && retriedInitialSync
+		client := webclient
+		if startupRetry {
+			// Bound the extra download, including its response body.
+			retryClient := *client
+			retryClient.Timeout = time.Minute
+			client = &retryClient
+		}
+		resp, err := getRuntimeOverlay(client, opts, startupRetry)
 		if errors.Is(err, errTPMRequired) {
-			// The server wants proof of this boot from the TPM. Attest and
-			// retry right away; if that fails, back off.
 			opts.secret = nil
 			_ = os.Remove(secretPath)
-			secret, attestErr := attestTPM(webclient, opts, openTPM)
+			secret, attestErr := attestTPM(client, opts, openTPM)
 			if attestErr == nil {
 				wwlog.Info("TPM attestation succeeded")
 				if err := saveSecret(secretPath, secret); err != nil {
 					wwlog.Warn("saving TPM secret: %s", err)
 				}
 				opts.secret = secret
-				tpmRetry = tpmRetryMin
-				err = updateSystem(opts)
+				resp, err = getRuntimeOverlay(client, opts, startupRetry)
 				if errors.Is(err, errTPMRequired) {
 					attestErr = errors.New("server refused the secret it issued")
 				}
 			}
 			if attestErr != nil {
-				wwlog.Error("TPM attestation failed: %s; retrying in %s", attestErr, tpmRetry)
 				if once {
 					return attestErr
 				}
-				next = tpmRetry
+				wwlog.Error("TPM attestation failed: %s; retrying in %s", attestErr, tpmRetry)
+				if waitNext(tpmRetry, hup, exitChan) {
+					return nil
+				}
 				tpmRetry = min(2*tpmRetry, interval)
-				err = nil
+				continue
 			}
 		}
-		if err != nil && !errors.Is(err, errTPMRequired) {
+		if err != nil {
 			return err
 		}
-		if !finishedInitialSync {
-			// Notify systemd that the service has started successfully.
-			//
-			// Ignoring error and status, as this wouldn't change anything.
+		tpmRetry = tpmRetryMin
+		err = applyRuntimeOverlay(opts.target, resp)
+		_ = resp.Body.Close()
+		if err != nil {
+			if once || startupRetry {
+				return err
+			}
+			wwlog.Error("%s", err)
+			if !finishedInitialSync {
+				retriedInitialSync = true
+				next = 5 * time.Second
+			} else if resp.StatusCode != http.StatusOK {
+				next = max(interval, statusRetryDelay)
+			}
+		} else if !finishedInitialSync {
 			_, _ = daemon.SdNotify(false, daemon.SdNotifyReady)
 			finishedInitialSync = true
 		}
@@ -357,7 +378,6 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		if once {
 			return nil
 		}
-
 		if waitNext(next, hup, exitChan) {
 			wwlog.Info("gracefully shutting down")
 			return nil
@@ -435,49 +455,51 @@ func (o updateOptions) url(path string, extra ...[2]string) string {
 	return u.String()
 }
 
-func updateSystem(options updateOptions) error {
-	var resp *http.Response
+func getRuntimeOverlay(client *http.Client, options updateOptions, startupRetry bool) (*http.Response, error) {
+	getURL := options.url("runtime/"+options.wwid, [2]string{"compress", "gz"})
 	counter := 0
 	for {
-		getURL := options.url("runtime/"+options.wwid, [2]string{"compress", "gz"})
 		req, err := http.NewRequest(http.MethodGet, getURL, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(options.secret) != 0 {
 			req.Header.Set(tpm.SecretHeader, hex.EncodeToString(options.secret))
 		}
 		wwlog.Debug("making request: %s", wwurl.SanitizeURL(getURL))
-		resp, err = webclient.Do(req)
+		resp, err := client.Do(req)
 		if err == nil {
-			break
-		} else {
-			var certificateInvalidError x509.CertificateInvalidError
-			var unknownAuthorityError x509.UnknownAuthorityError
-			var hostnameError x509.HostnameError
-			if errors.As(err, &certificateInvalidError) ||
-				errors.As(err, &unknownAuthorityError) ||
-				errors.As(err, &hostnameError) {
-				return fmt.Errorf("TLS connection failed: %w", err)
+			if resp.StatusCode == http.StatusUnauthorized && resp.Header.Get(tpm.RequiredHeader) != "" {
+				_ = resp.Body.Close()
+				return nil, errTPMRequired
 			}
-			if counter > 60 {
-				counter = 0
-			}
-			if counter == 0 {
-				wwlog.Error("%s", wwurl.SanitizeError(err))
-			}
-			counter++
+			return resp, nil
 		}
-		time.Sleep(1000 * time.Millisecond)
+		var certificateInvalidError x509.CertificateInvalidError
+		var unknownAuthorityError x509.UnknownAuthorityError
+		var hostnameError x509.HostnameError
+		if errors.As(err, &certificateInvalidError) ||
+			errors.As(err, &unknownAuthorityError) ||
+			errors.As(err, &hostnameError) {
+			return nil, fmt.Errorf("TLS connection failed: %w", err)
+		}
+		if startupRetry {
+			return nil, fmt.Errorf("runtime overlay retry failed: %s", wwurl.SanitizeError(err))
+		}
+		if counter > 60 {
+			counter = 0
+		}
+		if counter == 0 {
+			wwlog.Error("%s", wwurl.SanitizeError(err))
+		}
+		counter++
+		time.Sleep(time.Second)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusUnauthorized && resp.Header.Get(tpm.RequiredHeader) != "" {
-		return errTPMRequired
-	}
-	if resp.StatusCode != 200 {
-		wwlog.Warn("not applying runtime overlay: got status code: %d", resp.StatusCode)
-		time.Sleep(statusRetryDelay)
-		return nil
+}
+
+func applyRuntimeOverlay(target string, resp *http.Response) error {
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("runtime overlay request returned HTTP %d", resp.StatusCode)
 	}
 
 	wwlog.Info("applying runtime overlay")
@@ -485,8 +507,7 @@ func updateSystem(options updateOptions) error {
 	// unpack overlay into a temporary directory
 	tempDir, err := os.MkdirTemp("", "wwclient-")
 	if err != nil {
-		wwlog.Error("failed to create temp directory: %s", err)
-		return nil
+		return fmt.Errorf("failed to create runtime overlay temp directory: %w", err)
 	}
 	defer func() {
 		if err := os.RemoveAll(tempDir); err != nil {
@@ -494,18 +515,25 @@ func updateSystem(options updateOptions) error {
 		}
 	}()
 	wwlog.Debug("unpacking runtime overlay to %s", tempDir)
-	command := exec.Command("/bin/sh", "-c", fmt.Sprintf("gzip -dc | cpio -imu --directory=%s", tempDir))
-	command.Stdin = resp.Body
-	err = command.Run()
+	archive, err := gzip.NewReader(resp.Body)
 	if err != nil {
-		wwlog.Error("failed running cpio: %s", err)
-		return nil
+		return fmt.Errorf("failed to open compressed runtime overlay: %w", err)
+	}
+	defer func() { _ = archive.Close() }()
+	command := exec.Command("cpio", "-imu", "--directory="+tempDir)
+	command.Stdin = archive
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("failed to unpack runtime overlay: %w", err)
+	}
+	// cpio can stop at the archive trailer before gzip has verified its checksum.
+	if _, err := io.Copy(io.Discard, archive); err != nil {
+		return fmt.Errorf("failed to read compressed runtime overlay: %w", err)
 	}
 
 	// Atomically move files from temp directory to current working directory
-	err = atomicApplyOverlay(tempDir, options.target)
+	err = atomicApplyOverlay(tempDir, target)
 	if err != nil {
-		wwlog.Error("failed to apply overlay: %s", err)
+		return fmt.Errorf("failed to apply runtime overlay: %w", err)
 	}
 	return nil
 }
