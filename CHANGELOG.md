@@ -221,6 +221,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `size_mib`. #2022
 - `wwctl overlay edit` creates a new overlay file with the default permissions
   (honouring the umask) instead of mode 0600. #1416
+- The "multiple networks" dhcpd and dnsmasq examples in the networking guide
+  use the current template syntax, and the dhcpd example sets `option routers`
+  when the network has a gateway. #2114 #2387
 
 ### Dependencies
 
