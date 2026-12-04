@@ -37,10 +37,12 @@ There are multiple ways to secure the Warewulf provisioning process:
   boot. It is in addition to the asset key, which is still checked. See
   :ref:`TPM <tpm>` for more information.
 
-* If the Warewulf server is configured with ``warewulf:secure: true``, then it
-  will only provide the runtime overlay to a ``wwclient`` communicating from a
-  privileged (< 1024) TCP port. This prevents unprivileged cluster users from
-  being able to retrieve the runtime overlay.
+* ``warewulf:secure`` selects which of the runtime overlay, the system overlay,
+  and the ``/files/`` route accept requests only from a privileged (< 1024) TCP
+  port. The default, ``true``, secures the runtime overlay and ``/files/``.
+  This prevents unprivileged cluster users from retrieving them. Securing the
+  system overlay requires the two-stage dracut boot. See
+  :ref:`server-routes-security`.
 
 * When the nodes are booted via ``shim`` and ``grub`` Secure Boot can be enabled.
   This means that the nodes only boot the kernel which is provided by the

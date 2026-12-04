@@ -41,12 +41,19 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 
 	wwlog.Info("request from hwaddr:%s ipaddr:%s | stage:%s", rinfo.hwaddr, req.RemoteAddr, rinfo.stage)
 
-	if (rinfo.stage == "runtime" || strings.HasPrefix(rinfo.stage, "tpm-")) && conf.Warewulf.Secure() {
-		if rinfo.remoteport >= 1024 {
-			wwlog.Denied("Non-privileged port: %s", req.RemoteAddr)
-			w.WriteHeader(http.StatusUnauthorized)
-			return nil, fmt.Errorf("non-privileged port")
+	if rinfo.remoteport >= 1024 && requiresPrivilegedPort(rinfo.stage, conf.Warewulf) {
+		route := rinfo.stage
+		if strings.HasPrefix(route, "tpm-") {
+			route = "runtime"
 		}
+		hint := ""
+		if rinfo.stage == "system" {
+			hint = "; nodes must use two-stage boot with warewulf-dracut"
+		}
+		wwlog.Denied("non-privileged port %d for %s overlay from %s (warewulf:secure includes %q%s)",
+			rinfo.remoteport, route, req.RemoteAddr, route, hint)
+		w.WriteHeader(http.StatusForbidden)
+		return nil, fmt.Errorf("non-privileged port")
 	}
 
 	remoteNode, err := GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
@@ -77,6 +84,19 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		ctx.security = "ASSET"
 	}
 	return ctx, nil
+}
+
+// requiresPrivilegedPort reports whether warewulf:secure requires a
+// privileged source port for the overlay stage. The TPM stages release the
+// runtime overlay, so they follow the runtime setting.
+func requiresPrivilegedPort(stage string, conf *warewulfconf.WarewulfConf) bool {
+	switch {
+	case stage == "runtime", strings.HasPrefix(stage, "tpm-"):
+		return conf.SecureRuntime()
+	case stage == "system":
+		return conf.SecureSystemOverlay()
+	}
+	return false
 }
 
 type parsedRequest struct {
