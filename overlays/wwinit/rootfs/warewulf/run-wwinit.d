@@ -1,10 +1,13 @@
 #!/bin/sh
 
-if ! command -v info >/dev/null; then
-    info() {
-        printf '%s\n' "$*"
-    }
-fi
+case "$(type info 2>/dev/null)" in
+    *function*) ;;
+    *)
+        info() {
+            printf '%s\n' "$*" || :
+        }
+        ;;
+esac
 
 scriptdir="${PREFIX}/warewulf/wwinit.d"
 if [ -d "${scriptdir}" ]; then
