@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
   legacy BIOS PXE clients. #1336
 - `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
+- Two-stage boot now finds the initramfs when its distribution tag contains
+  a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
 
 ## v4.7.2, 2026-11-01
 
