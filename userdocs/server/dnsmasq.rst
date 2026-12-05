@@ -46,6 +46,10 @@ default configuration includes all files with following pattern
 ``/etc/dnsmasq.d/*conf`` into its configuration. This configuration is created
 by the overlay template ``host:/etc/dnsmasq.d/ww4-hosts.conf.ww``.
 
+With iPXE network boot, the host overlay uses the ``00:00`` entry in the
+``tftp:ipxe`` map to select the boot file for legacy BIOS PXE clients. The
+default file is ``undionly.kpxe``.
+
 .. note::
 
    In certain distributions, such as Rocky Linux 9, ``dnsmasq`` is configured to
@@ -53,6 +57,14 @@ by the overlay template ``host:/etc/dnsmasq.d/ww4-hosts.conf.ww``.
    in ``/etc/dnsmasq.conf`` with the interface associated with your Warewulf
    network, or remove/comment out the interface option entirely to enable
    listening on all interfaces.
+
+``ww4-listen.conf`` sets a ``listen-address`` for the server's ``ipaddr`` and
+``ipaddr6``. When ``ipaddr6`` is set, it also sets ``interface=`` to the server
+interface that holds that address, because ``dnsmasq`` sends IPv6 router
+advertisements and answers DHCPv6 only on interfaces named this way. If no
+interface that is up holds ``ipaddr6`` when ``wwctl configure`` runs, it falls
+back to ``interface=*``, which serves every interface. Run ``wwctl configure``
+again once the interface is up.
 
 Once the Warewulf configuration has been updated, re-deploy the configuration
 and restart ``warewulfd``.
