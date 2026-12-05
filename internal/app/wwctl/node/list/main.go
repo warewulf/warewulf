@@ -120,9 +120,9 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 	}
 }
 
-func ipString(ip []byte) string {
+func ipString(ip net.IP) string {
 	if len(ip) == 0 {
 		return ""
 	}
-	return net.IP(ip).String()
+	return ip.String()
 }
