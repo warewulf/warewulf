@@ -206,7 +206,7 @@ nodes:
 			stdout: `
 NODE  IPMI IPADDR  IPMI PORT  IPMI USERNAME  IPMI INTERFACE
 ----  -----------  ---------  -------------  --------------
-n01   <nil>        --         admin          --
+n01   --           --         admin          --
 `,
 			inDb: `nodeprofiles:
   default:
@@ -225,7 +225,7 @@ nodes:
 			stdout: `
 NODE  IPMI IPADDR  IPMI PORT  IPMI USERNAME  IPMI INTERFACE
 ----  -----------  ---------  -------------  --------------
-n01   <nil>        --         user           --
+n01   --           --         user           --
 `,
 			inDb: `nodeprofiles:
   default:
@@ -400,6 +400,22 @@ NODE  FIELD  SOURCE  VALUE
   wwnode1:
     network devices:
       default: {}
+`,
+		},
+		{
+			name:    "node list with missing network addresses",
+			args:    []string{"--net"},
+			wantErr: false,
+			stdout: `
+NODE  NETWORK  HWADDR  IPADDR  GATEWAY  DEVICE
+----  -------  ------  ------  -------  ------
+n1    default  --      --      --       eth0
+`,
+			inDb: `nodes:
+  n1:
+    network devices:
+      default:
+        device: eth0
 `,
 		},
 	}
