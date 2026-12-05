@@ -120,11 +120,38 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		}
 	}
 
-	// using CopyFile preserves target file permissions
-	cerr := util.CopyFile(tempFile.Name(), overlayFile)
-	if cerr != nil {
+	if _, statErr := os.Lstat(overlayFile); os.IsNotExist(statErr) {
+		if err := copyToNewFile(tempFile.Name(), overlayFile); err != nil {
+			return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %s", tempFile.Name(), overlayFile, err)
+		}
+	} else if statErr != nil {
+		return fmt.Errorf("unable to inspect target file %s: %w", overlayFile, statErr)
+	} else if err := util.CopyFile(tempFile.Name(), overlayFile); err != nil {
 		return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %s", tempFile.Name(), overlayFile, err)
 	}
 
+	return nil
+}
+
+func copyToNewFile(src, dst string) error {
+	source, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = source.Close() }()
+
+	target, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(target, source); err != nil {
+		_ = target.Close()
+		_ = os.Remove(dst)
+		return err
+	}
+	if err := target.Close(); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
 	return nil
 }

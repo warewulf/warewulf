@@ -101,6 +101,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- `wwctl overlay edit` creates new files with permissions filtered by the
+  process umask instead of copying the temporary editor file's `0600` mode.
+  #1416
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
