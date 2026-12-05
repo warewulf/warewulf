@@ -172,6 +172,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   no longer makes private parent directories. #2400
 - `wwctl node list --ipmi` and `--net` show `--` for unset IP addresses instead
   of `<nil>`. #1786 #2398
+- Node overlay builds no longer write through a symlink left by an earlier
+  overlay, which could overwrite files on the Warewulf server. The link is now
+  replaced by the later file. #2385
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
 
