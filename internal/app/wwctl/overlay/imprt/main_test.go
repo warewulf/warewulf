@@ -176,6 +176,48 @@ func Test_Import(t *testing.T) {
 	}
 }
 
+func Test_ImportParentsMode(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	{
+		wd, err := os.Getwd()
+		assert.NoError(t, err)
+		defer func() { assert.NoError(t, os.Chdir(wd)) }()
+	}
+	assert.NoError(t, os.Chdir(env.GetPath(".")))
+
+	env.CreateFile("importfile")
+	assert.NoError(t, os.Chmod(env.GetPath("importfile"), 0o400))
+	env.MkdirAll("/var/lib/warewulf/overlays/to1/rootfs/existing")
+	assert.NoError(t, os.Chmod(env.GetPath("/var/lib/warewulf/overlays/to1/rootfs/existing"), 0o700))
+
+	OverwriteFile = false
+	CreateDirs = false
+	ArchiveImport = false
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"to1", "importfile", "existing/a/b/importfile", "--parents"})
+	cmd.SetOut(new(bytes.Buffer))
+	cmd.SetErr(new(bytes.Buffer))
+	assert.NoError(t, cmd.Execute())
+
+	rootfs := env.GetPath("/var/lib/warewulf/overlays/to1/rootfs")
+	for dir, want := range map[string]os.FileMode{
+		"existing":     0o700, // left alone
+		"existing/a":   0o755,
+		"existing/a/b": 0o755,
+	} {
+		info, err := os.Stat(filepath.Join(rootfs, dir))
+		if assert.NoError(t, err, dir) {
+			assert.Equal(t, want, info.Mode().Perm(), dir)
+		}
+	}
+	info, err := os.Stat(filepath.Join(rootfs, "existing/a/b/importfile"))
+	if assert.NoError(t, err) {
+		assert.Equal(t, os.FileMode(0o400), info.Mode().Perm())
+	}
+}
+
 func Test_ImportArchive(t *testing.T) {
 	env := testenv.New(t)
 	defer env.RemoveAll()
