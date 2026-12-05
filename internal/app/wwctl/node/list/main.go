@@ -2,6 +2,7 @@ package list
 
 import (
 	"encoding/json"
+	"net"
 	"sort"
 	"strings"
 
@@ -60,7 +61,9 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 			for _, n := range filtered {
 				ipaddr, port, username, iface := "", "", "", ""
 				if n.Ipmi != nil {
-					ipaddr = n.Ipmi.Ipaddr.String()
+					if n.Ipmi.Ipaddr != nil {
+						ipaddr = n.Ipmi.Ipaddr.String()
+					}
 					port = n.Ipmi.Port
 					username = n.Ipmi.UserName
 					iface = n.Ipmi.Interface
@@ -76,8 +79,8 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 					for name := range n.NetDevs {
 						t.AddLine(table.Prep([]string{n.Id(), name,
 							n.NetDevs[name].Hwaddr,
-							n.NetDevs[name].Ipaddr.String(),
-							n.NetDevs[name].Gateway.String(),
+							ipString(n.NetDevs[name].Ipaddr),
+							ipString(n.NetDevs[name].Gateway),
 							n.NetDevs[name].Device})...)
 					}
 				} else {
@@ -115,4 +118,11 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 		}
 		return
 	}
+}
+
+func ipString(ip []byte) string {
+	if len(ip) == 0 {
+		return ""
+	}
+	return net.IP(ip).String()
 }
