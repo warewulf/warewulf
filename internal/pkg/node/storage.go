@@ -2,6 +2,7 @@ package node
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 
@@ -149,6 +150,7 @@ func (node *Node) GetIgnitionStorage() (stor types_3_4.Storage, rep string, err 
 			if part.Number != "" {
 				number, err = strconv.Atoi(part.Number)
 				if err != nil {
+					err = fmt.Errorf("disk %s, partition %s: invalid number %q: %w", diskDev, partlabel, part.Number, err)
 					return
 				}
 			}
@@ -175,14 +177,16 @@ func (node *Node) GetIgnitionStorage() (stor types_3_4.Storage, rep string, err 
 				var size int
 				size, err = strconv.Atoi(part.SizeMiB)
 				if err != nil {
+					err = fmt.Errorf("disk %s, partition %s: invalid size_mib %q: %w", diskDev, partlabel, part.SizeMiB, err)
 					return
 				}
 				myPart.SizeMiB = &size
 			}
 			if part.StartMiB != "" {
 				var start int
-				start, err = strconv.Atoi(part.SizeMiB)
+				start, err = strconv.Atoi(part.StartMiB)
 				if err != nil {
+					err = fmt.Errorf("disk %s, partition %s: invalid start_mib %q: %w", diskDev, partlabel, part.StartMiB, err)
 					return
 				}
 				myPart.StartMiB = &start
