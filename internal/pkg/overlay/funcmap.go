@@ -102,13 +102,13 @@ func templateImageFileInclude(imagename string, filepath string) string {
 // error will turn up there as the return string
 func createIgnitionJson(node *node.Node) string {
 	conf, rep, err := node.GetIgnitionConfig()
+	if err != nil {
+		wwlog.Error("disk, filesystem configuration has following error: %s", err)
+		return fmt.Sprint(err)
+	}
 	if len(conf.Storage.Disks) == 0 && len(conf.Storage.Filesystems) == 0 {
 		wwlog.Debug("no disks or filesystems present, don't create a json object")
 		return ""
-	}
-	if err != nil {
-		wwlog.Error("disk, filesystem configuration has following error: ", fmt.Sprint(err))
-		return fmt.Sprint(err)
 	}
 	if rep != "" {
 		wwlog.Warn("%s storage configuration has following non fatal problems: %s", node.Id, rep)

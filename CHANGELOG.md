@@ -38,6 +38,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
   to aarch64 PXE clients when `grubboot` is enabled; they previously received
   no boot file. #2306
+- Building or showing the ignition overlay logs an error naming the disk,
+  partition and value when a partition number, size or start is not an integer
+  (such as `--partsize 20G`), instead of only a debug message that no disks are
+  present. A partition's start is now read from `start_mib` rather than
+  `size_mib`. #2022 #2394
 
 ## v4.7.2, 2026-11-01
 
