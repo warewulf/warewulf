@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## v4.7.3, unreleased
+
+### Fixed
+
+- The `warewulf` firewalld service now opens the default TLS port (9874), so
+  nodes can fetch overlays when `tls: true` is set. #2326
+
 ## v4.7.2, 2026-11-01
 
 ### Added
