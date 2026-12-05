@@ -28,6 +28,24 @@ desired IPMI configuration to the node's BMC during boot.
     wwctl node set n1 \
       --ipmiaddr=192.168.2.1
 
+During boot, ``wwinit`` uses LAN channel 1 and user slot 2 by default.
+Use ``--ipmichannel`` and ``--ipmiuserslot`` on a node or profile to select
+the LAN channel (1–11) and named user slot (2–63) supported by its BMC.
+Each setting can be inherited or overridden independently. For example, if a
+BMC uses channel 3 for Ethernet and slot 4 is available, select them on
+that node.
+
+.. code-block:: shell
+
+    wwctl node set n1 --ipmichannel=3 --ipmiuserslot=4
+
+Check the channel medium with ``ipmitool channel info 3`` and the existing
+accounts with ``ipmitool user list 3`` on the node before enabling
+``--ipmiwrite``. The selected slot identifies the account whose name, password
+and access Warewulf manages. LAN and Serial over LAN settings apply to the
+selected channel. If ``ipmitool lan print`` fails on that channel, ``wwinit``
+skips BMC configuration for the boot.
+
 Additionally, a ``vlan`` ipmi tag can be used to set the IPMI VLAN ID.
 
 .. code-block::
@@ -123,6 +141,10 @@ All IPMI specific fields are accessible in the template:
 | ``--ipminetmask``   | ``.Netmask``       |
 +---------------------+--------------------+
 | ``--ipmiport``      | ``.Port``          |
++---------------------+--------------------+
+| ``--ipmichannel``   | ``.Channel``       |
++---------------------+--------------------+
+| ``--ipmiuserslot``  | ``.UserSlot``      |
 +---------------------+--------------------+
 | ``--ipmigateway``   | ``.Gateway``       |
 +---------------------+--------------------+

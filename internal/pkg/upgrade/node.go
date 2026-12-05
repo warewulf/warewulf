@@ -542,6 +542,7 @@ func (legacy *Profile) Upgrade(addDefaults bool, replaceOverlays bool) (upgraded
 }
 
 type IpmiConf struct {
+	Channel    node.IPMIChannel  `yaml:"channel,omitempty"`
 	EscapeChar string            `yaml:"escapechar,omitempty"`
 	Gateway    string            `yaml:"gateway,omitempty"`
 	Interface  string            `yaml:"interface,omitempty"`
@@ -553,12 +554,14 @@ type IpmiConf struct {
 	TagsDel    []string          `yaml:"tagsdel,omitempty"`
 	Template   string            `yaml:"template,omitempty"`
 	UserName   string            `yaml:"username,omitempty"`
+	UserSlot   node.IPMIUserSlot `yaml:"userslot,omitempty"`
 	Write      string            `yaml:"write,omitempty"`
 }
 
 func (legacy *IpmiConf) Upgrade() (upgraded *node.IpmiConf) {
 	upgraded = new(node.IpmiConf)
 	upgraded.Tags = make(map[string]string)
+	upgraded.Channel = legacy.Channel
 	upgraded.EscapeChar = legacy.EscapeChar
 	upgraded.Gateway = net.ParseIP(legacy.Gateway)
 	upgraded.Interface = legacy.Interface
@@ -576,6 +579,7 @@ func (legacy *IpmiConf) Upgrade() (upgraded *node.IpmiConf) {
 		delete(upgraded.Tags, tag)
 	}
 	upgraded.UserName = legacy.UserName
+	upgraded.UserSlot = legacy.UserSlot
 	if legacy.Write != "" {
 		warnError(upgraded.Write.Set(legacy.Write))
 	}

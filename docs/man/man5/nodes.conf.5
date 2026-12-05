@@ -17,6 +17,18 @@ without notice between Warewulf versions. The recommended and only
 supported mechanism for updating \fBnodes.conf\fP is via
 \fBwwctl(1)\fP.
 
+.SH IPMI
+Nodes and profiles accept the following optional fields in their \fBipmi\fP
+section. The \fBwwinit\fP overlay uses them when \fBwrite\fP is true.
+.TP
+\fBchannel\fP
+LAN channel for boot-time BMC configuration, including Serial over LAN.
+Valid values are 1 through 11. The default is 1.
+.TP
+\fBuserslot\fP
+Numeric ID of the named BMC account to configure. Valid values are 2 through
+63. The default is 2. Select a slot available for this purpose on the BMC.
+
 .SH SEE ALSO
 
 \fBwwctl(1)\fP, \fBwwctl-node(1)\fP, \fBwwctl-profile(1)\fP
