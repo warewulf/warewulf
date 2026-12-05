@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   nodes can fetch overlays when `tls: true` is set. #2326
 - The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
   legacy BIOS PXE clients. #1336
+- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
 
 ## v4.7.2, 2026-11-01
 
