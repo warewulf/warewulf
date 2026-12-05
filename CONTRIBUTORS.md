@@ -113,3 +113,4 @@
 - Ekdanai Kummee [@raven-clown](https://github.com/raven-clown)
 - Shu Yang [@MemoryController](https://github.com/MemoryController)
 - Sebastian Schmitt <sebastian.schmitt@gwdg.de>
+- Emre Öcel [@emreocell](https://github.com/emreocell)
