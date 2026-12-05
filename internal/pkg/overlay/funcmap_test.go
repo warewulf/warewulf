@@ -1,14 +1,23 @@
 package overlay
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 func Test_createIgnitionJson(t *testing.T) {
-	node_config := `nodes:
+	tests := map[string]struct {
+		nodes  string
+		json   string
+		output string
+		log    string
+	}{
+		"disk and filesystem": {
+			nodes: `nodes:
   n1:
     disks:
       /dev/vda:
@@ -20,9 +29,8 @@ func Test_createIgnitionJson(t *testing.T) {
       /dev/disk/by-partlabel/scratch:
         format: btrfs
         path: /scratch
-        wipe_filesystem: true`
-
-	expected_json := `{
+        wipe_filesystem: true`,
+			json: `{
   "ignition": {
     "version": "3.1.0"
   },
@@ -48,15 +56,41 @@ func Test_createIgnitionJson(t *testing.T) {
       }
     ]
   }
-}`
-	config, parse_error := node.Parse([]byte(node_config))
-	assert.Empty(t, parse_error)
+}`,
+		},
+		"invalid partition size": {
+			nodes: `nodes:
+  n1:
+    disks:
+      /dev/vda:
+        partitions:
+          scratch:
+            size_mib: 20G`,
+			output: `disk /dev/vda, partition scratch: invalid size_mib "20G": strconv.Atoi: parsing "20G": invalid syntax`,
+			log:    `ERROR  : disk, filesystem configuration has following error: disk /dev/vda, partition scratch: invalid size_mib "20G": strconv.Atoi: parsing "20G": invalid syntax` + "\n",
+		},
+	}
 
-	nodeInfos, info_error := config.FindAllNodes()
-	assert.Empty(t, info_error)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			logbuf := bytes.NewBufferString("")
+			wwlog.SetLogWriter(logbuf)
 
-	node := nodeInfos[0]
-	assert.JSONEq(t, expected_json, createIgnitionJson(&node))
+			config, parse_error := node.Parse([]byte(tt.nodes))
+			assert.Empty(t, parse_error)
+
+			nodeInfos, info_error := config.FindAllNodes()
+			assert.Empty(t, info_error)
+
+			node := nodeInfos[0]
+			if tt.json != "" {
+				assert.JSONEq(t, tt.json, createIgnitionJson(&node))
+			} else {
+				assert.Equal(t, tt.output, createIgnitionJson(&node))
+			}
+			assert.Equal(t, tt.log, logbuf.String())
+		})
+	}
 }
 
 func Test_UniqueField(t *testing.T) {
