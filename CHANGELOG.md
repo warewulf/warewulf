@@ -106,6 +106,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file
   no longer makes private parent directories. #2400
+- Node overlay builds no longer write through a symlink left by an earlier
+  overlay, which could overwrite files on the Warewulf server. The link is now
+  replaced by the later file. #2385
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown

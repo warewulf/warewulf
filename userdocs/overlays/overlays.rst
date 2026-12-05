@@ -284,6 +284,10 @@ option.
 
    It is not possible to delete files with an overlay.
 
+When a later overlay in a node's overlay list provides a file or template output
+at a path where an earlier one left a symlink, the symlink is replaced rather
+than followed. This does not apply to :ref:`host overlays <host-overlays>`.
+
 .. warning::
 
    On many modern distributions, ``/bin``, ``/sbin``, ``/lib``, and ``/lib64``
