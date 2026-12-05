@@ -1,6 +1,7 @@
 package node
 
 import (
+	"encoding"
 	"net"
 	"reflect"
 	"strconv"
@@ -55,6 +56,25 @@ func (f *boolPtrFlag) Set(value string) error {
 
 func (f *boolPtrFlag) Type() string {
 	return "bool"
+}
+
+// textFlag exposes a validated string field through pflag, using the same
+// text decoder as nodes.conf and the field's type tag for command help.
+type textFlag struct {
+	field    reflect.Value
+	decoder  encoding.TextUnmarshaler
+	typeName string
+}
+
+func (f textFlag) String() string { return f.field.String() }
+func (f textFlag) Type() string   { return f.typeName }
+
+func (f textFlag) Set(input string) error {
+	if isUnsetValue(input) {
+		f.field.SetZero()
+		return nil
+	}
+	return f.decoder.UnmarshalText([]byte(input))
 }
 
 type NodeConfDel struct {
@@ -254,6 +274,9 @@ func createFlags(baseCmd *cobra.Command,
 					myType.Tag.Get("comment"))
 				baseCmd.Flag(myType.Tag.Get("lopt")).NoOptDefVal = "true"
 			}
+		} else if decoder, ok := myVal.Addr().Interface().(encoding.TextUnmarshaler); ok && myVal.Kind() == reflect.String {
+			flag := textFlag{field: *myVal, decoder: decoder, typeName: myType.Tag.Get("type")}
+			baseCmd.PersistentFlags().VarP(flag, myType.Tag.Get("lopt"), myType.Tag.Get("sopt"), myType.Tag.Get("comment"))
 		}
 	}
 }

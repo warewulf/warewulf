@@ -18,6 +18,13 @@ var nodesYamlUpgradeTests = []struct {
 	warewulfConf    string
 }{
 	{
+		name: "retain explicit IPMI selectors",
+		legacyYaml: `nodeprofiles: {bmc: {ipmi: {channel: 3}}}
+nodes: {n1: {profiles: [bmc], ipmi: {userslot: 4}}}`,
+		upgradedYaml: `nodeprofiles: {bmc: {ipmi: {channel: "3"}}}
+nodes: {n1: {profiles: [bmc], ipmi: {userslot: "4"}}}`,
+	},
+	{
 		name:            "captured vers42 example",
 		addDefaults:     false,
 		replaceOverlays: false,

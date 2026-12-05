@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Nodes and profiles can select the LAN channel and user slot used by
+  `wwinit` to configure the BMC with `--ipmichannel` and `--ipmiuserslot`.
+  The defaults remain channel 1 and slot 2. #824
 - (preview) TPM attestation of nodes. With `--tpm=true` on a node or profile,
   the runtime overlay is released only to the enrolled machine, after it proves
   with its TPM that it booted the kernel and images the server sent. Requires

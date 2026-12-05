@@ -6,10 +6,30 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
+
+func TestIPMISelectorFlags(t *testing.T) {
+	cmd := GetCommand()
+	for _, name := range []string{"ipmichannel", "ipmiuserslot"} {
+		t.Run(name, func(t *testing.T) {
+			flags := cmd.PersistentFlags()
+			flag := flags.Lookup(name)
+			require.NotNil(t, flag)
+			assert.Contains(t, cmd.UsageString(), "--"+name+" uint")
+			assert.Empty(t, flag.Value.String())
+			require.NoError(t, flags.Set(name, "04"))
+			assert.Equal(t, "4", flag.Value.String())
+			require.Error(t, flags.Set(name, "0"))
+			assert.Equal(t, "4", flag.Value.String())
+			require.NoError(t, flags.Set(name, "UNSET"))
+			assert.Empty(t, flag.Value.String())
+		})
+	}
+}
 
 func Test_Node_Set(t *testing.T) {
 	tests := map[string]struct {
@@ -68,6 +88,28 @@ nodes:
   n01:
     ipmi:
       write: "true"`,
+		},
+		"set IPMI selectors": {
+			args: []string{"n01", "--ipmichannel=03", "--ipmiuserslot=04"},
+			inDB: `nodes: {n01: {}}`,
+			outDB: `nodeprofiles: {}
+nodes: {n01: {ipmi: {channel: "3", userslot: "4"}}}`,
+		},
+		"clear only the IPMI channel": {
+			args: []string{"n01", "--ipmichannel=UNDEF"},
+			inDB: `nodes: {n01: {ipmi: {channel: 3, userslot: 4}}}`,
+			outDB: `nodeprofiles: {}
+nodes: {n01: {ipmi: {userslot: "4"}}}`,
+		},
+		"invalid IPMI channel": {
+			args:    []string{"n01", "--ipmichannel=12"},
+			inDB:    `nodes: {n01: {}}`,
+			wantErr: true,
+		},
+		"invalid IPMI user slot": {
+			args:    []string{"n01", "--ipmiuserslot=1"},
+			inDB:    `nodes: {n01: {}}`,
+			wantErr: true,
 		},
 		"--ipmiwrite": {
 			args:    []string{"--ipmiwrite", "n01"},
