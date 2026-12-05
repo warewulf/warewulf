@@ -52,24 +52,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		return err
 	}
 	// handle all lower object, have some extra logic if the object is a file
-	for _, obj := range lowerObjects {
-		newFile := ""
-		if !strings.HasSuffix(obj, "/") {
-			newFile = filepath.Base(obj)
-			obj = filepath.Dir(obj)
-		}
-		err = os.Mkdir(filepath.Join(runDir, "lower", obj), os.ModePerm)
-		if err != nil {
-			wwlog.Warn("couldn't create directory for mounts: %s", err)
-		}
-		if newFile != "" {
-			desc, err := os.Create(filepath.Join(runDir, "lower", obj, newFile))
-			if err != nil {
-				wwlog.Warn("couldn't create directory for mounts: %s", err)
-			}
-			defer func() { _ = desc.Close() }()
-		}
-	}
+	createLowerObjects(runDir, lowerObjects)
 	imagePath := image.RootFsDir(imageName)
 	// running in a private PID space, so also make / private, so that nothing gets out from here
 	err = syscall.Mount("", "/", "", syscall.MS_PRIVATE|syscall.MS_REC, "")
@@ -192,6 +175,27 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	wwlog.Debug("Exec: %s %s", args[1], args[1:])
 	return syscall.Exec(args[1], args[1:], os.Environ())
+}
+
+func createLowerObjects(runDir string, lowerObjects []string) {
+	for _, obj := range lowerObjects {
+		newFile := ""
+		if !strings.HasSuffix(obj, "/") {
+			newFile = filepath.Base(obj)
+			obj = filepath.Dir(obj)
+		}
+		if err := os.MkdirAll(filepath.Join(runDir, "lower", obj), os.ModePerm); err != nil {
+			wwlog.Warn("couldn't create directory for mounts: %s", err)
+		}
+		if newFile != "" {
+			desc, err := os.Create(filepath.Join(runDir, "lower", obj, newFile))
+			if err != nil {
+				wwlog.Warn("couldn't create file for mounts: %s", err)
+				continue
+			}
+			defer func() { _ = desc.Close() }()
+		}
+	}
 }
 
 /*
