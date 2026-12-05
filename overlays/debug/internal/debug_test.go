@@ -93,8 +93,10 @@ data from other structures.
 - Netmask: 255.255.255.0
 - Network: 192.168.0.0
 - NetworkCIDR: 192.168.0.0/24
+- Interface: 
 - Ipaddr6: 2001:db8::1
 - PrefixLen6: 64
+- Interface6: 
 - IpCIDR6: 2001:db8::1/64
 - Network6: 2001:db8::
 - NetworkCIDR6: 2001:db8::/64

@@ -33,8 +33,10 @@ data from other structures.
 - Netmask: {{ .Netmask }}
 - Network: {{ .Network }}
 - NetworkCIDR: {{ .NetworkCIDR }}
+- Interface: {{ .Interface }}
 - Ipaddr6: {{ .Ipaddr6 }}
 - PrefixLen6: {{ .PrefixLen6 }}
+- Interface6: {{ .Interface6 }}
 - IpCIDR6: {{ .IpCIDR6 }}
 - Network6: {{ .Network6 }}
 - NetworkCIDR6: {{ .NetworkCIDR6 }}
