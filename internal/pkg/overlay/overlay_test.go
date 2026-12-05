@@ -579,6 +579,40 @@ func Test_BuildOverlayIndir_SymlinkCollision(t *testing.T) {
 	}
 }
 
+// Test_BuildOverlayIndir_WriteOverSymlink covers a later overlay writing a
+// file where an earlier one left a symlink. The link is replaced, and whatever
+// it points at outside the output directory is left alone.
+func Test_BuildOverlayIndir_WriteOverSymlink(t *testing.T) {
+	tests := map[string]string{
+		"regular file": "file",
+		"template":     "file.ww",
+	}
+
+	for name, source := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			outside := path.Join(t.TempDir(), "outside")
+			assert.NoError(t, os.WriteFile(outside, []byte("original"), 0o644))
+			env.MkdirAll("/var/lib/warewulf/overlays/o1/rootfs")
+			env.Symlink(outside, "/var/lib/warewulf/overlays/o1/rootfs/file")
+			env.WriteFile(path.Join("/var/lib/warewulf/overlays/o2/rootfs", source), "new")
+			env.MkdirAll("/image")
+
+			assert.NoError(t, BuildOverlayIndir(node.Node{}, []node.Node{}, []string{"o1", "o2"}, env.GetPath("/image")))
+
+			content, err := os.ReadFile(outside)
+			assert.NoError(t, err)
+			assert.Equal(t, "original", string(content))
+			info, err := os.Lstat(env.GetPath("/image/file"))
+			assert.NoError(t, err)
+			assert.True(t, info.Mode().IsRegular())
+			assert.Equal(t, "new", env.ReadFile("/image/file"))
+			assertNotExist(t, env, "/image/file.wwbackup")
+		})
+	}
+}
+
 func assertSymlinkTo(t *testing.T, env *testenv.TestEnv, fileName string, expected string) {
 	t.Helper()
 	target, err := os.Readlink(env.GetPath(fileName))

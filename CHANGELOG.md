@@ -101,6 +101,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Node overlay builds no longer write through a symlink left by an earlier
+  overlay, which could overwrite files on the Warewulf server. The link is now
+  replaced by the later file. #2385
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
