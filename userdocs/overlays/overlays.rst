@@ -420,6 +420,9 @@ customize the interface:
 NetworkManager
 ^^^^^^^^^^^^^^
 
+For IPv6-only devices with manual addressing, IPv6 ``DNS[0-9]*`` values and
+``DNSSEARCH`` are written to ``[ipv6]``.
+
 The NetworkManager overlay supports additional netdev tags for advanced
 interface configuration:
 

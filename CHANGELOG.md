@@ -101,6 +101,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- NetworkManager overlay: `DNS` and `DNSSEARCH` netdev tags are now written to
+  the `[ipv6]` section for IPv6-only network devices. #2254
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
