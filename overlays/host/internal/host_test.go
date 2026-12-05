@@ -26,11 +26,12 @@ func Test_hostOverlay(t *testing.T) {
 	env.ImportFile("var/lib/warewulf/overlays/host/rootfs/etc/profile.d/ssh_setup.sh.ww", "../rootfs/etc/profile.d/ssh_setup.sh.ww")
 
 	tests := []struct {
-		name   string
-		conf   string
-		args   []string
-		log    string
-		header string
+		name         string
+		conf         string
+		args         []string
+		ipxeBinaries map[string]string
+		log          string
+		header       string
 	}{
 		{
 			name:   "host:dhcp",
@@ -52,6 +53,38 @@ func Test_hostOverlay(t *testing.T) {
 			args:   []string{"--render", "host", "host", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
 			log:    host_dnsmasq,
 			header: "",
+		},
+		{
+			name: "host:dnsmasq(custom BIOS binary)",
+			conf: "warewulf.conf",
+			args: []string{"--render", "host", "host", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			ipxeBinaries: map[string]string{
+				"00:00": "bios/custom.kpxe",
+				"00:07": "ipxe-snponly-x86_64.efi",
+				"00:0B": "arm64-efi/snponly.efi",
+			},
+			log: strings.Replace(host_dnsmasq, host_dnsmasq_bios_boot, "dhcp-boot=tag:!iPXE,tag:bios,\"/warewulf/custom.kpxe\"\n", 1),
+		},
+		{
+			name: "host:dnsmasq(no BIOS binary)",
+			conf: "warewulf.conf",
+			args: []string{"--render", "host", "host", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			ipxeBinaries: map[string]string{
+				"00:07": "ipxe-snponly-x86_64.efi",
+				"00:0B": "arm64-efi/snponly.efi",
+			},
+			log: strings.Replace(host_dnsmasq, host_dnsmasq_bios_boot, "", 1),
+		},
+		{
+			name: "host:dnsmasq(empty BIOS binary)",
+			conf: "warewulf.conf",
+			args: []string{"--render", "host", "host", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			ipxeBinaries: map[string]string{
+				"00:00": "",
+				"00:07": "ipxe-snponly-x86_64.efi",
+				"00:0B": "arm64-efi/snponly.efi",
+			},
+			log: strings.Replace(host_dnsmasq, host_dnsmasq_bios_boot, "", 1),
 		},
 		{
 			name:   "host:dnsmasq(static)",
@@ -94,6 +127,12 @@ func Test_hostOverlay(t *testing.T) {
 			if tt.conf != "" {
 				env.ImportFile("etc/warewulf/warewulf.conf", tt.conf)
 				assert.NoError(t, config.Get().Read(env.GetPath("etc/warewulf/warewulf.conf"), false))
+			}
+			if tt.ipxeBinaries != nil {
+				conf := config.Get()
+				saved := conf.TFTP.IpxeBinaries
+				conf.TFTP.IpxeBinaries = tt.ipxeBinaries
+				defer func() { conf.TFTP.IpxeBinaries = saved }()
 			}
 			cmd := show.GetCommand()
 			cmd.SetArgs(tt.args)
@@ -249,6 +288,9 @@ host node2-default
 
 `
 
+const host_dnsmasq_bios_boot = `dhcp-boot=tag:!iPXE,tag:bios,"/warewulf/undionly.kpxe"
+`
+
 const host_dnsmasq string = `backupFile: false
 writeFile: true
 Filename: etc/dnsmasq.d/ww4-hosts.conf
@@ -264,7 +306,7 @@ dhcp-match=set:iPXE,77,"iPXE"
 dhcp-userclass=set:iPXE,iPXE
 dhcp-vendorclass=set:efi-http,HTTPClient:Arch:00016
 dhcp-option-force=tag:efi-http,60,HTTPClient
-# for http boot always use shim/grub
+` + host_dnsmasq_bios_boot + `# for http boot always use shim/grub
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"
@@ -307,7 +349,7 @@ dhcp-match=set:iPXE,77,"iPXE"
 dhcp-userclass=set:iPXE,iPXE
 dhcp-vendorclass=set:efi-http,HTTPClient:Arch:00016
 dhcp-option-force=tag:efi-http,60,HTTPClient
-# for http boot always use shim/grub
+` + host_dnsmasq_bios_boot + `# for http boot always use shim/grub
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"

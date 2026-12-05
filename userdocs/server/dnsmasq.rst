@@ -46,6 +46,10 @@ default configuration includes all files with following pattern
 ``/etc/dnsmasq.d/*conf`` into its configuration. This configuration is created
 by the overlay template ``host:/etc/dnsmasq.d/ww4-hosts.conf.ww``.
 
+With iPXE network boot, the host overlay uses the ``00:00`` entry in the
+``tftp:ipxe`` map to select the boot file for legacy BIOS PXE clients. The
+default file is ``undionly.kpxe``.
+
 .. note::
 
    In certain distributions, such as Rocky Linux 9, ``dnsmasq`` is configured to

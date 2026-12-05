@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The `warewulf` firewalld service now opens the default TLS port (9874), so
   nodes can fetch overlays when `tls: true` is set. #2326
+- The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
+  legacy BIOS PXE clients. #1336
 
 ## v4.7.2, 2026-11-01
 
