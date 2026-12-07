@@ -98,6 +98,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
 - dhcpd sites with `grubboot` disabled now answer HTTP boot clients; put PXE
   ahead of HTTP in the firmware boot order to stay on iPXE. #2231
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
+  halts or drops to its emergency shell; in a single-stage boot, the node
+  reboots after one minute and retries. Previously the failure was ignored and
+  boot continued. #2089
 
 ### Fixed
 
