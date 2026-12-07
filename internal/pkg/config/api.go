@@ -3,7 +3,6 @@ package config
 import (
 	"net"
 
-	"github.com/creasty/defaults"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 )
 
@@ -38,13 +37,6 @@ func (conf *APIConf) AllowedIPNets() (allowedIPNets []net.IPNet) {
 		allowedIPNets = append(allowedIPNets, allowedIPNet.IPNet())
 	}
 	return allowedIPNets
-}
-
-func (conf *APIConf) Unmarshal(unmarshal func(interface{}) error) error {
-	if err := defaults.Set(conf); err != nil {
-		return err
-	}
-	return nil
 }
 
 func (conf APIConf) Enabled() bool {

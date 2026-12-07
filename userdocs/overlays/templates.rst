@@ -47,13 +47,66 @@ Templates can include documentation to be included in the output of ``wwctl over
 New templates should include a ``wwdoc`` comment. To test a template, see
 :ref:`writing-tests`.
 
+.. _overlay-template-variables:
+
 Template variables
 ==================
 
 Overlay templates have access to a number of variables that provide information
 about the server configuration, the node being provisioned, and all nodes in the
 cluster. An example of the variables available, and their use, is included with
-Warewulf in the ``tstruct.ww`` template of the ``debug`` overlay.
+Warewulf in the ``tstruct.md.ww`` template of the ``debug`` overlay.
+
+Host and node overlays use the same ``.Config`` type and filtering rules.
+When Warewulf initializes a template, it takes the controller's shared
+configuration from ``config.Get()``, deep-copies it, and filters the copy.
+``.Config`` points to that detached copy and has the native Go type
+``*config.WarewulfYaml``.
+
+For example, ``.Config.Ipaddr`` is the server's IPv4 address and
+``.Config.Warewulf.Port`` is its provisioning port. Node-specific values such
+as ``.Id``, ``.Ipmi.Ipaddr``, and ``.NetDevs`` are available at their usual
+paths. Inside a ``range`` or ``with`` block, use ``$.Config`` to refer to the
+server from the template root.
+
+Read fields and call methods with the same dot syntax. For example,
+``.Config.Fqdn`` reads a field, ``.Config.NetworkCIDR`` calculates the IPv4
+network in CIDR notation, and ``.Config.API.Enabled`` returns the API's
+effective setting. Each entry in ``.Config.MountsImage`` has ``Source`` and
+``Dest`` fields and ``ReadOnly`` and ``Copy`` methods.
+
+The copy clears the free-form server comment (``.Config.Comment``) and each
+image mount's ``Options`` to empty strings. It also clears the API subnet
+allowlist. When the API section is present, ``.Config.API.AllowedNets`` is nil
+and ``.Config.API.AllowedIPNets`` returns an empty list. Controller operations
+such as ``Read``, ``Parse``, ``Dump``, and ``PersistToFile`` are package functions
+outside the template-visible type.
+
+Templates use the server's configuration schema directly. Newly exported fields
+are available automatically. When adding a field that can carry sensitive data,
+review whether the filter should clear its value. Other fields can still
+contain sensitive text supplied by a site.
+
+Guard optional sections such as ``.Config.Hostfile`` and ``.Config.WWClient``
+with ``with``. For example, this emits a line only when the ``wwclient``
+section is configured.
+
+.. code-block:: text
+
+   {{ with .Config.WWClient }}Client port: {{ .Port }}{{ end }}
+
+Direct references to old top-level server variables such as ``{{ .Ipaddr }}``
+still render during the planned deprecation window of one or two releases.
+The exact removal release is undecided. Starting with this release, serializing
+the template root with ``{{ toJson . }}`` puts the server address at
+``Config.Ipaddr`` and omits the former top-level ``Ipaddr`` key.
+
+Warewulf logs one warning per deprecated name per process.
+Run ``wwctl overlay info`` on a site overlay to see replacements,
+or consult the :ref:`migration table <overlay-config-migration>`. If a branch
+or loop reassigns a variable, inspection may report its value as dynamic.
+It suggests a replacement only when it can trace the access to a deprecated
+server variable at the template root.
 
 Variables used in an overlay template can be documented by adding a comment to
 the template with the form ``{{/* .My.Var: Your help text */}}``. Variable help
@@ -85,7 +138,8 @@ Include
 -------
 
 Reads content from the given file into the template. If the file does not begin
-with ``/`` it is considered relative to ``Paths.Sysconfdir``.
+with ``/``, the path is relative to the ``warewulf`` directory under
+``.Config.Paths.Sysconfdir``.
 
 .. code-block::
 
@@ -139,7 +193,7 @@ Returns the base name of the given path.
 
 .. code-block::
 
-   {{- range $type, $name := $.Tftp.IpxeBinaries }}
+   {{- range $type, $name := $.Config.TFTP.IpxeBinaries }}
     if option architecture-type = {{ $type }} {
         filename "/warewulf/{{ basename $name }}";
     }
@@ -267,7 +321,7 @@ to generate a combined ``/etc/passwd``.
    {{
        printf "%s\n%s" 
            (IncludeFrom $.ImageName "/etc/passwd" | trim)
-           (Include (printf "%s/%s" .Paths.Sysconfdir "passwd") | trim)
+           (Include (printf "%s/%s" .Config.Paths.Sysconfdir "passwd") | trim)
        | UniqueField ":" 0 | trim
    }}
 
@@ -293,14 +347,13 @@ Escape rules are documented at `systemd.unit. <https://www.freedesktop.org/softw
 Examples
 ========
 
-Many example templates are included in the distribution overlays. The ``debug``
-template also includes a ``tstruct.ww`` template that includes much of the
-available metadata.
+The distribution overlays include working examples. The ``debug`` overlay
+includes ``tstruct.md.ww``, which displays selected server and node variables.
 
 .. code-block:: shell
 
-   wwctl overlay show debug tstruct.ww
-   wwctl overlay show debug tstruct.ww --render=n1
+   wwctl overlay show debug tstruct.md.ww
+   wwctl overlay show debug tstruct.md.ww --render=n1
 
 Node-Specific Files
 -------------------

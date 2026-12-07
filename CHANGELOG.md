@@ -68,12 +68,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
 
-- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
-  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
-  reads `warewulf.conf`. #2228
+- Host and node overlay templates can read server settings through `.Config`,
+  including `.Config.Warewulf.Port` and `.Config.DHCP.RangeStart`. #2381
+- Templates can use `.Config.Interface` and `.Config.Interface6`, the names of
+  the Warewulf server interfaces that hold `ipaddr` and `ipaddr6`, detected when
+  `wwctl` reads `warewulf.conf`. #2228
 
 ### Changed
 
+- On upgrade, serializing the template root with `{{ toJson . }}` drops the
+  19 deprecated top-level keys and places configuration fields under `Config`.
+  Direct aliases such as `{{ .Ipaddr }}` still work during the deprecation
+  window. #2381
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
   fields can receive values from both profiles and the node. #2163
 - `wwclient` no longer exits when `/proc/cmdline` can't be read.
@@ -103,6 +109,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   halts or drops to its emergency shell; in a single-stage boot, the node
   reboots after one minute and retries. Previously the failure was ignored and
   boot continued. #2089
+
+### Deprecated
+
+- Top-level server variables in overlay templates remain callable for a planned
+  deprecation window of one or two releases. The removal release is pending.
+  Each name warns once per process. `wwctl overlay info` lists its replacement.
+  #2381
+
+| Deprecated name | Replacement |
+| --- | --- |
+| `.Ipaddr` | `.Config.Ipaddr` |
+| `.IpCIDR` | `.Config.IpCIDR` |
+| `.Netmask` | `.Config.Netmask` |
+| `.Network` | `.Config.Network` |
+| `.NetworkCIDR` | `.Config.NetworkCIDR` |
+| `.Interface` | `.Config.Interface` |
+| `.Ipaddr6` | `.Config.Ipaddr6` |
+| `.PrefixLen6` | `.Config.PrefixLen6` |
+| `.Interface6` | `.Config.Interface6` |
+| `.IpCIDR6` | `.Config.IpCIDR6` |
+| `.Network6` | `.Config.Network6` |
+| `.NetworkCIDR6` | `.Config.NetworkCIDR6` |
+| `.Ipv6` | `.Config.Ipv6` |
+| `.Dhcp` | `.Config.DHCP` |
+| `.Nfs` | `.Config.NFS` |
+| `.Ssh` | `.Config.SSH` |
+| `.Tftp` | `.Config.TFTP` |
+| `.Paths` | `.Config.Paths` |
+| `.Warewulf` | `.Config.Warewulf` |
 
 ### Fixed
 

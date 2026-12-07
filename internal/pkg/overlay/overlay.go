@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -277,10 +278,21 @@ func (overlay Overlay) Mkdir(path string, mode int32) (err error) {
 
 // FieldInfo contains detailed type information about a template variable
 type FieldInfo struct {
-	Field      reflect.StructField // Complete field metadata including tags
-	ParentType reflect.Type        // The containing struct type
-	FullPath   string              // Full path like ".NetDevs.Ipaddr6"
-	VarName    string              // Original variable name from template
+	Field       reflect.StructField // Complete field metadata including tags
+	ParentType  reflect.Type        // The containing struct type
+	FullPath    string              // Full path like ".NetDevs.Ipaddr6"
+	VarName     string              // Original variable name from template
+	Replacement string              // Canonical .Config path for a deprecated root variable
+	RangePath   string              // Collection containing a field referenced through range dot
+	Unknown     bool                // The template can bind this expression to different sources
+}
+
+// templateScope records the type and absolute path of dot or a named variable.
+// For a range element, rangePath identifies the collection of possible values.
+type templateScope struct {
+	typ       reflect.Type
+	path      string
+	rangePath string
 }
 
 // ParseVarFields returns detailed type information for each variable in the template
@@ -308,19 +320,18 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 		return nil
 	}
 
-	result := make(map[string]FieldInfo)
-	rootType := reflect.TypeOf(TemplateStruct{})
-
-	// Track range variables and their types
-	rangeVars := make(map[string]reflect.Type)
-	// Initialize $ to refer to the root template context
-	rangeVars["$"] = rootType
-
-	if tmpl.Tree != nil && tmpl.Root != nil {
-		walkParseTree(tmpl.Root, rootType, "", rangeVars, result)
+	inspection := templateInspection{
+		tmpl: tmpl, fields: make(map[string][]FieldInfo),
+		writes: make(map[*parse.BranchNode]map[string]bool),
+		active: make(map[string]bool), visited: make(map[templateCall]bool),
 	}
-
-	return result
+	for _, t := range tmpl.Templates() {
+		if t.Tree != nil {
+			inspection.assignedOutside(t.Root)
+		}
+	}
+	inspection.call(tmpl.Name(), templateScope{typ: reflect.TypeFor[TemplateStruct]()})
+	return inspection.result()
 }
 
 // ParseCommentVars parses a template file for comments that contain variable documentations.
@@ -357,280 +368,322 @@ func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) 
 	return
 }
 
-// walkParseTree recursively traverses the template's parse tree and resolves
-// variable references to actual struct fields using reflection.
-func walkParseTree(node parse.Node, currentType reflect.Type, currentPath string, rangeVars map[string]reflect.Type, result map[string]FieldInfo) {
-	if node == nil {
-		return
+// assignedOutside records which existing bindings a branch body can change.
+// Declarations are local from their declaration to the end of their list.
+// This pass also finds writes that can affect earlier uses on a later loop
+// iteration, without executing the template or guessing the collection size.
+func (i *templateInspection) assignedOutside(list *parse.ListNode) map[string]bool {
+	writes := make(map[string]bool)
+	if list == nil {
+		return writes
 	}
-
-	switch n := node.(type) {
-	case *parse.ActionNode:
-		// Handle variable assignments like $var := expr
-		if n.Pipe != nil && len(n.Pipe.Decl) > 0 && len(n.Pipe.Cmds) > 0 {
-			// Try to resolve the type of the expression being assigned
-			cmd := n.Pipe.Cmds[0]
-			if len(cmd.Args) > 0 {
-				// Check for field access (e.g., $NetDevs := .NetDevs)
-				if field, ok := cmd.Args[0].(*parse.FieldNode); ok {
-					fieldInfo := resolveFieldChain(currentType, field.Ident, currentPath)
-					if fieldInfo != nil {
-						// Record all declared variables with this type
-						for _, decl := range n.Pipe.Decl {
-							rangeVars[decl.Ident[0]] = fieldInfo.Field.Type
-						}
-					}
-				} else if varNode, ok := cmd.Args[0].(*parse.VariableNode); ok {
-					// Check for variable-to-variable assignment (e.g., $b := $a)
-					if len(varNode.Ident) == 1 {
-						// Simple variable reference
-						varBaseName := varNode.Ident[0]
-						if varType, exists := rangeVars[varBaseName]; exists {
-							for _, decl := range n.Pipe.Decl {
-								rangeVars[decl.Ident[0]] = varType
-							}
-						}
-					}
+	locals := make(map[string]bool)
+	for _, stmt := range list.Nodes {
+		var branch *parse.BranchNode
+		var pipe *parse.PipeNode
+		switch n := stmt.(type) {
+		case *parse.ActionNode:
+			pipe = n.Pipe
+		case *parse.TemplateNode:
+			pipe = n.Pipe
+		case *parse.IfNode:
+			branch = &n.BranchNode
+		case *parse.RangeNode:
+			branch = &n.BranchNode
+		case *parse.WithNode:
+			branch = &n.BranchNode
+		}
+		if branch != nil {
+			pipe = branch.Pipe
+			bodyWrites := i.assignedOutside(branch.List)
+			maps.Copy(bodyWrites, i.assignedOutside(branch.ElseList))
+			if !pipe.IsAssign {
+				for _, decl := range pipe.Decl {
+					delete(bodyWrites, decl.Ident[0])
+				}
+			}
+			i.writes[branch] = bodyWrites
+			for name := range bodyWrites {
+				if !locals[name] {
+					writes[name] = true
 				}
 			}
 		}
-		walkParseTree(n.Pipe, currentType, currentPath, rangeVars, result)
+		if pipe != nil {
+			pipelineAssignments(pipe, func(name string) {
+				if !locals[name] {
+					writes[name] = true
+				}
+			})
+			if !pipe.IsAssign && branch == nil {
+				for _, decl := range pipe.Decl {
+					locals[decl.Ident[0]] = true
+				}
+			}
+		}
+	}
+	return writes
+}
 
-	case *parse.IfNode:
-		walkParseTree(n.Pipe, currentType, currentPath, rangeVars, result)
-		walkParseTree(n.List, currentType, currentPath, rangeVars, result)
-		walkParseTree(n.ElseList, currentType, currentPath, rangeVars, result)
+// Arguments can contain assignments, e.g. and ($ctx = .) true.
+func pipelineAssignments(n parse.Node, write func(string)) {
+	switch n := n.(type) {
+	case *parse.PipeNode:
+		for _, cmd := range n.Cmds {
+			for _, arg := range cmd.Args {
+				pipelineAssignments(arg, write)
+			}
+		}
+		if n.IsAssign {
+			for _, decl := range n.Decl {
+				write(decl.Ident[0])
+			}
+		}
+	case *parse.ChainNode:
+		pipelineAssignments(n.Node, write)
+	}
+}
 
+type templateInspection struct {
+	tmpl    *template.Template
+	fields  map[string][]FieldInfo
+	writes  map[*parse.BranchNode]map[string]bool
+	active  map[string]bool
+	visited map[templateCall]bool
+}
+
+type templateCall struct {
+	name string
+	dot  templateScope
+}
+
+var dynamicScope = templateScope{typ: reflect.TypeFor[any]()}
+
+func (i *templateInspection) call(name string, dot templateScope) {
+	call := templateCall{name: name, dot: dot}
+	recursive := i.active[name]
+	if recursive && !i.visited[call] {
+		// A recursive call may receive a different dot at each depth.
+		// Inspect that body once with an unknown receiver.
+		call.dot = dynamicScope
+	}
+	if i.visited[call] {
+		return
+	}
+	t := i.tmpl.Lookup(name)
+	if t == nil || t.Tree == nil || t.Root == nil {
+		return
+	}
+	i.active[name], i.visited[call] = true, true
+	i.walk(t.Root, call.dot, map[string]templateScope{"$": call.dot})
+	i.active[name] = recursive
+}
+
+func (i *templateInspection) record(name string, field FieldInfo) {
+	for _, prev := range i.fields[name] {
+		if prev.FullPath == field.FullPath && prev.RangePath == field.RangePath && prev.Replacement == field.Replacement && prev.Unknown == field.Unknown {
+			return
+		}
+	}
+	i.fields[name] = append(i.fields[name], field)
+}
+
+func (i *templateInspection) result() map[string]FieldInfo {
+	fields := make(map[string]FieldInfo)
+	for name, entries := range i.fields {
+		for _, field := range entries {
+			label := name
+			if len(entries) > 1 {
+				origin := field.FullPath
+				switch {
+				case field.Unknown:
+					origin = "dynamic"
+				case field.Replacement != "":
+					origin = "deprecated alias for " + field.Replacement
+				case field.RangePath != "":
+					origin += " in range " + field.RangePath
+				case origin == "":
+					origin = "$"
+				}
+				label = fmt.Sprintf("%s (%s)", name, origin)
+			}
+			fields[label] = field
+		}
+	}
+	return fields
+}
+
+func (i *templateInspection) walk(n parse.Node, dot templateScope, vars map[string]templateScope) {
+	switch n := n.(type) {
+	case *parse.ActionNode:
+		i.arguments(n.Pipe, dot, vars)
+		if len(n.Pipe.Decl) > 0 {
+			value := pipelineScope(n.Pipe, dot, vars)
+			for _, decl := range n.Pipe.Decl {
+				vars[decl.Ident[0]] = value
+			}
+		}
 	case *parse.ListNode:
 		if n != nil {
 			for _, child := range n.Nodes {
-				walkParseTree(child, currentType, currentPath, rangeVars, result)
+				i.walk(child, dot, vars)
 			}
 		}
-
-	case *parse.RangeNode:
-		// Handle range statements like {{range $key, $val := .NetDevs}}
-		// First, walk the pipe to record the variable being ranged over
-		walkParseTree(n.Pipe, currentType, currentPath, rangeVars, result)
-
-		if n.Pipe != nil && len(n.Pipe.Cmds) > 0 {
-			// Get what's being ranged over to determine element type
-			var fieldInfo *FieldInfo
-
-			// Check for both FieldNode (e.g., .NetDevs) and VariableNode (e.g., $disk.PartitionList)
-			rangeField := extractFieldFromPipe(n.Pipe)
-			if rangeField != nil {
-				// Resolve the type of the field being ranged over
-				fieldInfo = resolveFieldChain(currentType, rangeField.Ident, currentPath)
-			} else {
-				// Check if it's a variable access
-				for _, cmd := range n.Pipe.Cmds {
-					for _, arg := range cmd.Args {
-						if varNode, ok := arg.(*parse.VariableNode); ok {
-							varBaseName := varNode.Ident[0]
-							if varType, exists := rangeVars[varBaseName]; exists {
-								if len(varNode.Ident) > 1 {
-									// Multi-part variable like $disk.PartitionList
-									fieldIdents := varNode.Ident[1:] // Skip the variable name
-									fieldInfo = resolveFieldChain(varType, fieldIdents, currentPath)
-								} else {
-									// Simple variable like $NetDevs
-									fieldInfo = &FieldInfo{
-										Field: reflect.StructField{
-											Name: varBaseName,
-											Type: varType,
-										},
-										ParentType: currentType,
-										FullPath:   currentPath,
-									}
-								}
-								break
-							}
-						}
-					}
-					if fieldInfo != nil {
-						break
-					}
-				}
-			}
-
-			if fieldInfo != nil {
-				rangeType := fieldInfo.Field.Type
-
-				// For slices and arrays, get the element type
-				if rangeType.Kind() == reflect.Slice || rangeType.Kind() == reflect.Array {
-					rangeType = rangeType.Elem()
-				}
-
-				// For maps, get the value type
-				if rangeType.Kind() == reflect.Map {
-					rangeType = rangeType.Elem()
-				}
-
-				// Dereference pointers
-				if rangeType.Kind() == reflect.Pointer {
-					rangeType = rangeType.Elem()
-				}
-
-				// Track the range variable assignments
-				if len(n.Pipe.Decl) > 0 {
-					if len(n.Pipe.Decl) == 2 {
-						// Two-variable range: $key, $val := .Map or $index, $val := .Slice
-						keyType := reflect.TypeOf(0) // Default to int for slice indices
-						if fieldInfo.Field.Type.Kind() == reflect.Map {
-							keyType = fieldInfo.Field.Type.Key()
-						}
-						rangeVars[n.Pipe.Decl[0].Ident[0]] = keyType   // First variable is key/index
-						rangeVars[n.Pipe.Decl[1].Ident[0]] = rangeType // Second variable is value
-					} else {
-						// Single-variable range: $val := .Slice
-						rangeVars[n.Pipe.Decl[0].Ident[0]] = rangeType
-					}
-				}
-
-				// Walk the range body with the element type
-				walkParseTree(n.List, rangeType, fieldInfo.FullPath, rangeVars, result)
-			}
-		}
-		walkParseTree(n.ElseList, currentType, currentPath, rangeVars, result)
-
+	case *parse.IfNode:
+		i.branch(&n.BranchNode, dot, vars)
 	case *parse.WithNode:
-		walkParseTree(n.Pipe, currentType, currentPath, rangeVars, result)
-		walkParseTree(n.List, currentType, currentPath, rangeVars, result)
-		walkParseTree(n.ElseList, currentType, currentPath, rangeVars, result)
-
+		i.branch(&n.BranchNode, dot, vars)
+	case *parse.RangeNode:
+		i.branch(&n.BranchNode, dot, vars)
 	case *parse.TemplateNode:
-		walkParseTree(n.Pipe, currentType, currentPath, rangeVars, result)
-
+		i.walk(n.Pipe, dot, vars)
+		i.call(n.Name, pipelineScope(n.Pipe, dot, vars))
 	case *parse.PipeNode:
 		if n != nil {
-			for _, cmd := range n.Cmds {
-				for _, arg := range cmd.Args {
-					walkParseTree(arg, currentType, currentPath, rangeVars, result)
-				}
+			i.arguments(n, dot, vars)
+			// An argument to and/or may be skipped at execution time.
+			for _, decl := range n.Decl {
+				vars[decl.Ident[0]] = dynamicScope
 			}
 		}
+	case *parse.ChainNode:
+		i.walk(n.Node, dot, vars)
+		i.reference(n, dot, vars)
+	case *parse.FieldNode, *parse.VariableNode:
+		i.reference(n, dot, vars)
+	}
+}
 
-	case *parse.FieldNode:
-		// Field access like .Ipmi.Ipaddr or $netdev.Ipaddr
-		varName := n.String()
-
-		// Determine the base type for field resolution
-		baseType := currentType
-		basePath := currentPath
-
-		// Check if this is a variable access (starts with $)
-		if strings.HasPrefix(varName, "$") {
-			// Extract variable name (e.g., "$netdev.Device" -> "netdev")
-			parts := strings.SplitN(varName[1:], ".", 2)
-			if len(parts) > 0 {
-				varBaseName := parts[0]
-				if varType, exists := rangeVars[varBaseName]; exists {
-					baseType = varType
-					basePath = currentPath
-				}
-			}
-		}
-
-		fieldInfo := resolveFieldChain(baseType, n.Ident, basePath)
-
-		// If resolution failed, try adding "P" suffix to last identifier
-		// This handles methods like Primary() backed by PrimaryP field
-		if fieldInfo == nil && len(n.Ident) >= 1 {
-			identWithP := make([]string, len(n.Ident))
-			copy(identWithP, n.Ident)
-			identWithP[len(identWithP)-1] += "P"
-			fieldInfo = resolveFieldChain(baseType, identWithP, basePath)
-			// Use the original variable name (without P)
-			if fieldInfo != nil {
-				fieldInfo.VarName = varName
-			}
-		}
-
-		if fieldInfo != nil {
-			if fieldInfo.VarName == "" {
-				fieldInfo.VarName = varName
-			}
-			result[varName] = *fieldInfo
-		}
-
-	case *parse.VariableNode:
-		// Variable reference like $netdev or possibly $netdev.Field
-		varName := n.String()
-
-		// Check if this is a simple variable or a field access on a variable
-		if len(n.Ident) > 1 {
-			// This is $var.Field or $var.Field.Method - handle like a FieldNode
-			varBaseName := n.Ident[0]
-			if varType, exists := rangeVars[varBaseName]; exists {
-				// Resolve the field chain starting from the variable's type
-				fieldIdents := n.Ident[1:] // Skip the variable name, keep the fields
-				fieldInfo := resolveFieldChain(varType, fieldIdents, currentPath)
-
-				// If resolution failed and we have multiple parts, the last part might be a method
-				// Try resolving without the last identifier (e.g., OnBoot.BoolDefaultTrue -> OnBoot)
-				if fieldInfo == nil && len(fieldIdents) > 1 {
-					fieldIdents = fieldIdents[:len(fieldIdents)-1]
-					fieldInfo = resolveFieldChain(varType, fieldIdents, currentPath)
-					// Use a simplified variable name without the method
-					if fieldInfo != nil {
-						// Build simplified name: $varBaseName.field1.field2 (without method)
-						simplifiedName := varBaseName
-						for _, ident := range fieldIdents {
-							simplifiedName += "." + ident
-						}
-						fieldInfo.VarName = simplifiedName
-					}
-				}
-
-				// If resolution still failed, try adding "P" suffix to last identifier
-				// This handles methods like Primary() backed by PrimaryP field
-				if fieldInfo == nil && len(fieldIdents) >= 1 {
-					// Try with "P" suffix on the last identifier
-					fieldIdentsWithP := make([]string, len(fieldIdents))
-					copy(fieldIdentsWithP, fieldIdents)
-					fieldIdentsWithP[len(fieldIdentsWithP)-1] += "P"
-					fieldInfo = resolveFieldChain(varType, fieldIdentsWithP, currentPath)
-					// Use the original variable name (without P)
-					if fieldInfo != nil {
-						fieldInfo.VarName = varName
-					}
-				}
-
-				if fieldInfo != nil {
-					if fieldInfo.VarName == "" {
-						fieldInfo.VarName = varName
-					}
-					result[fieldInfo.VarName] = *fieldInfo
-				}
-			}
-		} else if len(n.Ident) == 1 {
-			// Simple variable reference
-			varBaseName := n.Ident[0]
-			if varType, exists := rangeVars[varBaseName]; exists {
-				result[varName] = FieldInfo{
-					VarName:    varName,
-					ParentType: varType,
-					FullPath:   currentPath,
-				}
-			}
+func (i *templateInspection) arguments(pipe *parse.PipeNode, dot templateScope, vars map[string]templateScope) {
+	for _, cmd := range pipe.Cmds {
+		for _, arg := range cmd.Args {
+			i.walk(arg, dot, vars)
 		}
 	}
 }
 
-// extractFieldFromPipe extracts the FieldNode from a pipe (used in range statements)
-func extractFieldFromPipe(pipe *parse.PipeNode) *parse.FieldNode {
-	if pipe == nil || len(pipe.Cmds) == 0 {
-		return nil
+func (i *templateInspection) branch(b *parse.BranchNode, dot templateScope, outer map[string]templateScope) {
+	i.arguments(b.Pipe, dot, outer)
+	source := pipelineScope(b.Pipe, dot, outer)
+	vars := maps.Clone(outer)
+	for _, decl := range b.Pipe.Decl {
+		name := decl.Ident[0]
+		vars[name] = source
+		if b.Pipe.IsAssign {
+			outer[name] = source
+		}
 	}
-	for _, cmd := range pipe.Cmds {
-		for _, arg := range cmd.Args {
-			if field, ok := arg.(*parse.FieldNode); ok {
-				return field
+	bodyDot := dot
+	bodyVars := maps.Clone(vars)
+	switch b.Type() {
+	case parse.NodeWith:
+		bodyDot = source
+	case parse.NodeRange:
+		// External writes from earlier iterations can reach this body.
+		for name := range i.writes[b] {
+			bodyVars[name] = dynamicScope
+		}
+		bodyDot = dynamicScope
+		key := dynamicScope
+		switch source.typ.Kind() {
+		case reflect.Array, reflect.Slice, reflect.Map:
+			bodyDot = templateScope{typ: source.typ.Elem(), path: source.path, rangePath: source.path}
+			if source.typ.Kind() == reflect.Map {
+				key.typ = source.typ.Key()
+			} else {
+				key.typ = reflect.TypeFor[int]()
+			}
+			key.rangePath = source.path
+		}
+		if count := len(b.Pipe.Decl); count > 0 {
+			bodyVars[b.Pipe.Decl[count-1].Ident[0]] = bodyDot
+			if count == 2 {
+				bodyVars[b.Pipe.Decl[0].Ident[0]] = key
+			}
+			if b.Pipe.IsAssign {
+				for _, decl := range b.Pipe.Decl {
+					outer[decl.Ident[0]] = dynamicScope
+				}
 			}
 		}
 	}
-	return nil
+	i.walk(b.List, bodyDot, bodyVars)
+	i.walk(b.ElseList, dot, vars)
+	// A conditional assignment, a loop with no iterations, or an early
+	// break can each leave the outer variable bound to a different value.
+	for name := range i.writes[b] {
+		outer[name] = dynamicScope
+	}
+}
+
+// fieldReference flattens simple (possibly parenthesized) selectors before
+// looking up the type. An arbitrary function pipeline has no known source.
+func fieldReference(n parse.Node, dot templateScope, vars map[string]templateScope) (templateScope, []string) {
+	switch n := n.(type) {
+	case *parse.DotNode:
+		return dot, nil
+	case *parse.FieldNode:
+		return dot, n.Ident
+	case *parse.VariableNode:
+		if scope, ok := vars[n.Ident[0]]; ok {
+			return scope, n.Ident[1:]
+		}
+	case *parse.PipeNode:
+		if n != nil && len(n.Cmds) == 1 && len(n.Cmds[0].Args) == 1 {
+			return fieldReference(n.Cmds[0].Args[0], dot, vars)
+		}
+	case *parse.ChainNode:
+		base, fields := fieldReference(n.Node, dot, vars)
+		return base, append(slices.Clone(fields), n.Field...)
+	}
+	return dynamicScope, nil
+}
+
+func pipelineScope(pipe *parse.PipeNode, dot templateScope, vars map[string]templateScope) templateScope {
+	scope, fields := fieldReference(pipe, dot, vars)
+	if len(fields) == 0 {
+		return scope
+	}
+	if info := resolveFieldChain(scope.typ, fields, scope.path); info != nil {
+		return templateScope{typ: info.Field.Type, path: info.FullPath, rangePath: scope.rangePath}
+	}
+	return dynamicScope
+}
+
+func (i *templateInspection) reference(n parse.Node, dot templateScope, vars map[string]templateScope) {
+	scope, fields := fieldReference(n, dot, vars)
+	name := n.String()
+	if len(fields) == 0 {
+		// A bare local is only shown if the template documents it.
+		i.record(name, FieldInfo{VarName: name, ParentType: scope.typ, FullPath: scope.path, RangePath: scope.rangePath})
+		return
+	}
+	if scope.typ == dynamicScope.typ {
+		i.record(name, FieldInfo{VarName: name, Unknown: true})
+		return
+	}
+	info := resolveFieldChain(scope.typ, fields, scope.path)
+	if info == nil {
+		// Older node predicates may expose field metadata under a P suffix.
+		backing := slices.Clone(fields)
+		backing[len(backing)-1] += "P"
+		info = resolveFieldChain(scope.typ, backing, scope.path)
+	}
+	if info == nil {
+		// Preserve the existing variable summary for calls on a field such
+		// as $dev.OnBoot.BoolDefaultTrue.
+		if _, ok := n.(*parse.VariableNode); ok && len(fields) > 1 {
+			info = resolveFieldChain(scope.typ, fields[:len(fields)-1], scope.path)
+			name = strings.TrimSuffix(name, "."+fields[len(fields)-1])
+		}
+	}
+	if info != nil {
+		info.VarName, info.RangePath = name, scope.rangePath
+		if _, ok := n.(*parse.FieldNode); ok && scope.path != "" {
+			name = info.FullPath
+		}
+		i.record(name, *info)
+	}
 }
 
 // resolveFieldChain walks a chain of field identifiers (like ["Ipmi", "Ipaddr"])
@@ -646,8 +699,20 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 		return nil
 	}
 
+	// A reference through $ still starts at the template root inside range
+	// or with. Identically named fields on node data keep their own meaning.
+	var replacement string
+	if rootType == reflect.TypeFor[TemplateStruct]() {
+		basePath = ""
+		if name, ok := deprecatedConfigFields[idents[0]]; ok {
+			replacement = ".Config." + strings.Join(append([]string{name}, idents[1:]...), ".")
+		}
+	}
+	fullPath := basePath + "." + strings.Join(idents, ".")
+	if replacement != "" {
+		fullPath = replacement
+	}
 	currentType := rootType
-	fullPath := basePath
 	var finalField reflect.StructField
 	var parentType reflect.Type
 
@@ -657,6 +722,9 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 		}
 
 		field, found := currentType.FieldByName(fieldName)
+		if found && !field.IsExported() {
+			return nil
+		}
 		if !found {
 			// Field not found - try to find a method with this name
 			// This handles methods like DiskList(), PartitionList(), Id(), ShouldExist()
@@ -689,7 +757,6 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 						Tag:  backingField.Tag,
 					}
 					parentType = currentType
-					fullPath += "." + fieldName // Use method name in path, not field name
 					currentType = returnType
 				} else {
 					// No backing field - create a field with the method's return type
@@ -699,14 +766,12 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 						Type: returnType,
 					}
 					parentType = currentType
-					fullPath += "." + fieldName
 					currentType = returnType
 				}
 			} else {
 				// Not the last identifier - we're in the middle of a chain (e.g., DiskList in node.DiskList.PartitionList)
 				// Continue walking with the method's return type for type resolution
 				parentType = currentType
-				fullPath += "." + fieldName
 				currentType = returnType
 
 				// We don't have a real field yet, just continue to next identifier
@@ -717,7 +782,6 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 			// Field found
 			finalField = field
 			parentType = currentType
-			fullPath += "." + fieldName
 			currentType = field.Type
 		}
 
@@ -728,13 +792,6 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 
 		// For map types, remaining identifiers are map keys, not fields
 		if currentType.Kind() == reflect.Map && i < len(idents)-1 {
-			// Append remaining path as map keys
-			mapKeyPath := ""
-			for j := i + 1; j < len(idents); j++ {
-				mapKeyPath += "." + idents[j]
-			}
-			fullPath += mapKeyPath
-
 			// Create a synthetic field with the map's value type
 			// For Tags (map[string]string), accessing Tags.key should return string, not map[string]string
 			valueType := currentType.Elem()
@@ -743,16 +800,18 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 					Name: idents[len(idents)-1], // Use the last key as the field name
 					Type: valueType,             // Use the map's value type
 				},
-				ParentType: parentType,
-				FullPath:   fullPath,
+				ParentType:  parentType,
+				FullPath:    fullPath,
+				Replacement: replacement,
 			}
 		}
 	}
 
 	return &FieldInfo{
-		Field:      finalField,
-		ParentType: parentType,
-		FullPath:   fullPath,
+		Field:       finalField,
+		ParentType:  parentType,
+		FullPath:    fullPath,
+		Replacement: replacement,
 	}
 }
 

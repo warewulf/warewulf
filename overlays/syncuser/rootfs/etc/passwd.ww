@@ -3,7 +3,7 @@
 {{- $sources = append $sources "root::0:0:root:/root:/bin/bash" }}
 {{- end }}
 {{- $sources = append $sources (IncludeFrom $.ImageName "/etc/passwd" | trim) }}
-{{- $sources = append $sources (Include (printf "%s/%s" .Paths.Sysconfdir "passwd") | trim) }}
+{{- $sources = append $sources (Include (printf "%s/%s" .Config.Paths.Sysconfdir "passwd") | trim) }}
 {{- if .Resources.localusers }}
 {{- range .Resources.localusers }}
 {{- $gecos := .gecos | default "" }}

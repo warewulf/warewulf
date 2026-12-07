@@ -142,8 +142,8 @@ func rootPersistentPreRunE(cmd *cobra.Command, args []string) (err error) {
 	}
 
 	conf := warewulfconf.Get()
-	if !AllowEmptyConf && !conf.InitializedFromFile() {
-		if err = conf.Read(warewulfconf.ConfigFile, true); err != nil {
+	if !AllowEmptyConf && !warewulfconf.InitializedFromFile(conf) {
+		if err = warewulfconf.Read(conf, warewulfconf.ConfigFile, true); err != nil {
 			wwlog.Error("error reading config file: %s", err)
 			return
 		}

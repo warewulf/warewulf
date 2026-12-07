@@ -69,7 +69,7 @@ func Test_Overlay_Variables(t *testing.T) {
 				".Ipmi.Ipaddr    --ipmiaddr    IP        the IPMI IP address\n" +
 				".Ipmi.UserName  --ipmiuser    string    the IPMI username\n" +
 				".Kernel.Args    --kernelargs  []string  kernel arguments\n" +
-				".Warewulf.Port                int       \n",
+				".Warewulf.Port                int       Deprecated. Use .Config.Warewulf.Port.\n",
 		},
 		{
 			name: "template without variables",
@@ -245,7 +245,7 @@ Default: {{ .Hostname }}
 				"--------     ------  ----    ----\n" +
 				"$.BuildHost          string  \n" +
 				"$.Id                 string  \n" +
-				"$.Ipaddr             string  \n",
+				"$.Ipaddr             string  Deprecated. Use .Config.Ipaddr.\n",
 		},
 		{
 			name: "range over map basic",
@@ -454,6 +454,140 @@ func TestOverlayInfoNodeValues(t *testing.T) {
 	assert.Contains(t, normalizedOutputRows(output), ".Tags.foo bar string")
 	assert.Contains(t, normalizedOutputRows(output), ".NetDevs 2 entries map[string]*node.NetDev")
 	assert.Contains(t, normalizedOutputRows(output), "$netdev.Ipaddr default=10.0.0.10, ib0=192.168.1.10 --ipaddr IP IPv4 address in given network")
+}
+
+func TestOverlayInfoConfigScopes(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+
+	env.WriteFile("etc/warewulf/nodes.conf", `nodes:
+  node1:
+    ipmi:
+      ipaddr: 198.51.100.2
+    network devices:
+      eth0:
+        ipaddr: 192.0.2.2
+        netmask: 255.255.255.0
+`)
+	env.WriteFile("etc/warewulf/warewulf.conf", `ipaddr: 192.0.2.1/24
+wwclient:
+  port: 1111
+`)
+	env.Configure()
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/config.ww", `{{ .Ipaddr }}
+{{ with .Config }}{{ .Ipaddr }}{{ with .WWClient }}{{ .Port }}{{ end }}{{ end }}
+{{ with .Ipmi }}{{ .Ipaddr }}{{ end }}
+{{ range .NetDevs }}{{ .Ipaddr }} {{ .IpCIDR }} {{ $.NetworkCIDR }}{{ end }}
+{{/* .Dhcp.Enabled: Site DHCP setting. */}}{{ .Dhcp.Enabled }}
+{{ $ctx := . }}
+{{ with $ctx := .Config }}{{ .IpCIDR }}{{ end }}{{ $ctx.Ipaddr }}
+{{ $cfg := .Config }}{{ with $cfg }}{{ .Network }}{{ end }}
+{{ range .NetDevs }}{{ with $.Config }}{{ .Netmask }}{{ end }}{{ end }}
+{{ .Config.Comment }} {{ .Node.id }}
+`)
+
+	output, err := executeInfoCommand("--node", "node1", "test-overlay", "config.ww")
+	assert.NoError(t, err)
+	rows := normalizedOutputRows(output)
+	assert.Contains(t, rows, ".Ipaddr 192.0.2.1 string Deprecated. Use .Config.Ipaddr.")
+	assert.Contains(t, rows, "$ctx.Ipaddr 192.0.2.1 string Deprecated. Use .Config.Ipaddr.")
+	assert.Contains(t, rows, ".Config.IpCIDR 192.0.2.1/24 string")
+	assert.Contains(t, rows, ".Config.Network 192.0.2.0 string")
+	assert.Contains(t, rows, ".Config.Netmask 255.255.255.0 string")
+	assert.Contains(t, rows, ".Config.Comment string")
+	assert.NotContains(t, output, ".Node.id")
+	assert.Contains(t, rows, ".Config.Ipaddr 192.0.2.1 string")
+	assert.Contains(t, rows, ".Config.WWClient.Port 1111 uint16")
+	assert.Contains(t, rows, ".Ipmi.Ipaddr 198.51.100.2 --ipmiaddr IP the IPMI IP address")
+	assert.Contains(t, rows, ".NetDevs.Ipaddr eth0=192.0.2.2 --ipaddr IP IPv4 address in given network")
+	assert.Contains(t, rows, ".NetDevs.IpCIDR eth0=192.0.2.2/24 string")
+	assert.Contains(t, rows, "$.NetworkCIDR 192.0.2.0/24 string Deprecated. Use .Config.NetworkCIDR.")
+	assert.Contains(t, rows, ".Dhcp.Enabled true bool Site DHCP setting. Deprecated. Use .Config.DHCP.Enabled.")
+
+	env.WriteFile("etc/warewulf/warewulf.conf", "")
+	env.Configure()
+	output, err = executeInfoCommand("--node", "node1", "--format", "json", "test-overlay", "config.ww")
+	assert.NoError(t, err)
+	var payload infoOutput
+	if assert.NoError(t, json.Unmarshal([]byte(output), &payload)) {
+		assert.True(t, containsVariableValue(payload.Vars, ".Config.WWClient", "<nil>"))
+		assert.True(t, containsVariableValue(payload.Vars, ".Config.WWClient.Port", "<unresolved>"))
+	}
+}
+
+func TestOverlayInfoVariableBindings(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	env.WriteFile("etc/warewulf/warewulf.conf", "ipaddr: 192.0.2.1/24\n")
+	env.Configure()
+	env.WriteFile("etc/warewulf/nodes.conf", `nodes:
+  empty: {}
+  one:
+    network devices:
+      a: {ipaddr: 192.0.2.11}
+  two:
+    ipmi: {ipaddr: 198.51.100.2}
+    network devices:
+      a: {ipaddr: 192.0.2.11}
+      b: {ipaddr: 192.0.2.12}
+`)
+
+	const afterRange = `{{$ctx := .}}{{range .NetDevs}}{{$ctx = .}}{{end}}actual={{$ctx.Ipaddr}}`
+	const shadow = `{{$ctx := .}}{{$ctx.Ipaddr}}{{range $ctx := .NetDevs}}/{{$ctx.Ipaddr}}{{end}}`
+	const recursive = `{{define "r"}}{{if .next}}{{template "r" (dict "next" false "ctx" .ctx)}}{{else}}{{.ctx.Ipaddr}}{{end}}{{end}}{{template "r" (dict "next" true "ctx" .)}}`
+	tests := []struct {
+		name, template, node, renderedSuffix string
+		variable, value, replacement         string
+	}{
+		{"empty range", afterRange, "empty", "actual=192.0.2.1", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"one iteration", afterRange, "one", "actual=192.0.2.11", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"two iterations", afterRange, "two", "actual=192.0.2.12", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"loop-carried binding", `{{$ctx := .}}{{range .NetDevs}}{{$ctx.Ipaddr}}/{{$ctx = .}}{{end}}`, "two", "192.0.2.1/192.0.2.11/", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"conditional assignment", `{{$ctx := .}}{{if .Ipmi}}{{$ctx = .Ipmi}}{{end}}{{$ctx.Ipaddr}}`, "two", "198.51.100.2", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"assigned range pipeline", `{{$ctx := .}}{{range $ctx = .NetDevs}}{{end}}{{$ctx.Ipaddr}}`, "two", "192.0.2.12", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"grouped argument assignment", `{{$ctx := .}}{{printf "%v" ($ctx = .Ipmi)}}actual={{$ctx.Ipaddr}}`, "two", "actual=198.51.100.2", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"short-circuit loop assignment", `{{$ctx := .}}{{range .NetDevs}}{{and ($ctx = .) true}}{{end}}actual={{$ctx.Ipaddr}}`, "two", "actual=192.0.2.12", "$ctx.Ipaddr", "<dynamic>", ""},
+		{"straight-line assignment", `{{$ctx := .}}{{$ctx = .Ipmi}}{{$ctx.Ipaddr}}`, "two", "198.51.100.2", "$ctx.Ipaddr", "198.51.100.2", ""},
+		{"local assignment", `{{$ctx := .}}{{with $ctx := .Ipmi}}{{$ctx = $.Config}}{{end}}{{$ctx.Ipaddr}}`, "two", "192.0.2.1", "$ctx.Ipaddr", "192.0.2.1", ".Config.Ipaddr"},
+		{"shadowed root", shadow, "one", "192.0.2.1/192.0.2.11", "$ctx.Ipaddr (deprecated alias for .Config.Ipaddr)", "192.0.2.1", ".Config.Ipaddr"},
+		{"shadowed node", shadow, "one", "192.0.2.1/192.0.2.11", "$ctx.Ipaddr (.NetDevs.Ipaddr in range .NetDevs)", "a=192.0.2.11", ""},
+		{"named template with node dot", `{{define "addr"}}{{$.Ipaddr}}{{end}}{{template "addr" .Ipmi}}`, "two", "198.51.100.2", "$.Ipaddr", "198.51.100.2", ""},
+		{"named template with root dot", `{{define "addr"}}{{$.Ipaddr}}{{end}}{{template "addr" .}}`, "two", "192.0.2.1", "$.Ipaddr", "192.0.2.1", ".Config.Ipaddr"},
+		{"recursive template", recursive, "two", "192.0.2.1", ".ctx.Ipaddr", "<dynamic>", ""},
+		{"parenthesized selector", `{{(.Warewulf).Port}}`, "two", "9873", "(.Warewulf).Port", "9873", ".Config.Warewulf.Port"},
+		{"computed receiver input", `{{(index .NetDevs "a").Ipaddr}}`, "two", "192.0.2.11", ".NetDevs", "2 entries", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env.WriteFile("var/lib/warewulf/overlays/test-overlay/binding.ww", tt.template)
+			output, err := executeInfoCommand("--node", tt.node, "--format", "json", "--render", "test-overlay", "binding.ww")
+			if !assert.NoError(t, err) {
+				return
+			}
+			var info infoOutput
+			if !assert.NoError(t, json.Unmarshal([]byte(output), &info)) {
+				return
+			}
+			assert.True(t, strings.HasSuffix(info.Rendered, tt.renderedSuffix), info.Rendered)
+			for _, variable := range info.Vars {
+				if variable.Name == tt.variable {
+					assert.Equal(t, tt.value, variable.Value)
+					if tt.value == "<dynamic>" {
+						assert.True(t, variable.Dynamic)
+					}
+					if tt.replacement == "" {
+						assert.NotContains(t, variable.Help, "Deprecated.")
+					} else {
+						assert.Contains(t, variable.Help, "Deprecated. Use "+tt.replacement+".")
+					}
+					return
+				}
+			}
+			t.Errorf("missing variable %q in %+v", tt.variable, info.Vars)
+		})
+	}
 }
 
 func TestOverlayInfoDynamicEmptyRange(t *testing.T) {

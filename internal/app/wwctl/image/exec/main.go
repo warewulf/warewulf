@@ -53,7 +53,7 @@ func runContainedCmd(cmd *cobra.Command, imageName string, args []string) (err e
 	}()
 
 	logStr := fmt.Sprint(wwlog.GetLogLevel())
-	childArgs := []string{"--warewulfconf", conf.GetWarewulfConf(), "--loglevel", logStr, "image", "exec", "__child"}
+	childArgs := []string{"--warewulfconf", warewulfconf.GetWarewulfConf(conf), "--loglevel", logStr, "image", "exec", "__child"}
 	childArgs = append(childArgs, imageName)
 	for _, b := range binds {
 		childArgs = append(childArgs, "--bind", b)

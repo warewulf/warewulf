@@ -29,26 +29,8 @@ type TemplateStruct struct {
 	BuildTime     string
 	BuildTimeUnix string
 	BuildSource   string
-	Ipaddr        string
-	IpCIDR        string
-	Netmask       string
-	Network       string
-	NetworkCIDR   string
-	Interface     string
 	Overlay       string
-	Ipaddr6       string
-	PrefixLen6    string
-	Interface6    string
-	IpCIDR6       string
-	Network6      string
-	NetworkCIDR6  string
-	Ipv6          bool
-	Dhcp          warewulfconf.DHCPConf
-	Nfs           warewulfconf.NFSConf
-	Ssh           warewulfconf.SSHConf
-	Warewulf      warewulfconf.WarewulfConf
-	Tftp          warewulfconf.TFTPConf
-	Paths         warewulfconf.BuildConfig
+	Config        *warewulfconf.WarewulfYaml
 	AllNodes      []node.Node
 	node.Node
 	// backward compatiblity
@@ -65,34 +47,13 @@ func InitStruct(overlayName string, nodeData node.Node, allNodes []node.Node) (T
 	tstruct.Overlay = overlayName
 	hostname, _ := os.Hostname()
 	tstruct.BuildHost = hostname
-	controller := warewulfconf.Get()
+	tstruct.Config = warewulfconf.ForOverlays(warewulfconf.Get())
 	tstruct.ThisNode = &nodeData
 	tstruct.ThisNode.Expand()
 	if tstruct.ThisNode.Kernel.Version == "" {
 		if kernel_ := kernel.FromNode(tstruct.ThisNode); kernel_ != nil {
 			tstruct.ThisNode.Kernel.Version = kernel_.Version()
 		}
-	}
-	tstruct.Nfs = *controller.NFS
-	tstruct.Ssh = *controller.SSH
-	tstruct.Dhcp = *controller.DHCP
-	tstruct.Tftp = *controller.TFTP
-	tstruct.Paths = *controller.Paths
-	tstruct.Warewulf = *controller.Warewulf
-	tstruct.Ipaddr = controller.Ipaddr
-	tstruct.IpCIDR = controller.IpCIDR()
-	tstruct.Netmask = controller.Netmask
-	tstruct.Network = controller.Network
-	tstruct.NetworkCIDR = controller.NetworkCIDR()
-	tstruct.Interface = controller.Interface
-	tstruct.Ipaddr6 = controller.Ipaddr6
-	tstruct.PrefixLen6 = controller.PrefixLen6
-	tstruct.Interface6 = controller.Interface6
-	tstruct.IpCIDR6 = controller.IpCIDR6()
-	tstruct.Network6 = controller.Network6()
-	tstruct.NetworkCIDR6 = controller.NetworkCIDR6()
-	if controller.Ipaddr6 != "" && controller.PrefixLen6 != "" {
-		tstruct.Ipv6 = true
 	}
 	// init some convenience vars
 	tstruct.Id = nodeData.Id()

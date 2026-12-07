@@ -66,7 +66,7 @@ func UpgradeNodesConf(cmd *cobra.Command, args []string) error {
 	}
 	upgraded := legacy.Upgrade(retainLegacyHostOverlay)
 	if outputPath == "-" {
-		upgradedYaml, err := upgraded.Dump()
+		upgradedYaml, err := config.Dump(upgraded)
 		if err != nil {
 			return err
 		}
@@ -78,6 +78,6 @@ func UpgradeNodesConf(cmd *cobra.Command, args []string) error {
 				return err
 			}
 		}
-		return upgraded.PersistToFile(outputPath)
+		return config.PersistToFile(upgraded, outputPath)
 	}
 }

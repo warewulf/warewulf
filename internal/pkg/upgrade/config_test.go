@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/warewulf/warewulf/internal/pkg/config"
 )
 
 var configUpgradeTests = []struct {
@@ -1107,7 +1108,7 @@ func Test_UpgradeConfig(t *testing.T) {
 			legacy, err := ParseConfig([]byte(tt.legacyYaml))
 			assert.NoError(t, err)
 			upgraded := legacy.Upgrade(tt.retainLegacyHostOverlay)
-			upgradedYaml, err := upgraded.Dump()
+			upgradedYaml, err := config.Dump(upgraded)
 			assert.NoError(t, err)
 			assert.Equal(t, strings.TrimSpace(tt.upgradedYaml), strings.TrimSpace(string(upgradedYaml)))
 		})

@@ -133,11 +133,11 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	conf := warewulfconf.Get()
 	if WarewulfConfArg != "" {
-		err = conf.Read(WarewulfConfArg, false)
+		err = warewulfconf.Read(conf, WarewulfConfArg, false)
 	} else if os.Getenv("WAREWULFCONF") != "" {
-		err = conf.Read(os.Getenv("WAREWULFCONF"), false)
+		err = warewulfconf.Read(conf, os.Getenv("WAREWULFCONF"), false)
 	} else {
-		err = conf.Read(warewulfconf.ConfigFile, false)
+		err = warewulfconf.Read(conf, warewulfconf.ConfigFile, false)
 	}
 	if err != nil {
 		return
