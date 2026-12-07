@@ -1,12 +1,24 @@
 package flags
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
+	"github.com/warewulf/warewulf/internal/pkg/image"
+	"github.com/warewulf/warewulf/internal/pkg/node"
 )
 
 // AddContainer adds the deprecated --container (-C) alias for --image.
 func AddContainer(cmd *cobra.Command) {
 	addAlias(cmd, "container", "C", "image")
+}
+
+// ValidateImage checks an explicit image assignment before it is saved.
+func ValidateImage(cmd *cobra.Command, name string) error {
+	if cmd.Flags().Changed("image") && name != "" && !node.IsUnsetValue(name) && !image.ValidSource(name) {
+		return fmt.Errorf("image %q does not exist", name)
+	}
+	return nil
 }
 
 // AddWwinit adds the deprecated --wwinit alias for --system-overlays.
