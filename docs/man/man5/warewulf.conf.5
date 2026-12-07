@@ -131,7 +131,7 @@ Default: true
 
 An IP address which defines the start of a dynamic address range which
 can be used when configuring the DHCP service. Provided to the host
-overlays as the variable \fB$.Dhcp.RangeStart\fP, typically for use in
+overlays as the variable \fB$.Config.DHCP.RangeStart\fP, typically for use in
 generating dhcpd.conf or similar.
 
 Templates typically expect this range to be within the \fBnetwork\fP
@@ -143,7 +143,7 @@ defined above.
 
 An IP address which defines the end of a dynamic address range which
 can be used when configuring the DHCP service. Provided to the host
-overlays as the variable \fB$.Dhcp.RangeEnd\fP, typically for use in
+overlays as the variable \fB$.Config.DHCP.RangeEnd\fP, typically for use in
 generating dhcpd.conf or similar.
 
 Templates typically expect this range to be within the \fBnetwork\fP
@@ -235,7 +235,7 @@ section for overall structure.)
 \fBpath\fP
 
 The path on the server to be exported via the NFS service. Provided to
-the host overlays as the variable \fB.Nfs.ExportsExtended[].Path\fP,
+the host overlays as the variable \fB.Config.NFS.ExportsExtended[].Path\fP,
 typically for use in generating /etc/exports or similar.
 .IP
 
@@ -244,7 +244,7 @@ typically for use in generating /etc/exports or similar.
 
 The NFS export options to use when exporting the given \fBpath\fP via
 the NFS service. Provided to the host overlays as the variable
-\fB.Nfs.ExportsExtended[].ExportOptions\fP, typically for use in
+\fB.Config.NFS.ExportsExtended[].ExportOptions\fP, typically for use in
 generating /etc/exports or similar.
 
 Default: rw,sync,no_subtree_check

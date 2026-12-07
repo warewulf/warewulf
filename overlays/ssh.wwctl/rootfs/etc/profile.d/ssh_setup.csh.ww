@@ -3,8 +3,8 @@
 ## Automatically configure SSH keys for a user on C SHell login
 ## Copy this file to /etc/profile.d along with ssh_setup.sh
 
-{{- if gt (len .Ssh.KeyTypes) 0 }}
-{{ $keyType := index .Ssh.KeyTypes 0 }}
+{{- if gt (len .Config.SSH.KeyTypes) 0 }}
+{{ $keyType := index .Config.SSH.KeyTypes 0 }}
 set _UID=`id -u`
 if ( ( $_UID > 500 || $_UID == 0 ) && ( ! -f "$HOME/.ssh/config" && ! -f "$HOME/.ssh/cluster" ) ) then
     echo "Configuring SSH for cluster access"

@@ -16,7 +16,7 @@ so needs the loopback entries that the server's file already has.
 ::1         localhost localhost.localdomain localhost6 localhost6.localdomain6
 {{ end }}
 # Warewulf Server
-{{$.Ipaddr}} {{$.BuildHost}} warewulf
+{{$.Config.Ipaddr}} {{$.BuildHost}} warewulf
 
 {{- range $node := $.AllNodes}}{{/* for each node */}}
 # Entry for {{$node.Id}}
@@ -31,10 +31,10 @@ so needs the loopback entries that the server's file already has.
 {{- end }}{{/* for each network device */}}
 {{- end }}{{/* for each node */}}
 
-{{- if .Ipv6 }}
+{{- if .Config.Ipv6 }}
 
 # Warewulf Ipv6
-{{$.Ipaddr6}} {{$.BuildHost}} warewulf
+{{$.Config.Ipaddr6}} {{$.BuildHost}} warewulf
 
 {{- range $node := $.AllNodes}}{{/* for each node */}}
 # Entry for {{$node.Id}}

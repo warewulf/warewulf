@@ -8,7 +8,7 @@
 #
 ClusterName=warewulf
 # Ordered List of Control Nodes
-SlurmctldHost={{ .Id }}({{ .Ipaddr }})
+SlurmctldHost={{ .Id }}({{ .Config.Ipaddr }})
 #
 SlurmUser=slurm
 #SlurmdUser=root

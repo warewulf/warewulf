@@ -79,7 +79,7 @@ func statusURL(controller *warewulfconf.WarewulfYaml) (string, error) {
 	}
 
 	if serverAddr == "" {
-		confFile := controller.GetWarewulfConf()
+		confFile := warewulfconf.GetWarewulfConf(controller)
 		if confFile == "" {
 			confFile = "warewulf.conf"
 		}

@@ -13,8 +13,8 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	var err error
 
 	conf := warewulfconf.Get()
-	if conf.Autodetected() && conf.InitializedFromFile() {
-		if err = conf.PersistToFile(conf.GetWarewulfConf()); err != nil {
+	if warewulfconf.Autodetected(conf) && warewulfconf.InitializedFromFile(conf) {
+		if err = warewulfconf.PersistToFile(conf, warewulfconf.GetWarewulfConf(conf)); err != nil {
 			wwlog.Warn("error when persisting auto-detected settings: %s", err)
 		}
 	}

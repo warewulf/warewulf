@@ -46,7 +46,7 @@ func Test_dhcpdOverlay(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env.ImportFile("etc/warewulf/warewulf.conf", tt.conf)
-			assert.NoError(t, config.Get().Read(env.GetPath("etc/warewulf/warewulf.conf"), false))
+			assert.NoError(t, config.Read(config.Get(), env.GetPath("etc/warewulf/warewulf.conf"), false))
 			cmd := show.GetCommand()
 			cmd.SetArgs(tt.args)
 			stdout := bytes.NewBufferString("")

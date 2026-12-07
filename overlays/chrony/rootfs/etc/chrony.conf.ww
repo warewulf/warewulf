@@ -13,7 +13,7 @@ server {{ $server }} iburst
 {{- end }}
 {{- if not (or .Tags.ntp_server .Tags.ntp_servers) }}
 # Default to Warewulf controller
-server {{ .Ipaddr }} iburst
+server {{ .Config.Ipaddr }} iburst
 {{- end }}
 
 # Record the rate at which the system clock gains/losses time.
@@ -27,7 +27,7 @@ makestep 1.0 -1
 rtcsync
 
 # Allow NTP client access from local network.
-allow {{ .NetworkCIDR }}
+allow {{ .Config.NetworkCIDR }}
 
 # Specify directory for log files.
 logdir /var/log/chrony

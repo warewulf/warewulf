@@ -60,9 +60,8 @@ writeFile: true
 Filename: tstruct.md
 # Warewulf template struct (tstruct)
 
-This Warewulf template serves as a complete example of the variables
-available to Warewulf templates. It may also be rendered against a
-node to debug its apparent configuration.
+This template shows selected server and node variables. Render it for a
+node to inspect the values used by its overlays.
 
     wwctl overlay show --render $nodename debug tstruct.md.ww
 
@@ -78,7 +77,7 @@ data from other structures.
 - BuildSource: REMOVED_BY_TEST
 - Overlay: debug
 
-## Warewulf server
+## Warewulf server (.Config.Warewulf)
 
 - Port: 9873
 - Secure: true
@@ -86,7 +85,7 @@ data from other structures.
 - AutobuildOverlays: true
 - EnableHostOverlay: true
 
-### Network
+### Network (.Config)
 
 - Ipaddr: 192.168.0.1
 - IpCIDR: 192.168.0.1/24
@@ -102,22 +101,22 @@ data from other structures.
 - NetworkCIDR6: 2001:db8::/64
 - Ipv6: true
 
-### DHCP
+### DHCP (.Config.DHCP)
 
-- Dhcp.Enabled: true
-- Dhcp.Template: default
-- Dhcp.RangeStart: 
-- Dhcp.RangeEnd: 
-- Dhcp.Range6Start: 
-- Dhcp.Range6End: 
-- Dhcp.SystemdName: dhcpd
+- Enabled: true
+- Template: default
+- RangeStart: ""
+- RangeEnd: ""
+- Range6Start: ""
+- Range6End: ""
+- SystemdName: dhcpd
 
-### NFS
+### NFS (.Config.NFS)
 
 - Enabled: true
 - SystemdName: nfsd
 
-### SSH
+### SSH (.Config.SSH)
 - Key types:
   - ed25519
   - ecdsa

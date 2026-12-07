@@ -83,53 +83,10 @@ func printStaticTable(cmd *cobra.Command, varFields map[string]overlay.FieldInfo
 		_, _ = fmt.Fprintln(cmd.OutOrStdout())
 	}
 
-	// Sort variables by name for consistent output
-	varNames := maps.Keys(varFields)
-	sort.Strings(varNames)
-
 	t := table.New(cmd.OutOrStdout())
 	t.AddHeader("VARIABLE", "OPTION", "TYPE", "HELP")
-
-	for _, varName := range varNames {
-		fieldInfo := varFields[varName]
-		helpText, hasCommentHelp := commentMap[varName]
-
-		// Extract metadata from the resolved field
-		opt := ""
-		typ := ""
-		help := ""
-
-		// Check if we have valid field information (field name is not empty)
-		hasValidField := fieldInfo.Field.Name != ""
-
-		if hasValidField {
-			// Get option from lopt tag
-			if lopt := fieldInfo.Field.Tag.Get("lopt"); lopt != "" {
-				opt = "--" + lopt
-			}
-
-			// Get type from type tag, or use field type string
-			typ = fieldInfo.Field.Tag.Get("type")
-			if typ == "" {
-				// Use String() instead of Name() to handle composite types (slices, maps, pointers)
-				typ = fieldInfo.Field.Type.String()
-			}
-
-			// Get help from comment tag
-			help = fieldInfo.Field.Tag.Get("comment")
-		}
-
-		// Prefer inline comment documentation if available
-		if hasCommentHelp {
-			help = helpText
-		}
-
-		// Special handling for Tags fields
-		if strings.Contains(varName, "Tags") {
-			t.AddLine(varName, opt, typ, help)
-		} else if hasValidField || hasCommentHelp {
-			t.AddLine(varName, opt, typ, help)
-		}
+	for _, variable := range buildVariableInfo(varFields, commentMap, nil) {
+		t.AddLine(variable.Name, variable.Option, variable.Type, variable.Help)
 	}
 
 	t.Print()
@@ -208,6 +165,9 @@ func buildVariableInfo(varFields map[string]overlay.FieldInfo, commentMap map[st
 	for _, varName := range varNames {
 		fieldInfo := varFields[varName]
 		helpText, hasCommentHelp := commentMap[varName]
+		if !hasCommentHelp {
+			helpText, hasCommentHelp = commentMap[fieldInfo.VarName]
+		}
 
 		opt := ""
 		typ := ""
@@ -226,9 +186,12 @@ func buildVariableInfo(varFields map[string]overlay.FieldInfo, commentMap map[st
 		if hasCommentHelp {
 			help = helpText
 		}
+		if fieldInfo.Replacement != "" {
+			help = strings.TrimSpace(help + " Deprecated. Use " + fieldInfo.Replacement + ".")
+		}
 
-		if strings.Contains(varName, "Tags") || hasValidField || hasCommentHelp {
-			entry := variableInfo{Name: varName, Option: opt, Type: typ, Help: help}
+		if fieldInfo.Unknown || strings.Contains(varName, "Tags") || hasValidField || hasCommentHelp {
+			entry := variableInfo{Name: varName, Option: opt, Type: typ, Help: help, Dynamic: fieldInfo.Unknown}
 			if tstruct != nil {
 				value, dynamic := resolveTemplateValue(*tstruct, varName, fieldInfo)
 				entry.Value = value
@@ -250,13 +213,22 @@ func printNodeTable(cmd *cobra.Command, vars []variableInfo) {
 }
 
 func resolveTemplateValue(tstruct overlay.TemplateStruct, varName string, fieldInfo overlay.FieldInfo) (string, bool) {
-	if strings.HasPrefix(varName, "$") && !strings.HasPrefix(varName, "$.") {
-		if value, ok := resolveDynamicRangeValue(tstruct, varName, fieldInfo); ok {
-			return value, true
-		}
+	if fieldInfo.Unknown {
 		return "<dynamic>", true
 	}
-	pathName := strings.TrimPrefix(varName, "$")
+	// FullPath starts at the template root, even if a reference is relative
+	// to with dot or uses a named variable. Deprecated aliases have already
+	// been mapped to their .Config paths, so inspection does not invoke them.
+	pathName := fieldInfo.FullPath
+	if fieldInfo.RangePath != "" {
+		member := strings.TrimPrefix(pathName, fieldInfo.RangePath)
+		if value, ok := resolveDynamicRangeValue(tstruct, fieldInfo.RangePath, member); ok {
+			return value, true
+		}
+	}
+	if pathName == "" && strings.HasPrefix(varName, "$") && varName != "$" {
+		return "<dynamic>", true
+	}
 	pathName = strings.TrimPrefix(pathName, ".")
 	if pathName == "" {
 		return summarizeValue(reflect.ValueOf(tstruct)), false
@@ -269,19 +241,11 @@ func resolveTemplateValue(tstruct overlay.TemplateStruct, varName string, fieldI
 	return summarizeValue(value), false
 }
 
-func resolveDynamicRangeValue(tstruct overlay.TemplateStruct, varName string, fieldInfo overlay.FieldInfo) (string, bool) {
-	if fieldInfo.FullPath == "" {
-		return "", false
+func resolveDynamicRangeValue(tstruct overlay.TemplateStruct, rangePathDisplay, member string) (string, bool) {
+	if member == "" {
+		return fmt.Sprintf("<dynamic: %s>", rangePathDisplay), true
 	}
-	parts := strings.Split(strings.TrimPrefix(varName, "$"), ".")
-	if len(parts) < 2 {
-		return fmt.Sprintf("<dynamic: %s>", fieldInfo.FullPath), true
-	}
-	fieldParts := parts[1:]
-
-	rangePathDisplay := fieldInfo.FullPath
-	suffix := "." + strings.Join(fieldParts, ".")
-	rangePathDisplay = strings.TrimSuffix(rangePathDisplay, suffix)
+	fieldParts := strings.Split(strings.TrimPrefix(member, "."), ".")
 	rangePath := strings.TrimPrefix(rangePathDisplay, ".")
 	if rangePath == "" {
 		return "", false
@@ -351,9 +315,12 @@ func resolveFieldPath(value reflect.Value, parts []string) (reflect.Value, bool)
 		switch current.Kind() {
 		case reflect.Struct:
 			field := current.FieldByName(part)
-			if field.IsValid() {
+			if field.IsValid() && field.CanInterface() {
 				current = field
 				continue
+			}
+			if current.CanAddr() {
+				current = current.Addr()
 			}
 			method := current.MethodByName(part)
 			if method.IsValid() && method.Type().NumIn() == 0 && method.Type().NumOut() == 1 {

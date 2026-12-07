@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/creasty/defaults"
+	"github.com/mohae/deepcopy"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 	"gopkg.in/yaml.v3"
 )
@@ -78,14 +79,34 @@ func Get() *WarewulfYaml {
 	return &cachedConf
 }
 
+// ForOverlays returns an independent copy of the parsed configuration for a
+// template, including settings added to WarewulfYaml in the future. Keep
+// controller-only policy, free-form text and mount options out of node files:
+// templates can serialize or format the entire snapshot.
+func ForOverlays(conf *WarewulfYaml) *WarewulfYaml {
+	snapshot := deepcopy.Copy(conf).(*WarewulfYaml)
+	snapshot.warewulfconf = ""
+	snapshot.autodetected = false
+	snapshot.Comment = ""
+	if snapshot.API != nil {
+		snapshot.API.AllowedNets = nil
+	}
+	for _, mount := range snapshot.MountsImage {
+		if mount != nil {
+			mount.Options = ""
+		}
+	}
+	return snapshot
+}
+
 // Read populates [WarewulfYaml] with the values from a configuration
 // file.
-func (conf *WarewulfYaml) Read(confFileName string, autodetect bool) error {
+func Read(conf *WarewulfYaml, confFileName string, autodetect bool) error {
 	wwlog.Debug("Reading warewulf.conf from: %s", confFileName)
 	conf.warewulfconf = confFileName
 	if data, err := os.ReadFile(confFileName); err != nil {
 		return err
-	} else if err := conf.Parse(data, autodetect); err != nil {
+	} else if err := Parse(conf, data, autodetect); err != nil {
 		return err
 	} else {
 		return nil
@@ -93,7 +114,7 @@ func (conf *WarewulfYaml) Read(confFileName string, autodetect bool) error {
 }
 
 // Parse populates [WarewulfYaml] with the values from a yaml document.
-func (conf *WarewulfYaml) Parse(data []byte, autodetect bool) error {
+func Parse(conf *WarewulfYaml, data []byte, autodetect bool) error {
 	// ipxe binaries are merged not overwritten, store defaults separate
 	defIpxe := make(map[string]string)
 	for k, v := range conf.TFTP.IpxeBinaries {
@@ -168,6 +189,11 @@ func (conf *WarewulfYaml) Parse(data []byte, autodetect bool) error {
 	return nil
 }
 
+// Ipv6 reports whether the server has both an IPv6 address and a prefix.
+func (config *WarewulfYaml) Ipv6() bool {
+	return config.Ipaddr6 != "" && config.PrefixLen6 != ""
+}
+
 func (config *WarewulfYaml) Network6() string {
 	cidr := fmt.Sprintf("%s/%s", config.Ipaddr6, config.PrefixLen6)
 	_, ipnet, err := net.ParseCIDR(cidr)
@@ -225,19 +251,19 @@ func (config *WarewulfYaml) IpCIDR6() string {
 
 // InitializedFromFile returns true if [WarewulfYaml] memory was read from
 // a file, or false otherwise.
-func (conf *WarewulfYaml) InitializedFromFile() bool {
+func InitializedFromFile(conf *WarewulfYaml) bool {
 	return conf.warewulfconf != ""
 }
 
-func (conf *WarewulfYaml) GetWarewulfConf() string {
+func GetWarewulfConf(conf *WarewulfYaml) string {
 	return conf.warewulfconf
 }
 
-func (conf *WarewulfYaml) Autodetected() bool {
+func Autodetected(conf *WarewulfYaml) bool {
 	return conf.autodetected
 }
 
-func (config *WarewulfYaml) Dump() ([]byte, error) {
+func Dump(config *WarewulfYaml) ([]byte, error) {
 	var buf bytes.Buffer
 	yamlEncoder := yaml.NewEncoder(&buf)
 	yamlEncoder.SetIndent(2)
@@ -245,8 +271,8 @@ func (config *WarewulfYaml) Dump() ([]byte, error) {
 	return buf.Bytes(), err
 }
 
-func (config *WarewulfYaml) PersistToFile(configFile string) (err error) {
-	out, dumpErr := config.Dump()
+func PersistToFile(config *WarewulfYaml, configFile string) (err error) {
+	out, dumpErr := Dump(config)
 	if dumpErr != nil {
 		wwlog.Error("%s", dumpErr)
 		return dumpErr

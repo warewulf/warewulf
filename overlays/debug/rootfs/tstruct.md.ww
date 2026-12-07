@@ -1,8 +1,7 @@
 # Warewulf template struct (tstruct)
 
-This Warewulf template serves as a complete example of the variables
-available to Warewulf templates. It may also be rendered against a
-node to debug its apparent configuration.
+This template shows selected server and node variables. Render it for a
+node to inspect the values used by its overlays.
 
     wwctl overlay show --render $nodename debug tstruct.md.ww
 
@@ -18,58 +17,58 @@ data from other structures.
 - BuildSource: {{ .BuildSource }}
 - Overlay: {{ .Overlay }}
 
-## Warewulf server
+## Warewulf server (.Config.Warewulf)
 
-- Port: {{ .Warewulf.Port }}
-- Secure: {{ .Warewulf.Secure }}
-- UpdateInterval: {{ .Warewulf.UpdateInterval }}
-- AutobuildOverlays: {{ .Warewulf.AutobuildOverlays }}
-- EnableHostOverlay: {{ .Warewulf.EnableHostOverlay }}
+- Port: {{ .Config.Warewulf.Port }}
+- Secure: {{ .Config.Warewulf.Secure }}
+- UpdateInterval: {{ .Config.Warewulf.UpdateInterval }}
+- AutobuildOverlays: {{ .Config.Warewulf.AutobuildOverlays }}
+- EnableHostOverlay: {{ .Config.Warewulf.EnableHostOverlay }}
 
-### Network
+### Network (.Config)
 
-- Ipaddr: {{ .Ipaddr }}
-- IpCIDR: {{ .IpCIDR }}
-- Netmask: {{ .Netmask }}
-- Network: {{ .Network }}
-- NetworkCIDR: {{ .NetworkCIDR }}
-- Interface: {{ .Interface }}
-- Ipaddr6: {{ .Ipaddr6 }}
-- PrefixLen6: {{ .PrefixLen6 }}
-- Interface6: {{ .Interface6 }}
-- IpCIDR6: {{ .IpCIDR6 }}
-- Network6: {{ .Network6 }}
-- NetworkCIDR6: {{ .NetworkCIDR6 }}
-- Ipv6: {{ .Ipv6 }}
+- Ipaddr: {{ .Config.Ipaddr }}
+- IpCIDR: {{ .Config.IpCIDR }}
+- Netmask: {{ .Config.Netmask }}
+- Network: {{ .Config.Network }}
+- NetworkCIDR: {{ .Config.NetworkCIDR }}
+- Interface: {{ .Config.Interface }}
+- Ipaddr6: {{ .Config.Ipaddr6 }}
+- PrefixLen6: {{ .Config.PrefixLen6 }}
+- Interface6: {{ .Config.Interface6 }}
+- IpCIDR6: {{ .Config.IpCIDR6 }}
+- Network6: {{ .Config.Network6 }}
+- NetworkCIDR6: {{ .Config.NetworkCIDR6 }}
+- Ipv6: {{ .Config.Ipv6 }}
 
-### DHCP
+### DHCP (.Config.DHCP)
 
-- Dhcp.Enabled: {{ .Dhcp.Enabled }}
-- Dhcp.Template: {{ .Dhcp.Template }}
-- Dhcp.RangeStart: {{ .Dhcp.RangeStart }}
-- Dhcp.RangeEnd: {{ .Dhcp.RangeEnd }}
-- Dhcp.Range6Start: {{ .Dhcp.Range6Start }}
-- Dhcp.Range6End: {{ .Dhcp.Range6End }}
-- Dhcp.SystemdName: {{ .Dhcp.SystemdName }}
+- Enabled: {{ .Config.DHCP.Enabled }}
+- Template: {{ .Config.DHCP.Template }}
+- RangeStart: {{ printf "%q" .Config.DHCP.RangeStart }}
+- RangeEnd: {{ printf "%q" .Config.DHCP.RangeEnd }}
+- Range6Start: {{ printf "%q" .Config.DHCP.Range6Start }}
+- Range6End: {{ printf "%q" .Config.DHCP.Range6End }}
+- SystemdName: {{ .Config.DHCP.SystemdName }}
 
-### NFS
+### NFS (.Config.NFS)
 
-- Enabled: {{ .Nfs.Enabled }}
-- SystemdName: {{ .Nfs.SystemdName }}
-{{- range $index, $export := .Nfs.ExportsExtended }}
+- Enabled: {{ .Config.NFS.Enabled }}
+- SystemdName: {{ .Config.NFS.SystemdName }}
+{{- range $index, $export := .Config.NFS.ExportsExtended }}
 - ExportsExtended[{{ $index }}]:
   - Path: {{ $export.Path }}
   - ExportOptions: {{ $export.ExportOptions }}
 {{- end }}
 
-### SSH
+### SSH (.Config.SSH)
 
-{{- if gt (len .Ssh.KeyTypes) 0 }}
+{{- if gt (len .Config.SSH.KeyTypes) 0 }}
 - Key types:
-{{- range $index, $keyType :=  .Ssh.KeyTypes }}
+{{- range $index, $keyType :=  .Config.SSH.KeyTypes }}
   - {{ $keyType }}
 {{- end }}
-- First key type: {{ index .Ssh.KeyTypes 0 }}
+- First key type: {{ index .Config.SSH.KeyTypes 0 }}
 {{- end }}
 
 ## Node

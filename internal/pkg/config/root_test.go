@@ -279,10 +279,10 @@ api:
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			conf := New()
-			err := conf.Parse([]byte(tt.input), false)
+			err := Parse(conf, []byte(tt.input), false)
 			assert.NoError(t, err)
 			removePaths(conf)
-			result, err := conf.Dump()
+			result, err := Dump(conf)
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.result, string(result))
 		})
@@ -306,10 +306,10 @@ func TestInitializedFromFile(t *testing.T) {
 	assert.NoError(t, tempWarewulfConf.Sync())
 
 	conf := New()
-	assert.False(t, conf.InitializedFromFile())
-	assert.NoError(t, conf.Read(tempWarewulfConf.Name(), false))
-	assert.True(t, conf.InitializedFromFile())
-	assert.Equal(t, conf.GetWarewulfConf(), tempWarewulfConf.Name())
+	assert.False(t, InitializedFromFile(conf))
+	assert.NoError(t, Read(conf, tempWarewulfConf.Name(), false))
+	assert.True(t, InitializedFromFile(conf))
+	assert.Equal(t, GetWarewulfConf(conf), tempWarewulfConf.Name())
 }
 
 func TestCache(t *testing.T) {
@@ -480,15 +480,15 @@ func TestParseInterface(t *testing.T) {
 	input := []byte("ipaddr: 127.0.0.1/8\nipaddr6: ::1/128\n")
 
 	conf := New()
-	assert.NoError(t, conf.Parse(input, true))
+	assert.NoError(t, Parse(conf, input, true))
 	assert.Equal(t, "lo", conf.Interface)
 	assert.Equal(t, "lo", conf.Interface6)
-	dump, err := conf.Dump()
+	dump, err := Dump(conf)
 	assert.NoError(t, err)
 	assert.NotContains(t, string(dump), "interface")
 
 	conf = New()
-	assert.NoError(t, conf.Parse(input, false))
+	assert.NoError(t, Parse(conf, input, false))
 	assert.Empty(t, conf.Interface)
 	assert.Empty(t, conf.Interface6)
 }

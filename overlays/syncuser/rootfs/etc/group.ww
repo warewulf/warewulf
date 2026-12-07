@@ -1,6 +1,6 @@
 {{- $sources := list }}
 {{- $sources = append $sources (IncludeFrom $.ImageName "/etc/group" | trim) }}
-{{- $sources = append $sources (Include (printf "%s/%s" .Paths.Sysconfdir "group") | trim) }}
+{{- $sources = append $sources (Include (printf "%s/%s" .Config.Paths.Sysconfdir "group") | trim) }}
 
 {{- if .Resources.localusers }}
 {{- range .Resources.localusers }}
