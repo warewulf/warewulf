@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   when no interface that is up holds the address. #2228
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64. #2306
+- The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
+  to aarch64 PXE clients when `grubboot` is enabled; they previously received
+  no boot file. #2306
 
 ## v4.7.2, 2026-11-01
 
