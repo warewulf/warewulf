@@ -84,9 +84,9 @@ When IPv6 is configured, the generated ``ww4-hosts.conf`` enables dnsmasq's
 Router Advertisements (``enable-ra``): dnsmasq advertises the provisioning
 prefix and acts as the default router. On a network where an upstream router
 already sends Router Advertisements, two RA sources on the same segment can
-lead to unexpected client addressing and routing. The ``dhcp:router
-advertisements`` setting in ``warewulf.conf`` selects where RAs come from (it
-has no effect with the ISC ``dhcpd`` server, which never sends RAs):
+lead to unexpected client addressing and routing. The ``dhcp:ra`` setting in
+``warewulf.conf`` selects where RAs come from (it has no effect with the ISC
+``dhcpd`` server, which never sends RAs):
 
 - ``warewulf`` (default): dnsmasq sends RAs and is the default router.
 - ``warewulf-no-default-route``: dnsmasq sends RAs with a router lifetime of 0

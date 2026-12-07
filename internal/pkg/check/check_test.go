@@ -67,3 +67,24 @@ nodes:
 	assert.Empty(t, Run(conf, nodes(t, env, `nodes:
   n3: {}`)), "no TPM nodes, no TPM findings")
 }
+
+func TestRACheck(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf := warewulfconf.Get()
+	prevRA := conf.DHCP.RA
+	defer func() { conf.DHCP.RA = prevRA }()
+
+	for _, ra := range append([]string{""}, warewulfconf.RAValues...) {
+		conf.DHCP.RA = ra
+		assert.Empty(t, Run(conf, nil), "valid dhcp:ra %q", ra)
+	}
+
+	conf.DHCP.RA = "upsteam"
+	findings := Run(conf, nil)
+	require.Len(t, findings, 1)
+	assert.Equal(t, Error, findings[0].Severity)
+	assert.Contains(t, findings[0].Message, `unknown dhcp:ra value "upsteam"`)
+	assert.Contains(t, findings[0].Message, `treated as "warewulf"`)
+	assert.Empty(t, findings[0].Nodes)
+}

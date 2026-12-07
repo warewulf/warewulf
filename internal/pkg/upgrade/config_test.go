@@ -803,7 +803,7 @@ warewulf:
   update interval: 60
 dhcp:
   enabled: true
-  router advertisements: upstream
+  ra: upstream
   range start: 10.0.1.1
   range end: 10.0.1.255
   range6 start: 2001:db8::100
@@ -825,7 +825,7 @@ warewulf:
   update interval: 60
 dhcp:
   enabled: true
-  router advertisements: upstream
+  ra: upstream
   range start: 10.0.1.1
   range end: 10.0.1.255
   range6 start: 2001:db8::100

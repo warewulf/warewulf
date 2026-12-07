@@ -127,7 +127,7 @@ Default: true
 .IP
 
 .TP
-\fBrouter advertisements\fP
+\fBra\fP
 
 Selects where IPv6 Router Advertisements come from on the provisioning
 network. This setting only affects the \fBdnsmasq\fP backend; the ISC
@@ -140,7 +140,7 @@ default gateway), or \fBupstream\fP (Warewulf sends no Router
 Advertisements; the upstream router must set the M flag when
 \fBrange6 start\fP/\fBrange6 end\fP are configured, or the O flag otherwise,
 or iPXE never requests DHCPv6 and boot fails). Any other value is treated
-as \fBwarewulf\fP.
+as \fBwarewulf\fP, and \fBwwctl check\fP reports it as an error.
 
 Default: warewulf
 .IP

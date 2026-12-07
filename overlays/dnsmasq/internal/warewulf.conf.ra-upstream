@@ -10,7 +10,7 @@ warewulf:
   autobuild overlays: true
   host overlay: true
 dhcp:
-  router advertisements: upstream
+  ra: upstream
   enabled: true
   template: default
   range start: 192.168.0.100

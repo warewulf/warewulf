@@ -183,7 +183,7 @@ DHCP service.
   ``wwctl configure dhcp``. Typically ``dhcpd``, or ``dnsmasq`` where dnsmasq
   provides DHCP. See :ref:`host-overlays`.
 
-* ``dhcp:router advertisements``: Where IPv6 Router Advertisements (RAs) come
+* ``dhcp:ra``: Where IPv6 Router Advertisements (RAs) come
   from on the provisioning network. This setting only affects the dnsmasq
   backend; the ISC ``dhcpd`` server does not send Router Advertisements. One
   of:
@@ -204,7 +204,8 @@ DHCP service.
     DHCPv6), or O otherwise (stateless DHCPv6), or iPXE never requests DHCPv6
     and boot fails with ``Nothing to boot: No such file or directory``.
 
-  An unknown value is treated as ``warewulf``.
+  An unknown value is treated as ``warewulf``, and ``wwctl check`` reports it
+  as an error.
 
 tftp
 ====

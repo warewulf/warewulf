@@ -41,9 +41,9 @@ tftp-root={{ $.Tftp.TftpRoot }}
 {{- if .Ipv6 }}
 
 # IPv6 routing announcements
-{{- if ne $.Dhcp.RouterAdvertisements "upstream" }}
+{{- if ne $.Dhcp.RA "upstream" }}
 enable-ra
-{{- if eq $.Dhcp.RouterAdvertisements "warewulf-no-default-route" }}
+{{- if eq $.Dhcp.RA "warewulf-no-default-route" }}
 # router lifetime 0: advertise prefixes, but not as the default router
 ra-param=*,0,0
 {{- end }}
@@ -77,7 +77,7 @@ dhcp-range={{$.Network}},static,{{$.Netmask}},6h
 {{ if .Ipv6 -}}
 {{ if and $.Dhcp.Range6Start $.Dhcp.Range6End -}}
 dhcp-range={{$.Dhcp.Range6Start}},{{$.Dhcp.Range6End}},6h
-{{ else if eq $.Dhcp.RouterAdvertisements "upstream" -}}
+{{ else if eq $.Dhcp.RA "upstream" -}}
 dhcp-range={{$.Network6}},static,{{$.PrefixLen6}},6h
 {{ else -}}
 dhcp-range={{$.Network6}},ra-stateless,{{$.PrefixLen6}},6h
