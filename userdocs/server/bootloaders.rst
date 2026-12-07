@@ -314,8 +314,10 @@ Warewulf also supports directly booting over HTTP from a modern EFI system.
 
 The node firmware fetches ``shim.efi`` over HTTP instead of TFTP, and the rest
 of the chain proceeds as it does for a TFTP-booted GRUB node. Warewulf also
-serves the configured iPXE EFI binaries over HTTP at ``/efiboot/<name>``,
-from the iPXE source directory and without node identification; a DHCP rule
+serves the configured iPXE EFI binaries over HTTP at ``/efiboot/<path>``,
+where ``<path>`` is the ``tftp.ipxe`` value (e.g.
+``/efiboot/arm64-efi/snponly.efi``), from the iPXE source directory and
+without node identification or asset key; a DHCP rule
 that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
 GRUB.
 
