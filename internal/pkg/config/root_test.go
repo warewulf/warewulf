@@ -475,3 +475,20 @@ func TestIpCIDR6(t *testing.T) {
 		})
 	}
 }
+
+func TestParseInterface(t *testing.T) {
+	input := []byte("ipaddr: 127.0.0.1/8\nipaddr6: ::1/128\n")
+
+	conf := New()
+	assert.NoError(t, conf.Parse(input, true))
+	assert.Equal(t, "lo", conf.Interface)
+	assert.Equal(t, "lo", conf.Interface6)
+	dump, err := conf.Dump()
+	assert.NoError(t, err)
+	assert.NotContains(t, string(dump), "interface")
+
+	conf = New()
+	assert.NoError(t, conf.Parse(input, false))
+	assert.Empty(t, conf.Interface)
+	assert.Empty(t, conf.Interface6)
+}

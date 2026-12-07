@@ -28,9 +28,11 @@ type TemplateStruct struct {
 	Netmask       string
 	Network       string
 	NetworkCIDR   string
+	Interface     string
 	Overlay       string
 	Ipaddr6       string
 	PrefixLen6    string
+	Interface6    string
 	IpCIDR6       string
 	Network6      string
 	NetworkCIDR6  string
@@ -76,8 +78,10 @@ func InitStruct(overlayName string, nodeData node.Node, allNodes []node.Node) (T
 	tstruct.Netmask = controller.Netmask
 	tstruct.Network = controller.Network
 	tstruct.NetworkCIDR = controller.NetworkCIDR()
+	tstruct.Interface = controller.Interface
 	tstruct.Ipaddr6 = controller.Ipaddr6
 	tstruct.PrefixLen6 = controller.PrefixLen6
+	tstruct.Interface6 = controller.Interface6
 	tstruct.IpCIDR6 = controller.IpCIDR6()
 	tstruct.Network6 = controller.Network6()
 	tstruct.NetworkCIDR6 = controller.NetworkCIDR6()

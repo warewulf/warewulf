@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## v4.7.3, unreleased
+
+### Added
+
+- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
+  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
+  reads `warewulf.conf`. #2228
+
+### Fixed
+
+- The `warewulf` firewalld service now opens the default TLS port (9874), so
+  nodes can fetch overlays when `tls: true` is set. #2326
+- The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
+  legacy BIOS PXE clients. #1336
+- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
+- Two-stage boot now finds the initramfs when its distribution tag contains
+  a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
+- The `host` overlay names the interface that holds `ipaddr6` in
+  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
+  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
+  when no interface that is up holds the address. #2228
+
 ## v4.7.2, 2026-11-01
 
 ### Added
