@@ -41,7 +41,7 @@ type Finding struct {
 // A check inspects the configuration for one kind of problem.
 type check func(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding
 
-var checks = []check{tpmCheck, raCheck}
+var checks = []check{tpmCheck, raCheck, wwclientArchCheck}
 
 // Run returns the problems all checks find.
 func Run(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {

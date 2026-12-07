@@ -13,8 +13,8 @@ func GetCommand() *cobra.Command {
 		Long: `Check the server and node configuration for problems that would keep nodes
 from provisioning or working as configured, and report each with the nodes it
 affects. It currently checks the server settings TPM attestation needs, TPM
-changes awaiting approval, and the dhcp:ra value. Exits non-zero if it finds
-an error.`,
+changes awaiting approval, the dhcp:ra value, and that each node's wwclient
+binary matches its kernel's architecture. Exits non-zero if it finds an error.`,
 		RunE:              CobraRunE,
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: completions.None,

@@ -373,6 +373,10 @@ The default wwclient overlay contains a ``wwclient`` executable compiled for the
 same architecture as the Warewulf server. Architecture-specific wwclient.aarch64
 and wwclient.x86_64 overlays are available as well. This supports using wwclient
 on cluster nodes with a different architecture than the Warewulf server.
+``wwctl check`` reports nodes whose ``wwclient`` binary (from the last of the
+node's system or runtime overlays that has one) is built for a different
+architecture than the node's kernel, and suggests the matching
+architecture-specific overlay.
 
 ``wwclient`` also provides ``overlay-diff`` to capture a baseline snapshot and
 later compare a source directory against that baseline. This reports
