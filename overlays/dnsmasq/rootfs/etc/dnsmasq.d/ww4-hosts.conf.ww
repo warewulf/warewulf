@@ -74,10 +74,10 @@ dhcp-option=tag:aarch64,option6:bootfile-url,"tftp://[{{$.Ipaddr6}}]/warewulf/{{
 # UEFI HTTP boot over IPv6; dnsmasq cannot send the DHCPv6 vendor class (option 16)
 # with an enterprise number, so none is sent
 {{ with (index $.Tftp.IpxeBinaries "00:07" ) -}}
-dhcp-option=tag:efi-http6-x64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | basename }}"
+dhcp-option=tag:efi-http6-x64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | clean }}"
 {{ end -}}
 {{ with (index $.Tftp.IpxeBinaries "00:0B" ) -}}
-dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | basename }}"
+dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | clean }}"
 {{ end }}
 {{ end -}}
 

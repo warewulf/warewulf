@@ -261,7 +261,7 @@ dhcp-option=tag:aarch64,option6:bootfile-url,"tftp://[2001:db8::1]/warewulf/snpo
 # UEFI HTTP boot over IPv6; dnsmasq cannot send the DHCPv6 vendor class (option 16)
 # with an enterprise number, so none is sent
 dhcp-option=tag:efi-http6-x64,tag:!iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/efiboot/ipxe-snponly-x86_64.efi"
-dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/efiboot/snponly.efi"
+dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/efiboot/arm64-efi/snponly.efi"
 
 # IPv6 iPXE binary will get the following configuration file
 dhcp-option=tag:iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}"
