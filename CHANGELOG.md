@@ -37,10 +37,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   architecture than the kernel they boot, naming the fix (assign the
   `wwclient.<arch>` overlay instead of `wwclient`).
 - `warewulfd` now serves the configured iPXE EFI binaries (the relative-path
-  values of `tftp.ipxe` in `warewulf.conf`) over HTTP at `/efiboot/<name>`,
-  from the iPXE source directory. These files are served without node
-  identification; a DHCP rule that hands UEFI HTTP boot clients this URL
-  starts iPXE instead of shim and GRUB.
+  values of `tftp.ipxe` in `warewulf.conf`) over HTTP at `/efiboot/<path>`,
+  where `<path>` is the `tftp.ipxe` value, from the iPXE source directory.
+  These files are served without node identification or asset key, and
+  anonymous downloads are not recorded in `wwctl node status`; a DHCP rule
+  that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
+  GRUB.
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are
@@ -142,6 +144,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `warewulf.conf` through the `wwinit` overlay, so a site-cloned `wwclient`
   overlay still carries the earlier wwclient and fails to start. Rebuild or
   delete any site-cloned `wwclient` overlay before using these forms.
+- `warewulfd` no longer requires an asset key for any `/efiboot/` file
+  (`shim.efi`, GRUB, `grub.cfg` and iPXE binaries). Firmware cannot send one,
+  and these files sit unprotected on a node's EFI partition. #2348
+- `warewulfd` no longer records requests that do not identify a configured
+  node in `wwctl node status`, on any route. #2348
 
 ### Fixed
 

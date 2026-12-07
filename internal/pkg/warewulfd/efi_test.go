@@ -36,15 +36,21 @@ var efiIpxeTests = []struct {
 }{
 	// iPXE binaries are served from the iPXE source directory.
 	{"find ipxe binary", "/efiboot/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.10:9873"},
-	{"find nested arm64 ipxe binary", "/efiboot/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "10.10.10.10:9873"},
+	{"find nested arm64 ipxe binary", "/efiboot/arm64-efi/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "10.10.10.10:9873"},
+	// Binaries with the same file name are told apart by their full path.
+	{"find nested x86_64 ipxe binary", "/efiboot/x86_64-efi/snponly.efi", "IPXE-SNPONLY-X86-NESTED", 200, "10.10.10.10:9873"},
+	{"bare file name of nested ipxe binary not served", "/efiboot/snponly.efi", "", 404, "10.10.10.10:9873"},
 	// iPXE binaries are served without node identification.
 	{"find ipxe binary: client without ARP entry or wwid", "/efiboot/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.99:9873"},
-	{"find ipxe binary: IPv6 client without wwid", "/efiboot/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "[fd00::5]:1234"},
+	{"find ipxe binary: IPv6 client without wwid", "/efiboot/arm64-efi/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "[fd00::5]:1234"},
+	// iPXE binaries are served without an asset key, even to a node that has one.
+	{"find ipxe binary: node with asset key, no asset key sent", "/efiboot/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.20:9873"},
 	// Absolute-path IpxeBinaries values are not servable over HTTP.
 	{"absolute path ipxe binary not served", "/efiboot/ipxe-abs.efi", "", 404, "10.10.10.10:9873"},
 	{"unknown efiboot file", "/efiboot/unknown.efi", "", 404, "10.10.10.10:9873"},
-	// Other efiboot files still require node identification.
+	// Other efiboot files still require node identification and the asset key.
 	{"shim.efi: unidentified client", "/efiboot/shim.efi", "", 400, "10.10.10.99:9873"},
+	{"shim.efi: node with asset key, no asset key sent", "/efiboot/shim.efi", "", 401, "10.10.10.20:9873"},
 }
 
 func Test_HandleEfiBootIpxe(t *testing.T) {
@@ -61,13 +67,21 @@ nodes:
         hwaddr: 00:00:00:ff:ff:ff
     profiles:
     - default
+  a1:
+    asset key: secret123
+    network devices:
+      default:
+        hwaddr: 00:00:00:aa:aa:aa
+    profiles:
+    - default
   d1:
     discoverable: true
     profiles:
     - default`)
 
 	env.WriteFile("/var/tmp/arpcache", `IP address       HW type     Flags       HW address            Mask     Device
-10.10.10.10    0x1         0x2         00:00:00:ff:ff:ff     *        dummy`)
+10.10.10.10    0x1         0x2         00:00:00:ff:ff:ff     *        dummy
+10.10.10.20    0x1         0x2         00:00:00:aa:aa:aa     *        dummy`)
 	prevArpFile := arpFile
 	arpFile = env.GetPath("/var/tmp/arpcache")
 	defer func() {
@@ -75,8 +89,10 @@ nodes:
 	}()
 
 	env.MkdirAll("/var/lib/warewulf/ipxe/arm64-efi")
+	env.MkdirAll("/var/lib/warewulf/ipxe/x86_64-efi")
 	env.WriteFile("/var/lib/warewulf/ipxe/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86")
 	env.WriteFile("/var/lib/warewulf/ipxe/arm64-efi/snponly.efi", "IPXE-SNPONLY-ARM64")
+	env.WriteFile("/var/lib/warewulf/ipxe/x86_64-efi/snponly.efi", "IPXE-SNPONLY-X86-NESTED")
 	// The absolute-path IpxeBinaries value points at this file; serving it
 	// would resolve to <Ipxesource>/etc/warewulf/ipxe-abs.efi.
 	env.MkdirAll("/var/lib/warewulf/ipxe/etc/warewulf")
@@ -93,6 +109,7 @@ nodes:
 	conf.TFTP.IpxeBinaries = map[string]string{
 		"00:07": "ipxe-snponly-x86_64.efi",
 		"00:0B": "arm64-efi/snponly.efi",
+		"00:10": "x86_64-efi/snponly.efi",
 		"00:99": "/etc/warewulf/ipxe-abs.efi",
 	}
 	defer func() {
@@ -119,9 +136,13 @@ nodes:
 	}
 
 	// An anonymous iPXE fetch (no ARP entry, no wwid) must not trigger node
-	// discovery: the discoverable node stays undiscovered.
+	// discovery: the discoverable node stays undiscovered. It is not recorded
+	// in the node status either.
 	nodesConfBefore, readErr := os.ReadFile(env.GetPath("/etc/warewulf/nodes.conf"))
 	assert.NoError(t, readErr)
+	dbLock.Lock()
+	delete(statusDB.Nodes, "")
+	dbLock.Unlock()
 
 	req := httptest.NewRequest(http.MethodGet, "/efiboot/ipxe-snponly-x86_64.efi", nil)
 	req.RemoteAddr = "10.10.10.99:9873"
@@ -135,6 +156,25 @@ nodes:
 	assert.NoError(t, readErr)
 	assert.Equal(t, string(nodesConfBefore), string(nodesConfAfter))
 	assert.Contains(t, string(nodesConfAfter), "discoverable: true")
+	dbLock.RLock()
+	_, anonStatus := statusDB.Nodes[""]
+	dbLock.RUnlock()
+	assert.False(t, anonStatus, "anonymous download recorded in node status")
+
+	// An identified node's iPXE fetch is still recorded in its status.
+	req = httptest.NewRequest(http.MethodGet, "/efiboot/arm64-efi/snponly.efi", nil)
+	req.RemoteAddr = "10.10.10.10:9873"
+	w = httptest.NewRecorder()
+	HandleEfiBoot(w, req)
+	res2 := w.Result()
+	defer func() { _ = res2.Body.Close() }()
+	assert.Equal(t, 200, res2.StatusCode)
+	dbLock.RLock()
+	n1Status, ok := statusDB.Nodes["n1"]
+	dbLock.RUnlock()
+	if assert.True(t, ok, "identified download not recorded in node status") {
+		assert.Equal(t, "snponly.efi", n1Status.Sent)
+	}
 	assert.NoError(t, LoadNodeDB())
 }
 

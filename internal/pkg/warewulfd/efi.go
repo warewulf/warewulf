@@ -13,9 +13,11 @@ import (
 
 // servableIpxeFile returns the path of the configured iPXE binary (relative
 // to the iPXE source directory) that is requested under the given efiboot
-// file name, and whether such a binary exists. Only relative-path values of
-// TFTP.IpxeBinaries are servable over HTTP; absolute-path values and unknown
-// file names are not.
+// path, and whether such a binary exists. The efiboot path must match the
+// configured value in full, so binaries with the same file name in different
+// directories (e.g. x86_64-efi/snponly.efi and arm64-efi/snponly.efi) are
+// told apart. Only relative-path values of TFTP.IpxeBinaries are servable
+// over HTTP; absolute-path values and unknown paths are not.
 func servableIpxeFile(conf *warewulfconf.WarewulfYaml, efifile string) (string, bool) {
 	if efifile == "" {
 		return "", false
@@ -24,7 +26,7 @@ func servableIpxeFile(conf *warewulfconf.WarewulfYaml, efifile string) (string, 
 		if f == "" || path.IsAbs(f) {
 			continue
 		}
-		if path.Base(f) == efifile {
+		if path.Clean(f) == efifile {
 			return f, true
 		}
 	}

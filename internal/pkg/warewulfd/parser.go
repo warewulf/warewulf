@@ -72,7 +72,12 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		}
 	}
 
-	if remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
+	// iPXE binaries are the same for every node and are fetched by firmware,
+	// which cannot send an asset key.
+	_, ipxeBinary := servableIpxeFile(conf, rinfo.efifile)
+	ipxeBinary = ipxeBinary && rinfo.stage == "efiboot"
+
+	if !ipxeBinary && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
 		w.WriteHeader(http.StatusUnauthorized)
 		wwlog.Denied("incorrect asset key for node %s:", remoteNode.Id())
 		updateStatus(&NodeStatus{
@@ -89,7 +94,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		rinfo:      rinfo,
 		remoteNode: remoteNode,
 	}
-	if remoteNode.AssetKey != "" {
+	if !ipxeBinary && remoteNode.AssetKey != "" {
 		ctx.security = "ASSET"
 	}
 	return ctx, nil
