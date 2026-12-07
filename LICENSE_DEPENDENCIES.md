@@ -135,7 +135,7 @@ The dependencies and their licenses are as follows:
 
 **License:** Apache-2.0
 
-**License URL:** <https://github.com/google/go-attestation/blob/v0.6.1/LICENSE>
+**License URL:** <https://github.com/google/go-attestation/blob/v0.6.2/LICENSE>
 
 ## github.com/google/go-containerregistry/pkg
 
