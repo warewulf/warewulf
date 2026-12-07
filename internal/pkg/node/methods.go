@@ -206,7 +206,7 @@ func recursiveFlatten(obj interface{}) (hasContent bool) {
 			if typeObj.Elem().Field(i).Type == reflect.TypeOf([]string{}) {
 				del := false
 				for _, elem := range (valObj.Elem().Field(i).Interface()).([]string) {
-					if isUnsetValue(elem) {
+					if IsUnsetValue(elem) {
 						del = true
 					}
 				}
@@ -218,7 +218,7 @@ func recursiveFlatten(obj interface{}) (hasContent bool) {
 				hasContent = true
 			}
 		case reflect.String:
-			if isUnsetValue(valObj.Elem().Field(i).String()) {
+			if IsUnsetValue(valObj.Elem().Field(i).String()) {
 				valObj.Elem().Field(i).SetString("")
 			}
 			if valObj.Elem().Field(i).String() != "" {
@@ -456,6 +456,7 @@ func (netdev *NetDev) IpCIDR6() string {
 
 var unsetValues = []string{"UNSET", "UNDEF"}
 
-func isUnsetValue(value string) bool {
+// IsUnsetValue reports whether value explicitly clears a configuration field.
+func IsUnsetValue(value string) bool {
 	return slices.Contains(unsetValues, value)
 }

@@ -3,6 +3,7 @@ package set
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 
@@ -15,10 +16,11 @@ import (
 
 func Test_Profile_Set(t *testing.T) {
 	tests := map[string]struct {
-		args    []string
-		wantErr bool
-		inDB    string
-		outDb   string
+		args        []string
+		wantErr     bool
+		inDB        string
+		outDb       string
+		imageSource string
 	}{
 		"Test_Set_Netdev": {
 			args:    []string{"--netdev=eth0", "default"},
@@ -533,8 +535,9 @@ nodeprofiles:
 nodes: {}`,
 		},
 		"deprecated aliases": {
-			args:    []string{"--container=img", "--wwinit=sys", "--runtime=rt", "default"},
-			wantErr: false,
+			args:        []string{"--container=img", "--wwinit=sys", "--runtime=rt", "default"},
+			wantErr:     false,
+			imageSource: "img",
 			inDB: `
 nodeprofiles:
   default: {}
@@ -580,6 +583,9 @@ nodes: {}`,
 			env := testenv.New(t)
 			defer env.RemoveAll()
 			env.WriteFile("etc/warewulf/nodes.conf", tt.inDB)
+			if tt.imageSource != "" {
+				env.MkdirAll(filepath.Join(testenv.WWChrootdir, tt.imageSource, "rootfs"))
+			}
 			warewulfd.SetNoDaemon()
 			baseCmd := GetCommand()
 			args := append(tt.args, "--yes")
@@ -595,6 +601,30 @@ nodes: {}`,
 				content := env.ReadFile("etc/warewulf/nodes.conf")
 				assert.YAMLEq(t, tt.outDb, content)
 			}
+		})
+	}
+}
+
+func Test_Profile_Set_Rejects_Missing_Image(t *testing.T) {
+	const config = `nodeprofiles:
+  default:
+    image name: rockylinux-9
+nodes: {}
+`
+	for _, flag := range []string{"--image", "-C"} {
+		t.Run(flag, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("etc/warewulf/nodes.conf", config)
+			warewulfd.SetNoDaemon()
+
+			cmd := GetCommand()
+			cmd.SetArgs([]string{"default", flag, "missing-image", "--yes"})
+			buf := new(bytes.Buffer)
+			cmd.SetOut(buf)
+			cmd.SetErr(buf)
+			assert.EqualError(t, cmd.Execute(), `image "missing-image" does not exist`)
+			assert.Equal(t, config, env.ReadFile("etc/warewulf/nodes.conf"))
 		})
 	}
 }
