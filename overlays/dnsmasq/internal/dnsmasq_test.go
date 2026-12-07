@@ -232,7 +232,7 @@ dhcp-match=set:efi-http-x64,option:client-arch,16
 dhcp-match=set:efi-http-a64,option:client-arch,19
 ` + dnsmasq_bios_boot + `# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
 dhcp-boot=tag:efi-http,tag:efi-http-x64,tag:!iPXE,"http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi"
-dhcp-boot=tag:efi-http,tag:efi-http-a64,tag:!iPXE,"http://192.168.0.1:9873/efiboot/snponly.efi"
+dhcp-boot=tag:efi-http,tag:efi-http-a64,tag:!iPXE,"http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"
 # iPXE binary will get the following configuration file

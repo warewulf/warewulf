@@ -189,7 +189,7 @@ if exists user-class and option user-class = "iPXE" {
         filename "http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi";
     }
     if option architecture-type = 00:13 {
-        filename "http://192.168.0.1:9873/efiboot/snponly.efi";
+        filename "http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi";
     }
 } else {
     if option architecture-type = 00:00 {
@@ -297,7 +297,7 @@ if exists user-class and option user-class = "iPXE" {
     filename "http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi";
   }
   if option architecture-type = 00:13 {
-    filename "http://192.168.0.1:9873/efiboot/snponly.efi";
+    filename "http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi";
   }
 }
 subnet 192.168.0.0 netmask 255.255.255.0 {

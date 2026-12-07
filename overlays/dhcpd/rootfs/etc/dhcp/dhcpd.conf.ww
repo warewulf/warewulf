@@ -42,12 +42,12 @@ if substring (option vendor-class-identifier, 0, 9) = "PXEClient" {
 {{- if eq $httpBoot "ipxe" }}
 {{- with (index $.Tftp.IpxeBinaries "00:07" ) }}
   if option architecture-type = 00:10 {
-    filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | basename }}";
+    filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | clean }}";
   }
 {{- end }}
 {{- with (index $.Tftp.IpxeBinaries "00:0B" ) }}
   if option architecture-type = 00:13 {
-    filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | basename }}";
+    filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | clean }}";
   }
 {{- end }}
 {{- else }}
@@ -62,12 +62,12 @@ if exists user-class and option user-class = "iPXE" {
     option vendor-class-identifier "HTTPClient";
 {{- with (index $.Tftp.IpxeBinaries "00:07" ) }}
     if option architecture-type = 00:10 {
-        filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | basename }}";
+        filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | clean }}";
     }
 {{- end }}
 {{- with (index $.Tftp.IpxeBinaries "00:0B" ) }}
     if option architecture-type = 00:13 {
-        filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | basename }}";
+        filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | clean }}";
     }
 {{- end }}
 } else {
