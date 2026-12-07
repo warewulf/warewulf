@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
   with `bind-interfaces` binds, every interface. It falls back to `interface=*`
   when no interface that is up holds the address. #2228
+- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
+  loads on aarch64. #2306
 
 ## v4.7.2, 2026-11-01
 

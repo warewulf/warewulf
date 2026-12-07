@@ -88,13 +88,14 @@ func CopyShimGrub() (err error) {
 	if grubPath == "" {
 		return fmt.Errorf("no grub found on host os")
 	}
-	err = util.CopyFile(grubPath, path.Join(conf.TFTP.TftpRoot, "warewulf", "grub.efi"))
-	if err != nil {
-		return err
+	// shim loads grubx64.efi on x86_64 and grubaa64.efi on aarch64.
+	for _, name := range []string{"grub.efi", "grubx64.efi", "grubaa64.efi"} {
+		dest := path.Join(conf.TFTP.TftpRoot, "warewulf", name)
+		if err = util.CopyFile(grubPath, dest); err != nil {
+			return err
+		}
+		_ = os.Chmod(dest, 0o755)
 	}
-	_ = os.Chmod(path.Join(conf.TFTP.TftpRoot, "warewulf", "grub.efi"), 0o755)
-	err = util.CopyFile(grubPath, path.Join(conf.TFTP.TftpRoot, "warewulf", "grubx64.efi"))
-	_ = os.Chmod(path.Join(conf.TFTP.TftpRoot, "warewulf", "grubx64.efi"), 0o755)
 
-	return
+	return nil
 }
