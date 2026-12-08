@@ -19,6 +19,7 @@ dhcp-boot=tag:!iPXE,tag:bios,"/warewulf/{{ . | basename }}"
 dhcp-boot=tag:efi-http,"http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/efiboot/shim.efi"
 {{- if $.Warewulf.GrubBoot }}
 dhcp-boot=tag:x86PC,"warewulf/shim.efi"
+dhcp-boot=tag:aarch64,tag:!efi-http,"warewulf/shim.efi"
 {{- else }}
 {{- with (index $.Tftp.IpxeBinaries "00:07" ) }}
 dhcp-boot=tag:x86PC,"/warewulf/{{ index $.Tftp.IpxeBinaries "00:07" }}"
