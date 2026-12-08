@@ -53,6 +53,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (such as `--partsize 20G`), instead of only a debug message that no disks are
   present. A partition's start is now read from `start_mib` rather than
   `size_mib`. #2022 #2394
+- The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
+  as empty strings so the boot script skips them. #1530 #2407
 
 ## v4.7.2, 2026-11-01
 

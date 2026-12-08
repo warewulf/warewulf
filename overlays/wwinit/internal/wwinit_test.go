@@ -38,6 +38,11 @@ func Test_wwinitOverlay(t *testing.T) {
 			log:  wwinit_config,
 		},
 		{
+			name: "wwinit:config.ww without IPMI",
+			args: []string{"--render", "node2", "wwinit", "warewulf/config.ww"},
+			log:  wwinit_config_without_ipmi,
+		},
+		{
 			name: "wwinit:50-ipmi.ww",
 			args: []string{"--render", "node1", "wwinit", "warewulf/init.d/50-ipmi.ww"},
 			log:  wwinit_50_ipmi,
@@ -113,6 +118,24 @@ WWIPMI_GATEWAY="192.168.4.1"
 WWIPMI_USER="user"
 WWIPMI_PASSWORD="password"
 WWIPMI_WRITE="true"
+WWTLS=false
+WWTLSPORT=9874
+WWIPADDR=192.168.0.1
+`
+
+const wwinit_config_without_ipmi string = `backupFile: true
+writeFile: true
+Filename: warewulf/config
+WWIMAGE=rockylinux-9
+WWHOSTNAME=node2
+WWROOT=initramfs
+WWINIT=/sbin/init
+WWIPMI_IPADDR=""
+WWIPMI_NETMASK=""
+WWIPMI_GATEWAY=""
+WWIPMI_USER=""
+WWIPMI_PASSWORD=""
+WWIPMI_WRITE="false"
 WWTLS=false
 WWTLSPORT=9874
 WWIPADDR=192.168.0.1
