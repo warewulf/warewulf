@@ -103,6 +103,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
+- `wwctl overlay import --parents` now creates missing parent directories with
+  mode 0755 rather than deriving it from the imported file, so a private file
+  no longer makes private parent directories. #2400
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
