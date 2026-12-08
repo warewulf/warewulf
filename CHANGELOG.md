@@ -159,6 +159,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361
 - Bump go.opentelemetry.io/otel, otel/metric, and otel/trace from 1.46.0 to
   1.47.0 #2363
+- Bump github.com/google/go-attestation from 0.6.1 to 0.6.2
 
 ## v4.7.3, unreleased
 
