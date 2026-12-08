@@ -113,11 +113,14 @@ nodes:
 
 PATH=$PATH:/sbin:/usr/sbin:/bin:/usr/bin
 
-if ! command -v info >/dev/null; then
-    info() {
-        printf '%s\n' "$*"
-    }
-fi
+case "$(type info 2>/dev/null)" in
+    *function*) ;;
+    *)
+        info() {
+            printf '%s\n' "$*" || :
+        }
+        ;;
+esac
 
 if ! command -v die >/dev/null; then
     die() {
@@ -164,11 +167,14 @@ nodes:
 
 PATH=$PATH:/sbin:/usr/sbin:/bin:/usr/bin
 
-if ! command -v info >/dev/null; then
-    info() {
-        printf '%s\n' "$*"
-    }
-fi
+case "$(type info 2>/dev/null)" in
+    *function*) ;;
+    *)
+        info() {
+            printf '%s\n' "$*" || :
+        }
+        ;;
+esac
 
 if ! command -v die >/dev/null; then
     die() {
@@ -185,12 +191,12 @@ else :
 
     if command -v blockdev >/dev/null ; then
         info "warewulf: blockdev: re-reading partition table"
-        blockdev --rereadpt /dev/sda
+        blockdev --rereadpt /dev/sda || info "warewulf: blockdev: failed to re-read partition table on /dev/sda; continuing"
     fi
     if command -v udevadm >/dev/null ; then
         info "warewulf: udevadm: triggering udev events for block devices"
         udevadm trigger --subsystem-match=block --action=add
-        udevadm settle
+        udevadm settle || info "warewulf: udevadm settle did not complete; continuing"
     fi
 fi
 `,
@@ -221,11 +227,14 @@ nodes:
 
 PATH=$PATH:/sbin:/usr/sbin:/bin:/usr/bin
 
-if ! command -v info >/dev/null; then
-    info() {
-        printf '%s\n' "$*"
-    }
-fi
+case "$(type info 2>/dev/null)" in
+    *function*) ;;
+    *)
+        info() {
+            printf '%s\n' "$*" || :
+        }
+        ;;
+esac
 
 if ! command -v die >/dev/null; then
     die() {
@@ -242,19 +251,19 @@ else :
 
     if command -v blockdev >/dev/null ; then
         info "warewulf: blockdev: re-reading partition table"
-        blockdev --rereadpt /dev/sda
+        blockdev --rereadpt /dev/sda || info "warewulf: blockdev: failed to re-read partition table on /dev/sda; continuing"
     fi
     info "warewulf: sfdisk: partitioning /dev/sdb"
     sfdisk --label gpt --wipe "always" "/dev/sdb" < "${PREFIX}/warewulf/sfdisk/device-1" || die "warewulf: sfdisk: failed to partition /dev/sdb"
 
     if command -v blockdev >/dev/null ; then
         info "warewulf: blockdev: re-reading partition table"
-        blockdev --rereadpt /dev/sdb
+        blockdev --rereadpt /dev/sdb || info "warewulf: blockdev: failed to re-read partition table on /dev/sdb; continuing"
     fi
     if command -v udevadm >/dev/null ; then
         info "warewulf: udevadm: triggering udev events for block devices"
         udevadm trigger --subsystem-match=block --action=add
-        udevadm settle
+        udevadm settle || info "warewulf: udevadm settle did not complete; continuing"
     fi
 fi
 `,

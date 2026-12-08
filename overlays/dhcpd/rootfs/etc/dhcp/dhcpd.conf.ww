@@ -26,6 +26,8 @@ if substring (option vendor-class-identifier, 0, 9) = "PXEClient" {
   if substring (option vendor-class-identifier, 15, 5) = "00000" {
     # pure BIOS clients will get iPXE configuration
     filename "http://{{$.Ipaddr}}:{{$.Warewulf.Port}}/ipxe/${mac:hexhyp}";
+  } elsif option architecture-type = 00:0B {
+    filename "warewulf/aarch64/shim.efi";
   } else {
     # EFI clients will get shim and grub instead
     filename "warewulf/shim.efi";
