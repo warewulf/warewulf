@@ -5,16 +5,47 @@ import (
 	"net/http"
 	"path"
 
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/image"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
+
+// servableIpxeFile returns the path of the configured iPXE binary (relative
+// to the iPXE source directory) that is requested under the given efiboot
+// path, and whether such a binary exists. The efiboot path must match the
+// configured value in full, so binaries with the same file name in different
+// directories (e.g. x86_64-efi/snponly.efi and arm64-efi/snponly.efi) are
+// told apart. Only relative-path values of TFTP.IpxeBinaries are servable
+// over HTTP; absolute-path values and unknown paths are not.
+func servableIpxeFile(conf *warewulfconf.WarewulfYaml, efifile string) (string, bool) {
+	if efifile == "" {
+		return "", false
+	}
+	for _, f := range conf.TFTP.IpxeBinaries {
+		if f == "" || path.IsAbs(f) {
+			continue
+		}
+		if path.Clean(f) == efifile {
+			return f, true
+		}
+	}
+	return "", false
+}
 
 // HandleEfiBoot handles EFI boot file requests (shim, grub, grub.cfg)
 func HandleEfiBoot(w http.ResponseWriter, req *http.Request) {
 	ctx, err := initHandleRequest(w, req)
 	if err != nil {
 		return // response already written
+	}
+
+	// iPXE binaries are the same for every node and are served from the iPXE
+	// source directory without node identification.
+	if ipxeFile, ok := servableIpxeFile(ctx.conf, ctx.rinfo.efifile); ok {
+		stageFile := path.Join(ctx.conf.Paths.Ipxesource, ipxeFile)
+		sendResponse(w, req, ctx.conf.Paths.Ipxesource, stageFile, nil, ctx)
+		return
 	}
 
 	if !ctx.remoteNode.Valid() {
