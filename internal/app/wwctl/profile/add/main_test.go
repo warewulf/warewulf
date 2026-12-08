@@ -160,14 +160,12 @@ nodes: {}
 		},
 		{
 			name:    "single profile add with ipmi",
-			args:    []string{"--ipmichannel=3", "--ipmiuserslot=4", "--ipmiuser=u", "--ipmipass=p", "--ipmiaddr=10.0.0.5", "--ipmigateway=10.0.0.1", "--ipminetmask=255.255.255.0", "p01"},
+			args:    []string{"--ipmiuser=u", "--ipmipass=p", "--ipmiaddr=10.0.0.5", "--ipmigateway=10.0.0.1", "--ipminetmask=255.255.255.0", "p01"},
 			wantErr: false,
 			stdout:  "",
 			outDb: `nodeprofiles:
   p01:
     ipmi:
-      channel: "3"
-      userslot: "4"
       username: u
       password: p
       ipaddr: 10.0.0.5

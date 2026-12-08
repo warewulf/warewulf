@@ -2,10 +2,12 @@ package wwinit
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/app/wwctl/overlay/show"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
@@ -78,6 +80,51 @@ func Test_wwinitOverlay(t *testing.T) {
 			assert.Empty(t, stdout.String())
 			assert.Empty(t, stderr.String())
 			assert.Equal(t, tt.log, logbuf.String())
+		})
+	}
+}
+
+func TestIPMISelectorTags(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	const hook = "warewulf/init.d/50-ipmi.ww"
+	env.ImportFile("var/lib/warewulf/overlays/wwinit/rootfs/"+hook, "../rootfs/"+hook)
+
+	for _, tt := range []struct {
+		tag, value, selection string
+	}{
+		{"channel", "1", "channel=1\nuser_slot=2"},
+		{"channel", "11", "channel=11\nuser_slot=2"},
+		{"user-slot", "2", "channel=1\nuser_slot=2"},
+		{"user-slot", "63", "channel=1\nuser_slot=63"},
+		{"channel", "", ""},
+		{"channel", "0", ""},
+		{"channel", "12", ""},
+		{"channel", "01", ""},
+		{"channel", "2\n", ""},
+		{"user-slot", "", ""},
+		{"user-slot", "1", ""},
+		{"user-slot", "64", ""},
+		{"user-slot", "abc", ""},
+		{"user-slot", "+4", ""},
+	} {
+		t.Run(fmt.Sprintf("%s=%q", tt.tag, tt.value), func(t *testing.T) {
+			env.WriteFile("etc/warewulf/nodes.conf", fmt.Sprintf(
+				"nodes:\n  n1:\n    ipmi:\n      tags:\n        %s: %q\n", tt.tag, tt.value))
+			cmd := show.GetCommand()
+			cmd.SetArgs([]string{"--quiet", "--render", "n1", "wwinit", hook})
+			cmd.SilenceErrors = true
+			cmd.SilenceUsage = true
+			var output bytes.Buffer
+			wwlog.SetLogWriter(&output)
+			err := cmd.Execute()
+			if tt.selection == "" {
+				require.ErrorContains(t, err, "IPMI tag "+tt.tag+" must be a decimal integer")
+				assert.Empty(t, output.String())
+			} else {
+				require.NoError(t, err)
+				assert.Contains(t, output.String(), "\n"+tt.selection+"\n")
+			}
 		})
 	}
 }
@@ -168,6 +215,17 @@ lan_info=$(ipmitool lan print "$channel") || {
     echo "Unable to read IPMI LAN channel $channel: skipping IPMI configuration"
     exit 1
 }
+user_list=$(ipmitool -c user list "$channel") || {
+    echo "Unable to list IPMI users on channel $channel: skipping IPMI configuration"
+    exit 1
+}
+prev_user=$(printf '%s\n' "$user_list" | awk -F, -v slot="$user_slot" '
+    NF >= 2 && $1 == slot { print $2; found = 1; exit }
+    END { if (!found) exit 1 }
+') || {
+    echo "IPMI user slot $user_slot is unavailable on channel $channel: skipping IPMI configuration"
+    exit 1
+}
 
 if [ -n "$WWIPMI_VLAN" ]; then
     prev_vlan=$(echo "$lan_info" | grep "^802.1q VLAN ID *:" | awk -F': ' '{print $2 }')
@@ -212,7 +270,6 @@ if [ -n "$WWIPMI_GATEWAY" ]; then
 fi
 
 if [ -n "$WWIPMI_USER" ]; then
-    prev_user=$(ipmitool -c user list "$channel" | awk -F, -v slot="$user_slot" '$1 == slot { print $2; exit }')
     if [ "$prev_user" != "$WWIPMI_USER" ]; then
         ipmitool user set name "$user_slot" "$WWIPMI_USER"
         ipmitool user priv "$user_slot" 4 "$channel"

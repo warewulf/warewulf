@@ -28,23 +28,28 @@ desired IPMI configuration to the node's BMC during boot.
     wwctl node set n1 \
       --ipmiaddr=192.168.2.1
 
-During boot, ``wwinit`` uses LAN channel 1 and user slot 2 by default.
-Use ``--ipmichannel`` and ``--ipmiuserslot`` on a node or profile to select
-the LAN channel (1–11) and named user slot (2–63) supported by its BMC.
-Each setting can be inherited or overridden independently. For example, if a
-BMC uses channel 3 for Ethernet and slot 4 is available, select them on
-that node.
+During boot, ``wwinit`` uses LAN channel 1 and named user slot 2 by default.
+To select a different channel or slot, set the ``channel`` and ``user-slot``
+IPMI tags. A node can inherit either tag from a profile and override the
+other. This example selects channel 3 for nodes in the ``compute`` profile
+and slot 4 for node ``n1``.
 
 .. code-block:: shell
 
-    wwctl node set n1 --ipmichannel=3 --ipmiuserslot=4
+    wwctl profile set compute --ipmitagadd channel=3
+    wwctl node set n1 --ipmitagadd user-slot=4
+
+Use decimal digits without leading zeros. The allowed ranges are 1–11 for
+``channel`` and 2–63 for ``user-slot``. An invalid tag prevents the ``wwinit``
+IPMI hook from rendering. Remove a node's override with
+``--ipmitagdel user-slot`` to use the inherited value or the default.
 
 Check the channel medium with ``ipmitool channel info 3`` and the existing
 accounts with ``ipmitool user list 3`` on the node before enabling
-``--ipmiwrite``. The selected slot identifies the account whose name, password
-and access Warewulf manages. LAN and Serial over LAN settings apply to the
-selected channel. If ``ipmitool lan print`` fails on that channel, ``wwinit``
-skips BMC configuration for the boot.
+``--ipmiwrite``. LAN and Serial over LAN settings apply to the selected
+channel. The selected slot identifies the account whose name, password and
+access Warewulf manages. Before writing, the hook checks that it can read
+the channel's LAN configuration and find the specified slot in its user list.
 
 Additionally, a ``vlan`` ipmi tag can be used to set the IPMI VLAN ID.
 
@@ -141,10 +146,6 @@ All IPMI specific fields are accessible in the template:
 | ``--ipminetmask``   | ``.Netmask``       |
 +---------------------+--------------------+
 | ``--ipmiport``      | ``.Port``          |
-+---------------------+--------------------+
-| ``--ipmichannel``   | ``.Channel``       |
-+---------------------+--------------------+
-| ``--ipmiuserslot``  | ``.UserSlot``      |
 +---------------------+--------------------+
 | ``--ipmigateway``   | ``.Gateway``       |
 +---------------------+--------------------+

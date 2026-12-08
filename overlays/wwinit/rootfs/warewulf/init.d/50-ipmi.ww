@@ -1,4 +1,16 @@
 #!/bin/sh
+{{- $channel := "1" }}
+{{- $userSlot := "2" }}
+{{- range $key, $value := .Ipmi.Tags }}
+    {{- if eq $key "channel" }}{{ $channel = $value }}{{ end }}
+    {{- if eq $key "user-slot" }}{{ $userSlot = $value }}{{ end }}
+{{- end }}
+{{- if not (regexMatch "^([1-9]|1[01])$" $channel) }}
+    {{- fail "IPMI tag channel must be a decimal integer from 1 to 11" }}
+{{- end }}
+{{- if not (regexMatch "^([2-9]|[1-5][0-9]|6[0-3])$" $userSlot) }}
+    {{- fail "IPMI tag user-slot must be a decimal integer from 2 to 63" }}
+{{- end }}
 
 . /warewulf/config
 
@@ -30,10 +42,21 @@ command -v ipmitool >/dev/null 2>&1 || (
     exit
 )
 
-channel={{ default 1 .Ipmi.Channel }}
-user_slot={{ default 2 .Ipmi.UserSlot }}
+channel={{ $channel }}
+user_slot={{ $userSlot }}
 lan_info=$(ipmitool lan print "$channel") || {
     echo "Unable to read IPMI LAN channel $channel: skipping IPMI configuration"
+    exit 1
+}
+user_list=$(ipmitool -c user list "$channel") || {
+    echo "Unable to list IPMI users on channel $channel: skipping IPMI configuration"
+    exit 1
+}
+prev_user=$(printf '%s\n' "$user_list" | awk -F, -v slot="$user_slot" '
+    NF >= 2 && $1 == slot { print $2; found = 1; exit }
+    END { if (!found) exit 1 }
+') || {
+    echo "IPMI user slot $user_slot is unavailable on channel $channel: skipping IPMI configuration"
     exit 1
 }
 
@@ -80,7 +103,6 @@ if [ -n "$WWIPMI_GATEWAY" ]; then
 fi
 
 if [ -n "$WWIPMI_USER" ]; then
-    prev_user=$(ipmitool -c user list "$channel" | awk -F, -v slot="$user_slot" '$1 == slot { print $2; exit }')
     if [ "$prev_user" != "$WWIPMI_USER" ]; then
         ipmitool user set name "$user_slot" "$WWIPMI_USER"
         ipmitool user priv "$user_slot" 4 "$channel"

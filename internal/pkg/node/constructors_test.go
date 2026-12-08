@@ -1,57 +1,11 @@
 package node
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
-
-func TestIPMISelectorInheritance(t *testing.T) {
-	db, err := Parse([]byte(`
-nodeprofiles:
-  bmc: {ipmi: {channel: 11, userslot: 63}}
-nodes:
-  legacy: {ipmi: {write: true}}
-  inherited: {profiles: [bmc]}
-  channel: {profiles: [bmc], ipmi: {channel: 1}}
-  slot: {profiles: [bmc], ipmi: {userslot: 2}}
-  both: {profiles: [bmc], ipmi: {channel: 3, userslot: 4}}
-`))
-	require.NoError(t, err)
-	for _, tc := range []struct {
-		name    string
-		channel IPMIChannel
-		slot    IPMIUserSlot
-	}{
-		{"legacy", "", ""},
-		{"inherited", "11", "63"},
-		{"channel", "1", "63"},
-		{"slot", "11", "2"},
-		{"both", "3", "4"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			n, err := db.GetNode(tc.name)
-			require.NoError(t, err)
-			require.NotNil(t, n.Ipmi)
-			assert.Equal(t, tc.channel, n.Ipmi.Channel)
-			assert.Equal(t, tc.slot, n.Ipmi.UserSlot)
-		})
-	}
-}
-
-func TestParseInvalidIPMISelectors(t *testing.T) {
-	for _, setting := range []string{"channel: 0", "channel: 12", "channel: 14", "channel: 1.5", "userslot: 1", "userslot: 64", "userslot: abc"} {
-		t.Run(setting, func(t *testing.T) {
-			for _, section := range []string{"nodes", "nodeprofiles"} {
-				_, err := Parse([]byte(fmt.Sprintf("%s: {n1: {ipmi: {%s}}}", section, setting)))
-				assert.Error(t, err)
-			}
-		})
-	}
-}
 
 func newConstructorPrimaryNetworkTest(t *testing.T) NodesYaml {
 	var data = `

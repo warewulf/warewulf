@@ -2,9 +2,7 @@ package node
 
 import (
 	"encoding/gob"
-	"fmt"
 	"net"
-	"strconv"
 
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwtype"
@@ -67,8 +65,6 @@ type Profile struct {
 }
 
 type IpmiConf struct {
-	Channel    IPMIChannel       `yaml:"channel,omitempty"    json:"channel,omitempty"    lopt:"ipmichannel"    comment:"the IPMI LAN channel to configure at boot (1-11, default 1)" type:"uint"`
-	UserSlot   IPMIUserSlot      `yaml:"userslot,omitempty"   json:"userslot,omitempty"   lopt:"ipmiuserslot"   comment:"the IPMI user slot to configure at boot (2-63, default 2)" type:"uint"`
 	UserName   string            `yaml:"username,omitempty"   json:"username,omitempty"   lopt:"ipmiuser"       comment:"the IPMI username"`
 	Password   string            `yaml:"password,omitempty"   json:"password,omitempty"   lopt:"ipmipass"       comment:"the IPMI password"`
 	Ipaddr     net.IP            `yaml:"ipaddr,omitempty"     json:"ipaddr,omitempty"     lopt:"ipmiaddr"       comment:"the IPMI IP address" type:"IP"`
@@ -80,31 +76,6 @@ type IpmiConf struct {
 	Write      wwtype.WWbool     `yaml:"write,omitempty"      json:"write,omitempty"      lopt:"ipmiwrite"      comment:"writing of IPMI configuration (true/false)"`
 	Template   string            `yaml:"template,omitempty"   json:"template,omitempty"   lopt:"ipmitemplate"   comment:"template used for ipmi command"`
 	Tags       map[string]string `yaml:"tags,omitempty"       json:"tags,omitempty"`
-}
-
-// IPMIChannel selects a concrete implementation-specific channel (IPMI v2.0,
-// Table 6-1). An empty value inherits the channel from the node's profiles.
-type IPMIChannel string
-
-func (channel *IPMIChannel) UnmarshalText(text []byte) error {
-	return setIPMISelector((*string)(channel), text, "IPMI LAN channel", 1, 11)
-}
-
-// IPMIUserSlot selects a six-bit user ID. ID 0 is reserved and ID 1 has a
-// fixed null username (IPMI v2.0, Set User Name).
-type IPMIUserSlot string
-
-func (slot *IPMIUserSlot) UnmarshalText(text []byte) error {
-	return setIPMISelector((*string)(slot), text, "IPMI user slot", 2, 63)
-}
-
-func setIPMISelector(dst *string, text []byte, name string, min, max uint64) error {
-	n, err := strconv.ParseUint(string(text), 10, 8)
-	if err != nil || n < min || n > max {
-		return fmt.Errorf("%s must be a decimal integer from %d to %d", name, min, max)
-	}
-	*dst = strconv.FormatUint(n, 10)
-	return nil
 }
 
 type KernelConf struct {

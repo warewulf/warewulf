@@ -342,13 +342,6 @@ nodeprofiles: {}
 nodes:
   n01: {}`,
 		},
-		"unset IPMI selectors": {
-			args: []string{"--ipmichannel", "--ipmiuserslot", "n01"},
-			inDB: `nodeprofiles: {bmc: {ipmi: {channel: 3, userslot: 4}}}
-nodes: {n01: {profiles: [bmc], ipmi: {channel: 1, userslot: 2}}}`,
-			outDB: `nodeprofiles: {bmc: {ipmi: {channel: "3", userslot: "4"}}}
-nodes: {n01: {profiles: [bmc]}}`,
-		},
 		"unset ipmipass": {
 			args:    []string{"--ipmipass", "n01"},
 			wantErr: false,
