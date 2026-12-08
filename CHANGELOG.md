@@ -68,10 +68,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
 
-- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
-  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
-  reads `warewulf.conf`. #2228
-
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
@@ -98,35 +94,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
 - dhcpd sites with `grubboot` disabled now answer HTTP boot clients; put PXE
   ahead of HTTP in the firmware boot order to stay on iPXE. #2231
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
+  halts or drops to its emergency shell; in a single-stage boot, the node
+  reboots after one minute and retries. Previously the failure was ignored and
+  boot continued. #2089
 
 ### Fixed
 
 - `wwctl node list --ipmi` and `--net` show `--` for unset IP addresses instead
   of displaying `<nil>`. #1786
+- Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
 
-- Two-stage boot now finds the initramfs when its distribution tag contains
-  a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
-
-- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
-
 - Overlay builds now preserve literal backslashes in template filenames, including
   escaped systemd mount unit names. #2216
 
-- The dnsmasq overlay now supplies an iPXE boot file to legacy BIOS PXE
-  clients. #1336
-- The `dnsmasq` host overlay names the interface that holds `ipaddr6` in
-  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
-  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
-  when no interface that is up holds the address. #2228
 - The `dracut_static` iPXE entry configures a static IPv6 address for a
   network device that has an `ipaddr6` and a `prefixlen6`. A dual-stack device
   gets the address family the node booted over. #2311
-- The `warewulf` firewalld service now opens the default TLS port (9874), so
-  nodes can fetch overlays when `tls: true` is set. #2326
 - The sos plugin no longer collects SSH host private keys from
   `/etc/warewulf/keys/`, and scrubs any other private keys or certificates
   under `/etc/warewulf/`.
@@ -161,6 +150,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361
 - Bump go.opentelemetry.io/otel, otel/metric, and otel/trace from 1.46.0 to
   1.47.0 #2363
+
+## v4.7.3, unreleased
+
+### Added
+
+- Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
+  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
+  reads `warewulf.conf`. #2228
+
+### Fixed
+
+- The `warewulf` firewalld service now opens the default TLS port (9874), so
+  nodes can fetch overlays when `tls: true` is set. #2326
+- The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
+  legacy BIOS PXE clients. #1336
+- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
+- Two-stage boot now finds the initramfs when its distribution tag contains
+  a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
+- The `host` overlay names the interface that holds `ipaddr6` in
+  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
+  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
+  when no interface that is up holds the address. #2228
 
 ## v4.7.2, 2026-11-01
 

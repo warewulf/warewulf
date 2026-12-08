@@ -340,7 +340,9 @@ provisioning actions:
 
 - **/warewulf/wwinit.d/:** executed in the initial root final system before the
   image is loaded into its final location. In a two-stage boot, these scripts
-  are executed in the Dracut initramfs.
+  are executed in the Dracut initramfs. Scripts run in lexical order; if one
+  exits non-zero, the remaining scripts are skipped and the node stops
+  booting.
 
 - **/warewulf/init.d/:** executed in the final root file system but before
   calling ``init``.
@@ -537,6 +539,10 @@ before the image is loaded) include Ignition in the Dracut image.
 .. code-block:: shell
 
    wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --add ignition --regenerate-all
+
+If Ignition fails during Dracut, the node stops booting rather than continuing
+with unprovisioned disks. If the ``ignition`` command is not present in the
+Dracut image, the node continues to boot without running it.
 
 debug
 -----

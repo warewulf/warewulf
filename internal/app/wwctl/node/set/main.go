@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/warewulf/warewulf/internal/app/wwctl/flags"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/hostlist"
 	"github.com/warewulf/warewulf/internal/pkg/node"
@@ -64,6 +65,9 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 			return nil
 		}
 
+		if err := flags.ValidateImage(cmd, vars.nodeConf.ImageName); err != nil {
+			return err
+		}
 		changed := cmd.Flags().Changed
 		if changed("tpm") && util.BoolP(vars.nodeConf.TpmP) {
 			for _, problem := range tpm.ServerProblems(warewulfconf.Get()) {
