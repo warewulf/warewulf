@@ -90,6 +90,9 @@ func addProfile() usecase.Interactor {
 					return status.Wrap(fmt.Errorf("overlay '%s' does not exist", overlay_), status.InvalidArgument)
 				}
 			}
+			if err := node.ValidateNumericFields(&input.Profile, registry.NodeProfiles[input.ID]); err != nil {
+				return status.Wrap(err, status.InvalidArgument)
+			}
 			registry.NodeProfiles[input.ID] = &input.Profile
 			if err := registry.Persist(); err != nil {
 				return err
@@ -138,6 +141,9 @@ func updateProfile() usecase.Interactor {
 			if profilePtr, err := registry.GetProfilePtr(input.ID); err != nil {
 				return status.Wrap(err, status.NotFound)
 			} else {
+				if err := node.ValidateNumericFields(&input.Profile, profilePtr); err != nil {
+					return status.Wrap(err, status.InvalidArgument)
+				}
 				if err := mergo.MergeWithOverwrite(profilePtr, &input.Profile); err != nil {
 					return err
 				}

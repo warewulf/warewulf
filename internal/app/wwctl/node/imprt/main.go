@@ -36,6 +36,12 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("could not open NodeDB: %w", err)
 		}
 		for nodeName, nodeData := range importMap {
+			if nodeData == nil {
+				return fmt.Errorf("node %q: missing definition", nodeName)
+			}
+			if err := node.ValidateNumericFields(nodeData, nodeDB.Nodes[nodeName]); err != nil {
+				return fmt.Errorf("node %q: %w", nodeName, err)
+			}
 			if _, err := nodeDB.GetNodeOnly(nodeName); err == node.ErrNotFound {
 				if _, err := nodeDB.AddNode(nodeName); err != nil {
 					return fmt.Errorf("couldn't add new node: %w", err)

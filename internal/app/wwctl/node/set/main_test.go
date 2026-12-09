@@ -20,6 +20,29 @@ func Test_Node_Set(t *testing.T) {
 		outDB       string
 		imageSource string
 	}{
+		"reject invalid partition size on multiple nodes": {
+			args:    []string{"n[01-02]", "--diskname=/dev/vda", "--partname=root", "--partsize=20G"},
+			inDB:    "nodes: {n01: {}, n02: {}}",
+			wantErr: true,
+		},
+		"reject invalid partition size without selectors": {
+			args:    []string{"n01", "--partsize=20G"},
+			inDB:    "nodes: {n01: {}}",
+			wantErr: true,
+		},
+		"unset invalid MTU to inherit from profile": {
+			args: []string{"n01", "--mtu=UNDEF"},
+			inDB: `
+nodeprofiles:
+  default: {network devices: {default: {mtu: "1500"}}}
+nodes:
+  n01: {profiles: [default], network devices: {default: {device: eth0, mtu: old-invalid}}}`,
+			outDB: `
+nodeprofiles:
+  default: {network devices: {default: {mtu: "1500"}}}
+nodes:
+  n01: {profiles: [default], network devices: {default: {device: eth0}}}`,
+		},
 		"--profile=foo": {
 			args:    []string{"--profile=foo", "n01"},
 			wantErr: false,
@@ -973,6 +996,7 @@ nodes:
 			err := baseCmd.Execute()
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Equal(t, tt.inDB, env.ReadFile("etc/warewulf/nodes.conf"))
 			} else {
 				assert.NoError(t, err)
 				content := env.ReadFile("etc/warewulf/nodes.conf")

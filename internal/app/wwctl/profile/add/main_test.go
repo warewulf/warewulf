@@ -19,6 +19,12 @@ func Test_Add(t *testing.T) {
 		outDb   string
 	}{
 		{
+			name:    "invalid partition number on multiple new profiles",
+			args:    []string{"p01", "p02", "--diskname=/dev/vda", "--partname=root", "--partnumber=first"},
+			wantErr: true,
+			outDb:   "nodeprofiles: {}\nnodes: {}",
+		},
+		{
 			name:    "single profile add",
 			args:    []string{"p01"},
 			wantErr: false,
@@ -244,6 +250,7 @@ nodes: {}
 			err = baseCmd.Execute()
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Empty(t, env.ReadFile("etc/warewulf/nodes.conf"))
 			} else {
 				assert.NoError(t, err)
 			}

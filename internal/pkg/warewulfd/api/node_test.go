@@ -2,10 +2,12 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kinbiko/jsonassert"
@@ -13,6 +15,35 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 )
+
+func TestRejectInvalidNumericFields(t *testing.T) {
+	const path = "/etc/warewulf/nodes.conf"
+	const original = "# retain this comment\nnodes: {existing: {}}\nnodeprofiles: {existing: {}}\n"
+	handler := Handler(nil, []net.IPNet{{IP: net.IPv4(127, 0, 0, 0), Mask: net.CIDRMask(8, 32)}})
+	for _, resource := range []string{"node", "profile"} {
+		for _, tc := range []struct{ method, id string }{
+			{http.MethodPut, "new"},
+			{http.MethodPatch, "existing"},
+		} {
+			t.Run(tc.method+"/"+resource, func(t *testing.T) {
+				env := testenv.New(t)
+				defer env.RemoveAll()
+				env.WriteFile(path, original)
+
+				body := fmt.Sprintf(`{"%s":{"comment":"changed","network devices":{"eth0":{"mtu":"9K"}}}}`, resource)
+				req := httptest.NewRequest(tc.method, "/api/"+resource+"s/"+tc.id, strings.NewReader(body))
+				req.RemoteAddr = "127.0.0.1:1234"
+				resp := httptest.NewRecorder()
+				handler.ServeHTTP(resp, req)
+
+				assert.Equal(t, http.StatusBadRequest, resp.Code)
+				assert.Contains(t, strings.ToLower(resp.Body.String()), "mtu")
+				assert.Contains(t, resp.Body.String(), "9K")
+				assert.Equal(t, original, env.ReadFile(path))
+			})
+		}
+	}
+}
 
 var nodeTests = map[string]struct {
 	initConf    string

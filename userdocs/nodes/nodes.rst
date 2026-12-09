@@ -99,6 +99,18 @@ Warewulf. A missing image causes the command to exit before saving changes.
 You can also edit nodes as YAML data in an interactive editor using ``wwctl node
 edit``.
 
+When setting a partition number, size or start offset, a network MTU, or an
+IPv6 prefix length, enter a non-negative decimal integer. IPv6 prefix lengths
+range from 0 to 128. Partition sizes and start offsets are in MiB. For a
+20 GiB partition, use ``--partsize 20480``. A value with a unit suffix, such
+as ``20G``, causes an error.
+
+The same checks apply to profiles. YAML edits and imports check values that
+are new or changed on each node or profile. If a value fails validation, the
+whole command fails before saving. You can still change other fields on a node
+or profile with an invalid value from an earlier version. To repair that
+value, correct it where it is defined or unset the field to allow inheritance.
+
 List values
 -----------
 

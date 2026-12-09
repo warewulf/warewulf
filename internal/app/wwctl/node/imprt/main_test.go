@@ -18,6 +18,20 @@ func Test_Node_Import(t *testing.T) {
 		inDB       string
 		outDB      string
 	}{
+		"reject whole import with invalid partition start": {
+			args: []string{"importFile"},
+			importFile: `
+n1: {comment: changed}
+n2: {disks: {/dev/vda: {partitions: {root: {start_mib: 2M}}}}}`,
+			inDB:    "nodes: {n1: {comment: original}}",
+			wantErr: true,
+		},
+		"keep unchanged invalid field when importing an existing node": {
+			args:       []string{"importFile"},
+			importFile: "n1: {comment: changed, network devices: {eth0: {mtu: old-invalid}}}",
+			inDB:       "nodes: {n1: {network devices: {eth0: {mtu: old-invalid}}}}",
+			outDB:      "nodeprofiles: {}\nnodes: {n1: {comment: changed, network devices: {eth0: {mtu: old-invalid}}}}",
+		},
 		"import new node": {
 			args: []string{"importFile"},
 			importFile: `
@@ -71,6 +85,7 @@ nodes:
 			err := baseCmd.Execute()
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Equal(t, tt.inDB, env.ReadFile("etc/warewulf/nodes.conf"))
 			} else {
 				assert.NoError(t, err)
 				content := env.ReadFile("etc/warewulf/nodes.conf")
