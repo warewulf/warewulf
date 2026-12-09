@@ -6,6 +6,8 @@ package check
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
@@ -39,7 +41,7 @@ type Finding struct {
 // A check inspects the configuration for one kind of problem.
 type check func(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding
 
-var checks = []check{tpmCheck}
+var checks = []check{tpmCheck, raCheck}
 
 // Run returns the problems all checks find.
 func Run(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
@@ -88,4 +90,21 @@ func tpmCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
 		}
 	}
 	return findings
+}
+
+// raCheck reports an unknown dhcp:ra value, which dnsmasq treats as
+// warewulfconf.RADefault.
+func raCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
+	if conf.DHCP == nil {
+		return nil
+	}
+	ra := conf.DHCP.RA
+	if ra == "" || slices.Contains(warewulfconf.RAValues, ra) {
+		return nil
+	}
+	return []Finding{{
+		Severity: Error,
+		Message: fmt.Sprintf("unknown dhcp:ra value %q in warewulf.conf (one of %s); it is treated as %q",
+			ra, strings.Join(warewulfconf.RAValues, ", "), warewulfconf.RADefault),
+	}}
 }

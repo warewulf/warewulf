@@ -127,6 +127,21 @@ Default: true
 .IP
 
 .TP
+\fBra\fP
+
+Selects where IPv6 Router Advertisements come from on the provisioning network.
+Valid values are \fBwarewulf\fP (default: the Warewulf server acts as the
+default router), \fBwarewulf-no-default-route\fP (dnsmasq sends Router
+Advertisements with a router lifetime of 0), or \fBupstream\fP (Warewulf sends
+no Router Advertisements). See the documentation for more information.
+
+This setting only affects the \fBdnsmasq\fP backend; the ISC \fBdhcpd\fP server
+does not send Router Advertisements.
+
+Default: warewulf
+.IP
+
+.TP
 \fBrange start\fP
 
 An IP address which defines the start of a dynamic address range which

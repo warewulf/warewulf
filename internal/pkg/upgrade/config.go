@@ -215,6 +215,7 @@ func (legacy *APIConf) Upgrade() (upgraded *config.APIConf) {
 type DHCPConf struct {
 	Enabled     *bool              `yaml:"enabled"`
 	Template    string             `yaml:"template"`
+	RA          string             `yaml:"ra"`
 	RangeStart  string             `yaml:"range start"`
 	RangeEnd    string             `yaml:"range end"`
 	Range6Start string             `yaml:"range6 start"`
@@ -230,6 +231,7 @@ func (legacy *DHCPConf) Upgrade() (upgraded *config.DHCPConf) {
 	upgraded = new(config.DHCPConf)
 	upgraded.EnabledP = legacy.Enabled
 	upgraded.Template = legacy.Template
+	upgraded.RA = legacy.RA
 	upgraded.RangeStart = legacy.RangeStart
 	upgraded.RangeEnd = legacy.RangeEnd
 	upgraded.Range6Start = legacy.Range6Start
