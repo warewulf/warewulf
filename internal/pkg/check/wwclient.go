@@ -2,7 +2,9 @@ package check
 
 import (
 	"debug/elf"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"slices"
@@ -69,8 +71,8 @@ func wwclientArchCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Fin
 
 // wwclientArch returns the overlay that supplies the wwclient binary when
 // overlays are applied in order (the last one that has it), and the
-// binary's architecture. ok is false when no overlay has a readable
-// wwclient ELF binary.
+// binary's architecture. ok is false when no overlay has wwclient, or when
+// the one that supplies it is not a readable ELF regular file.
 func wwclientArch(conf *warewulfconf.WarewulfYaml, overlays []string) (name string, arch string, ok bool) {
 	clientPath := path.Join(conf.Paths.WWClientdir, "wwclient")
 	for i := len(overlays) - 1; i >= 0; i-- {
@@ -83,8 +85,15 @@ func wwclientArch(conf *warewulfconf.WarewulfYaml, overlays []string) (name stri
 			continue
 		}
 		info, err := os.Lstat(file)
-		if err != nil || !info.Mode().IsRegular() {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		}
+		// This overlay supplies wwclient even if it is not a regular file
+		// (e.g. a symlink), so an earlier overlay's binary is not the one
+		// the node gets.
+		if err != nil || !info.Mode().IsRegular() {
+			wwlog.Debug("skipping wwclient architecture check: %s: not a regular file", file)
+			return "", "", false
 		}
 		f, err := elf.Open(file)
 		if err != nil {

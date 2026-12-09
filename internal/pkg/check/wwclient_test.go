@@ -48,6 +48,7 @@ func TestWWClientArchCheck(t *testing.T) {
 	writeKernel(env, "rocky-arm", 0xaa64)
 	writeKernel(env, "rocky-riscv", 0x5064)
 	env.WriteFile("var/lib/warewulf/chroots/broken/rootfs/boot/vmlinuz-6.12.0-1", "not a kernel")
+	env.Symlink("/usr/local/bin/wwclient", "var/lib/warewulf/overlays/wwclient.link/rootfs/warewulf/wwclient")
 
 	all := nodes(t, env, `nodeprofiles:
   arm:
@@ -78,7 +79,10 @@ nodes:
   n9:
     image name: rocky-arm
     system overlay: [wwclient]
-    runtime overlay: [wwclient]`)
+    runtime overlay: [wwclient]
+  n10:
+    image name: rocky-arm
+    system overlay: [wwclient, wwclient.link]`)
 
 	findings := wwclientArchCheck(conf, all)
 	require.Len(t, findings, 2)
@@ -87,7 +91,8 @@ nodes:
 	assert.Equal(t, "wwclient in overlay wwclient is x86_64, but the node's kernel is aarch64, so wwclient fails to run: assign the wwclient.aarch64 overlay instead of wwclient", findings[0].Message)
 	assert.Equal(t, []string{"n1", "n2", "n8", "n9"}, findings[0].Nodes,
 		"profile overlays count; the last overlay with wwclient wins (n3); a missing overlay is skipped (n8); "+
-			"a node with the same mismatch in system and runtime overlays is listed once (n9)")
+			"a node with the same mismatch in system and runtime overlays is listed once (n9); "+
+			"a non-regular wwclient in a later overlay shadows an earlier one (n10)")
 
 	assert.Equal(t, Error, findings[1].Severity)
 	assert.Contains(t, findings[1].Message, "kernel is riscv64")
