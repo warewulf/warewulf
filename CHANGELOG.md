@@ -33,6 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   lifetime 0, or not at all. `wwctl check` reports an unknown value. Only
   affects dnsmasq; with `upstream`, the upstream router must set the M or O
   flag or iPXE will not boot. #2229
+- `wwctl check` reports nodes whose `wwclient` binary has a different CPU
+  architecture than the kernel they boot, naming the fix (assign the
+  `wwclient.<arch>` overlay instead of `wwclient`).
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are
