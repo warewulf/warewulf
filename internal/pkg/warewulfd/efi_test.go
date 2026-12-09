@@ -48,9 +48,12 @@ var efiIpxeTests = []struct {
 	// Absolute-path IpxeBinaries values are not servable over HTTP.
 	{"absolute path ipxe binary not served", "/efiboot/ipxe-abs.efi", "", 404, "10.10.10.10:9873"},
 	{"unknown efiboot file", "/efiboot/unknown.efi", "", 404, "10.10.10.10:9873"},
-	// Other efiboot files still require node identification and the asset key.
+	// Other efiboot files still require node identification.
 	{"shim.efi: unidentified client", "/efiboot/shim.efi", "", 400, "10.10.10.99:9873"},
-	{"shim.efi: node with asset key, no asset key sent", "/efiboot/shim.efi", "", 401, "10.10.10.20:9873"},
+	// No efiboot file requires an asset key.
+	{"shim.efi: node with asset key, no asset key sent", "/efiboot/shim.efi", "", 200, "10.10.10.20:9873"},
+	{"grub.efi: node with asset key, no asset key sent", "/efiboot/grub.efi", "", 200, "10.10.10.20:9873"},
+	{"grub.cfg: node with asset key, no asset key sent", "/efiboot/grub.cfg", "GRUB-CFG", 200, "10.10.10.20:9873"},
 }
 
 func Test_HandleEfiBootIpxe(t *testing.T) {
@@ -97,6 +100,9 @@ nodes:
 	// would resolve to <Ipxesource>/etc/warewulf/ipxe-abs.efi.
 	env.MkdirAll("/var/lib/warewulf/ipxe/etc/warewulf")
 	env.WriteFile("/var/lib/warewulf/ipxe/etc/warewulf/ipxe-abs.efi", "IPXE-ABS")
+	env.CreateFile("/var/lib/warewulf/chroots/suse/rootfs/usr/lib64/efi/shim.efi")
+	env.CreateFile("/var/lib/warewulf/chroots/suse/rootfs/usr/share/efi/x86_64/grub.efi")
+	env.WriteFile("/etc/warewulf/grub/grub.cfg.ww", "GRUB-CFG")
 
 	dbErr := LoadNodeDB()
 	assert.NoError(t, dbErr)

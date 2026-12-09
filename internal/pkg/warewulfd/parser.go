@@ -72,12 +72,11 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		}
 	}
 
-	// iPXE binaries are the same for every node and are fetched by firmware,
-	// which cannot send an asset key.
-	_, ipxeBinary := servableIpxeFile(conf, rinfo.efifile)
-	ipxeBinary = ipxeBinary && rinfo.stage == "efiboot"
+	// /efiboot/ files need no asset key: firmware cannot send one, and the
+	// same boot files sit unprotected on a node's EFI partition.
+	efiboot := rinfo.stage == "efiboot"
 
-	if !ipxeBinary && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
+	if !efiboot && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
 		w.WriteHeader(http.StatusUnauthorized)
 		wwlog.Denied("incorrect asset key for node %s:", remoteNode.Id())
 		updateStatus(&NodeStatus{
@@ -94,7 +93,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		rinfo:      rinfo,
 		remoteNode: remoteNode,
 	}
-	if !ipxeBinary && remoteNode.AssetKey != "" {
+	if !efiboot && remoteNode.AssetKey != "" {
 		ctx.security = "ASSET"
 	}
 	return ctx, nil
