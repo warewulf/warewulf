@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/kernel"
@@ -25,23 +26,45 @@ func wwclientArchCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Fin
 	var order []mismatch
 	affected := map[mismatch][]string{}
 
+	// Most nodes share an image and overlay lists, so read each kernel and
+	// each overlay list's wwclient once. An empty arch means it can't be read.
+	type kernelKey struct{ image, version string }
+	kernelArchs := map[kernelKey]string{}
+	type client struct{ overlay, arch string }
+	clients := map[string]client{}
+
 	for _, n := range nodes {
-		k := kernel.FromNode(&n)
-		if k == nil {
-			continue
+		key := kernelKey{image: n.ImageName}
+		if n.Kernel != nil {
+			key.version = n.Kernel.Version
 		}
-		kernelArch, err := k.Arch()
-		if err != nil {
-			wwlog.Debug("skipping wwclient architecture check for node %s: kernel %s: %s", n.Id(), k.FullPath(), err)
+		kernelArch, cached := kernelArchs[key]
+		if !cached {
+			if k := kernel.FromNode(&n); k != nil {
+				var err error
+				if kernelArch, err = k.Arch(); err != nil {
+					wwlog.Debug("skipping wwclient architecture check: kernel %s: %s", k.FullPath(), err)
+				}
+			}
+			kernelArchs[key] = kernelArch
+		}
+		if kernelArch == "" {
 			continue
 		}
 		seen := map[mismatch]bool{}
 		for _, overlays := range [][]string{n.SystemOverlay, n.RuntimeOverlay} {
-			name, clientArch, ok := wwclientArch(conf, overlays)
-			if !ok || clientArch == kernelArch {
+			overlaysKey := strings.Join(overlays, "\x00")
+			c, cached := clients[overlaysKey]
+			if !cached {
+				if name, arch, ok := wwclientArch(conf, overlays); ok {
+					c = client{name, arch}
+				}
+				clients[overlaysKey] = c
+			}
+			if c.arch == "" || c.arch == kernelArch {
 				continue
 			}
-			m := mismatch{name, clientArch, kernelArch}
+			m := mismatch{c.overlay, c.arch, kernelArch}
 			if seen[m] {
 				continue
 			}

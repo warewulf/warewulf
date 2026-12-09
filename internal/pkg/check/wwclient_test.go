@@ -29,12 +29,16 @@ func writeWWClient(env *testenv.TestEnv, overlayName string, machine elf.Machine
 // writeKernel writes an EFI stub kernel with the given PE machine type into
 // the named image.
 func writeKernel(env *testenv.TestEnv, imageName string, peMachine uint16) {
+	writeKernelVersion(env, imageName, "6.12.0-1", peMachine)
+}
+
+func writeKernelVersion(env *testenv.TestEnv, imageName, version string, peMachine uint16) {
 	b := make([]byte, 0x100)
 	copy(b, "MZ")
 	binary.LittleEndian.PutUint32(b[0x3c:], 0x80)
 	copy(b[0x80:], "PE\x00\x00")
 	binary.LittleEndian.PutUint16(b[0x84:], peMachine)
-	env.WriteFile("var/lib/warewulf/chroots/"+imageName+"/rootfs/boot/vmlinuz-6.12.0-1", string(b))
+	env.WriteFile("var/lib/warewulf/chroots/"+imageName+"/rootfs/boot/vmlinuz-"+version, string(b))
 }
 
 func TestWWClientArchCheck(t *testing.T) {
@@ -47,6 +51,8 @@ func TestWWClientArchCheck(t *testing.T) {
 	writeKernel(env, "rocky-x86", 0x8664)
 	writeKernel(env, "rocky-arm", 0xaa64)
 	writeKernel(env, "rocky-riscv", 0x5064)
+	writeKernelVersion(env, "rocky-mixed", "6.12.0-1", 0xaa64)
+	writeKernelVersion(env, "rocky-mixed", "6.12.0-2", 0x8664)
 	env.WriteFile("var/lib/warewulf/chroots/broken/rootfs/boot/vmlinuz-6.12.0-1", "not a kernel")
 	env.Symlink("/usr/local/bin/wwclient", "var/lib/warewulf/overlays/wwclient.link/rootfs/warewulf/wwclient")
 
@@ -82,17 +88,26 @@ nodes:
     runtime overlay: [wwclient]
   n10:
     image name: rocky-arm
-    system overlay: [wwclient, wwclient.link]`)
+    system overlay: [wwclient, wwclient.link]
+  n11:
+    image name: rocky-mixed
+    system overlay: [wwclient]
+  n12:
+    image name: rocky-mixed
+    kernel:
+      version: 6.12.0-1
+    system overlay: [wwclient]`)
 
 	findings := wwclientArchCheck(conf, all)
 	require.Len(t, findings, 2)
 
 	assert.Equal(t, Error, findings[0].Severity)
 	assert.Equal(t, "wwclient in overlay wwclient is x86_64, but the node's kernel is aarch64, so wwclient fails to run: assign the wwclient.aarch64 overlay instead of wwclient", findings[0].Message)
-	assert.Equal(t, []string{"n1", "n2", "n8", "n9"}, findings[0].Nodes,
+	assert.Equal(t, []string{"n1", "n12", "n2", "n8", "n9"}, findings[0].Nodes,
 		"profile overlays count; the last overlay with wwclient wins (n3); a missing overlay is skipped (n8); "+
 			"a node with the same mismatch in system and runtime overlays is listed once (n9); "+
-			"a non-regular wwclient in a later overlay shadows an earlier one (n10)")
+			"a non-regular wwclient in a later overlay shadows an earlier one (n10); "+
+			"nodes on one image with different kernel versions are checked against their own kernels (n11, n12)")
 
 	assert.Equal(t, Error, findings[1].Severity)
 	assert.Contains(t, findings[1].Message, "kernel is riscv64")
