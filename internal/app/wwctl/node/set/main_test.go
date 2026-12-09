@@ -3,6 +3,7 @@ package set
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,10 +14,11 @@ import (
 
 func Test_Node_Set(t *testing.T) {
 	tests := map[string]struct {
-		args    []string
-		wantErr bool
-		inDB    string
-		outDB   string
+		args        []string
+		wantErr     bool
+		inDB        string
+		outDB       string
+		imageSource string
 	}{
 		"--profile=foo": {
 			args:    []string{"--profile=foo", "n01"},
@@ -283,8 +285,9 @@ nodes:
   n01: {}`,
 		},
 		"deprecated aliases": {
-			args:    []string{"--container=img", "--wwinit=sys", "--runtime=rt", "n01"},
-			wantErr: false,
+			args:        []string{"--container=img", "--wwinit=sys", "--runtime=rt", "n01"},
+			wantErr:     false,
+			imageSource: "img",
 			inDB: `
 nodeprofiles: {}
 nodes:
@@ -956,6 +959,9 @@ nodes:
 			env := testenv.New(t)
 			defer env.RemoveAll()
 			env.WriteFile("etc/warewulf/nodes.conf", tt.inDB)
+			if tt.imageSource != "" {
+				env.MkdirAll(filepath.Join(testenv.WWChrootdir, tt.imageSource, "rootfs"))
+			}
 			warewulfd.SetNoDaemon()
 
 			baseCmd := GetCommand()
@@ -972,6 +978,30 @@ nodes:
 				content := env.ReadFile("etc/warewulf/nodes.conf")
 				assert.YAMLEq(t, tt.outDB, content)
 			}
+		})
+	}
+}
+
+func Test_Node_Set_Rejects_Missing_Image(t *testing.T) {
+	const config = `nodeprofiles: {}
+nodes:
+  n01:
+    image name: rockylinux-9
+`
+	for _, flag := range []string{"--image", "-C"} {
+		t.Run(flag, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("etc/warewulf/nodes.conf", config)
+			warewulfd.SetNoDaemon()
+
+			cmd := GetCommand()
+			cmd.SetArgs([]string{"n01", flag, "missing-image", "--yes"})
+			buf := new(bytes.Buffer)
+			cmd.SetOut(buf)
+			cmd.SetErr(buf)
+			assert.EqualError(t, cmd.Execute(), `image "missing-image" does not exist`)
+			assert.Equal(t, config, env.ReadFile("etc/warewulf/nodes.conf"))
 		})
 	}
 }

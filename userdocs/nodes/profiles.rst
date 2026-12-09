@@ -76,6 +76,9 @@ make sense anywhere but a node (e.g., ``--hwaddr`` and ``--ipaddr``).
      --image=rockylinux-9 \
      --netmask=255.255.255.0
 
+When assigning an image with ``--image``, the image must already exist in
+Warewulf. A missing image causes the command to exit before saving changes.
+
 Un-setting Profile Fields
 -------------------------
 

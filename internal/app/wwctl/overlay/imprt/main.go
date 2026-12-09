@@ -56,13 +56,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		parent := filepath.Dir(overlay_.File(dest))
 		if _, err = os.Stat(parent); os.IsNotExist(err) {
 			wwlog.Debug("Create dir: %s", parent)
-			srcInfo, err := os.Stat(source)
-			if err != nil {
-				return fmt.Errorf("could not retrieve the stat for file: %w", err)
-			}
-			mode := srcInfo.Mode()
-			mode |= ((mode & 0444) >> 2) // add execute permission wherever srcInfo has read
-			err = os.MkdirAll(parent, mode)
+			err = os.MkdirAll(parent, 0o755)
 			if err != nil {
 				return fmt.Errorf("could not create parent dir: %s: %w", parent, err)
 			}

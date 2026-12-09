@@ -93,6 +93,9 @@ Setting Node Fields
 Node fields are set using the ``wwctl node set`` command. A list of all
 available fields is available with ``wwctl node set --help``.
 
+When assigning an image with ``--image``, the image must already exist in
+Warewulf. A missing image causes the command to exit before saving changes.
+
 You can also edit nodes as YAML data in an interactive editor using ``wwctl node
 edit``.
 
