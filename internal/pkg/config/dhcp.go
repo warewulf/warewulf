@@ -27,8 +27,11 @@ type DHCPConf struct {
 	Overlays OverlayList `yaml:"overlays,omitempty"`
 }
 
+// RADefault is the dhcp:ra value used when it is unset or unknown.
+const RADefault = "warewulf"
+
 // RAValues are the values dhcp:ra accepts, besides unset.
-var RAValues = []string{"warewulf", "warewulf-no-default-route", "upstream"}
+var RAValues = []string{RADefault, "warewulf-no-default-route", "upstream"}
 
 func (conf DHCPConf) Enabled() bool {
 	return util.BoolP(conf.EnabledP)

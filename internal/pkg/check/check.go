@@ -93,7 +93,7 @@ func tpmCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
 }
 
 // raCheck reports an unknown dhcp:ra value, which dnsmasq treats as
-// "warewulf".
+// warewulfconf.RADefault.
 func raCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
 	if conf.DHCP == nil {
 		return nil
@@ -105,6 +105,6 @@ func raCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
 	return []Finding{{
 		Severity: Error,
 		Message: fmt.Sprintf("unknown dhcp:ra value %q in warewulf.conf (one of %s); it is treated as %q",
-			ra, strings.Join(warewulfconf.RAValues, ", "), warewulfconf.RAValues[0]),
+			ra, strings.Join(warewulfconf.RAValues, ", "), warewulfconf.RADefault),
 	}}
 }
