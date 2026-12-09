@@ -15,8 +15,8 @@ import (
 // for the DOS, PE, arm64 Image and x86 boot headers.
 const headerSize = 4096
 
-// Arch returns the CPU architecture the kernel is built for, named as
-// `uname -m` names it (e.g. x86_64, aarch64). It reads the kernel's arm64
+// Arch returns the CPU architecture the kernel is built for, named as ELFArch
+// names it (e.g. x86_64, aarch64). It reads the kernel's arm64
 // Image header, EFI stub (PE) header, x86 boot header or ELF header,
 // gunzipping a gzip-compressed kernel first.
 func (kernel *Kernel) Arch() (string, error) {
@@ -88,14 +88,15 @@ var peArch = map[uint16]string{
 	0x8664: "x86_64",
 	0xaa64: "aarch64",
 	0x014c: "i686",
-	0x01c2: "armv7hl",
-	0x01c4: "armv7hl",
+	0x01c2: "arm",
+	0x01c4: "arm",
 	0x5064: "riscv64",
 	0x6264: "loongarch64",
 }
 
 // ELFArch names an ELF machine type, with its byte order, as `uname -m`
-// names it.
+// names it. 32-bit ARM is "arm": `uname -m` includes the ARM version
+// (armv6l, armv7l, ...), which the machine type doesn't record.
 func ELFArch(m elf.Machine, data elf.Data) string {
 	switch m {
 	case elf.EM_PPC64:
@@ -110,7 +111,7 @@ func ELFArch(m elf.Machine, data elf.Data) string {
 	case elf.EM_386:
 		return "i686"
 	case elf.EM_ARM:
-		return "armv7hl"
+		return "arm"
 	case elf.EM_RISCV:
 		return "riscv64"
 	case elf.EM_S390:

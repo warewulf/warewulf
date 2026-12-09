@@ -72,6 +72,7 @@ func Test_readArch(t *testing.T) {
 		"x86_64 EFI stub":         {peKernel(0x8664), "x86_64"},
 		"aarch64 EFI zboot":       {peKernel(0xaa64), "aarch64"},
 		"riscv64 EFI stub":        {peKernel(0x5064), "riscv64"},
+		"arm EFI stub":            {peKernel(0x01c2), "arm"},
 		"arm64 Image":             {arm64Image(), "aarch64"},
 		"gzipped arm64 Image":     {gzipped(t, arm64Image()), "aarch64"},
 		"x86_64 bzImage":          {bzImage(1), "x86_64"},
@@ -79,6 +80,7 @@ func Test_readArch(t *testing.T) {
 		"ppc64le vmlinux":         {elfKernel(elf.EM_PPC64, elf.ELFDATA2LSB), "ppc64le"},
 		"ppc64 vmlinux":           {elfKernel(elf.EM_PPC64, elf.ELFDATA2MSB), "ppc64"},
 		"s390x vmlinux":           {elfKernel(elf.EM_S390, elf.ELFDATA2MSB), "s390x"},
+		"arm vmlinux":             {elfKernel(elf.EM_ARM, elf.ELFDATA2LSB), "arm"},
 		"gzipped x86_64 EFI stub": {gzipped(t, peKernel(0x8664)), "x86_64"},
 	}
 	for name, tt := range tests {
