@@ -11,13 +11,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
-// servableIpxeFile returns the path of the configured iPXE binary (relative
-// to the iPXE source directory) that is requested under the given efiboot
-// path, and whether such a binary exists. The efiboot path must match the
-// configured value in full, so binaries with the same file name in different
-// directories (e.g. x86_64-efi/snponly.efi and arm64-efi/snponly.efi) are
-// told apart. Only relative-path values of TFTP.IpxeBinaries are servable
-// over HTTP; absolute-path values and unknown paths are not.
+// Matched in full so same-named binaries for different arches stay apart.
 func servableIpxeFile(conf *warewulfconf.WarewulfYaml, efifile string) (string, bool) {
 	if efifile == "" {
 		return "", false
@@ -40,8 +34,6 @@ func HandleEfiBoot(w http.ResponseWriter, req *http.Request) {
 		return // response already written
 	}
 
-	// iPXE binaries are the same for every node and are served from the iPXE
-	// source directory without node identification.
 	if ipxeFile, ok := servableIpxeFile(ctx.conf, ctx.rinfo.efifile); ok {
 		stageFile := path.Join(ctx.conf.Paths.Ipxesource, ipxeFile)
 		sendResponse(w, req, ctx.conf.Paths.Ipxesource, stageFile, nil, ctx)

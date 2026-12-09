@@ -56,9 +56,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		return nil, fmt.Errorf("non-privileged port")
 	}
 
-	// Anonymous requests (only reachable for the iPXE carve-out, where no
-	// node identification is required) must not trigger node lookup or
-	// discovery.
+	// An anonymous iPXE download must not discover a node.
 	var remoteNode node.Node
 	if rinfo.hwaddr == "" {
 		remoteNode = node.EmptyNode()
@@ -72,8 +70,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		}
 	}
 
-	// /efiboot/ files need no asset key: firmware cannot send one, and the
-	// same boot files sit unprotected on a node's EFI partition.
+	// Firmware cannot send an asset key, and EFI boot files are not secret.
 	efiboot := rinfo.stage == "efiboot"
 
 	if !efiboot && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
@@ -207,8 +204,6 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		}
 	}
 	if ret.hwaddr == "" {
-		// iPXE binaries are served without node identification; every other
-		// efiboot file and stage requires an identified client.
 		_, ok := servableIpxeFile(warewulfconf.Get(), ret.efifile)
 		if ret.stage != "efiboot" || !ok {
 			return ret, errors.New("unable to determine wwid: " + req.URL.RawQuery)

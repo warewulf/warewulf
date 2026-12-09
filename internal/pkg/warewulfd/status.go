@@ -62,9 +62,6 @@ func LoadNodeStatus() error {
 	return nil
 }
 
-// updateStatus records n in the node status database. Requests from
-// unidentified clients (no node name), such as anonymous iPXE binary
-// downloads, are not recorded.
 func updateStatus(n *NodeStatus) {
 	if n.NodeName == "" {
 		return
