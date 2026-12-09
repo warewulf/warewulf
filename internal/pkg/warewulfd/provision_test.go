@@ -6,11 +6,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 )
 
@@ -28,6 +31,62 @@ var provisionSendTests = []struct {
 	{"find initramfs", "/provision/00:00:00:ff:ff:ff?stage=initramfs", "", 200, "10.10.10.10:9873"},
 	{"ipxe test with NetDevs, KernelVersion, and Authority", "/provision/00:00:00:00:00:ff?stage=ipxe", "1.1.1 ifname=net:00:00:00:00:00:ff  10.10.0.1 fd00:10::1 10.10.0.1:9873", 200, "10.10.10.12:9873"},
 	{"ipxe ipv6", "/provision/00:00:00:00:00:ff?stage=ipxe", "1.1.1 ifname=net:00:00:00:00:00:ff  10.10.0.1 fd00:10::1 [fd00:10::1]:9873", 200, "[fd00:10::10:12]:9873"},
+}
+
+func TestDracutRootArgument(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.ImportFile("etc/warewulf/nodes.conf", "../../../etc/nodes.conf")
+	env.ImportFile("etc/warewulf/ipxe/default.ipxe", "../../../etc/ipxe/default.ipxe")
+	env.ImportFile("etc/warewulf/grub/grub.cfg.ww", "../../../etc/grub/grub.cfg.ww")
+
+	const hwaddr = "00:00:00:00:00:01"
+	registry, err := node.New()
+	require.NoError(t, err)
+	n, err := registry.AddNode("n1")
+	require.NoError(t, err)
+	n.ImageName = "test"
+	n.NetDevs["default"] = &node.NetDev{Hwaddr: hwaddr}
+
+	render := func(t *testing.T, stage string, handler http.HandlerFunc) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest(http.MethodGet, "/"+stage+"/"+hwaddr, nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		return w.Body.String()
+	}
+
+	const customRoot = "root=wwinit:initramfs"
+	for _, tt := range []struct {
+		name       string
+		profiles   []string
+		root       string
+		kernelArgs []string
+		want       string
+	}{
+		{"default profile", []string{"default"}, "", nil, "root=wwinit"},
+		{"explicit initramfs", nil, "initramfs", nil, "root=wwinit"},
+		{"custom kernel argument", nil, "initramfs", []string{customRoot}, "root=wwinit"},
+		{"disk root", nil, "/dev/vda1", nil, "root=wwinit:/dev/vda1"},
+		{"unset root", nil, "", nil, "root=wwinit:tmpfs"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			n.Profiles = tt.profiles
+			n.Root = tt.root
+			n.Kernel = &node.KernelConf{Args: tt.kernelArgs}
+			require.NoError(t, registry.Persist())
+			require.NoError(t, LoadNodeDB())
+
+			ipxe := render(t, "ipxe", HandleIpxe)
+			grub := render(t, "grub", HandleGrub)
+			assert.Equal(t, 2, strings.Count(ipxe, "set dracut_wwinit "+tt.want+" "))
+			assert.Contains(t, grub, `wwinit_args="`+tt.want+" ")
+			if len(tt.kernelArgs) > 0 {
+				assert.Contains(t, ipxe, "${dracut_wwinit} wwid="+hwaddr+" "+customRoot+" ")
+				assert.Contains(t, grub, "wwid=${net_default_mac} "+customRoot+" $net_args $wwinit_args")
+			}
+		})
+	}
 }
 
 func Test_ProvisionSend(t *testing.T) {
