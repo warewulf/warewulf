@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 )
@@ -93,4 +95,47 @@ nodes:
 			}
 		})
 	}
+}
+
+func TestImportValidatesBeforeConfirmation(t *testing.T) {
+	const path = "etc/warewulf/nodes.conf"
+	const original = "# retain this comment\nnodes: {n1: {}}\n"
+	for _, tc := range []struct {
+		name   string
+		record *node.Node
+		field  string
+	}{
+		{"missing definition", nil, "missing definition"},
+		{"invalid numeric field", &node.Node{Profile: node.Profile{NetDevs: map[string]*node.NetDev{"eth0": {MTU: "+1500"}}}}, `invalid mtu "+1500"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile(path, original)
+			incoming := map[string]*node.Node{"n1": {}, "n2": tc.record}
+			err := importNodes(incoming, func(string) bool {
+				t.Fatal("invalid import prompted for confirmation")
+				return false
+			})
+			require.ErrorContains(t, err, tc.field)
+			assert.ErrorContains(t, err, "n2")
+			assert.Equal(t, original, env.ReadFile(path))
+		})
+	}
+}
+
+func TestImportPreservesChangesMadeDuringConfirmation(t *testing.T) {
+	const path = "etc/warewulf/nodes.conf"
+	const newer = "# edited during confirmation\nnodes: {n1: {}, another: {}}\n"
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.WriteFile(path, "nodes: {n1: {}}\n")
+
+	incoming := map[string]*node.Node{"n1": {Profile: node.Profile{Comment: "imported"}}}
+	err := importNodes(incoming, func(string) bool {
+		env.WriteFile(path, newer)
+		return true
+	})
+	require.ErrorContains(t, err, "changed during confirmation")
+	assert.Equal(t, newer, env.ReadFile(path))
 }

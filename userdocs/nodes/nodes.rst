@@ -99,17 +99,23 @@ Warewulf. A missing image causes the command to exit before saving changes.
 You can also edit nodes as YAML data in an interactive editor using ``wwctl node
 edit``.
 
-When setting a partition number, size or start offset, a network MTU, or an
-IPv6 prefix length, enter a non-negative decimal integer. IPv6 prefix lengths
-range from 0 to 128. Partition sizes and start offsets are in MiB. For a
-20 GiB partition, use ``--partsize 20480``. A value with a unit suffix, such
-as ``20G``, causes an error.
+For partition sizes and start offsets, network MTUs, and IPv6 prefix lengths,
+enter ``0`` or decimal digits starting with 1 through 9. For example, use
+``--partsize 20480`` for a 20 GiB partition. Values such as ``20G``, ``+20480``,
+and ``020480`` cause an error. Sizes and start offsets are in MiB. IPv6 prefix
+lengths range from 0 to 128. Partition numbers also accept a leading plus sign
+and leading zeros, so ``--partnumber +02`` means partition 2.
 
-The same checks apply to profiles. YAML edits and imports check values that
-are new or changed on each node or profile. If a value fails validation, the
-whole command fails before saving. You can still change other fields on a node
-or profile with an invalid value from an earlier version. To repair that
-value, correct it where it is defined or unset the field to allow inheritance.
+The same rules apply to nodes and profiles. ``wwctl`` checks each numeric
+value supplied by a flag. YAML edits and imports check values that differ
+from those already stored on the same node or profile. You can still change
+other fields on a node or profile that contains an older invalid value.
+Correct that value where it is defined or unset the field to allow inheritance.
+
+In a terminal, ``node edit`` and ``profile edit`` offer to reopen the edited
+YAML if a numeric value fails validation. Declining the retry discards the
+entire edit. With non-interactive input, the command returns the validation
+error immediately.
 
 List values
 -----------
@@ -261,7 +267,10 @@ Importing Nodes From a File
 ===========================
 
 You can import nodes into Warewulf by using the ``wwctl node import`` command.
-The file used must be in YAML format.
+The file used must be in YAML format. Numeric validation runs before the
+confirmation prompt. An invalid value in any node aborts the entire import.
+If ``nodes.conf`` changes while you are confirming, rerun the import against
+the updated configuration.
 
 .. warning::
    Importing a node configuration will fully overwrite the existing settings, 

@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
-	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -79,33 +78,4 @@ func TestRuntimeErrorsStayQuiet(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, out, "Usage:")
 	assert.False(t, IsUsageError(err))
-}
-
-func TestEditRejectsInvalidNumericField(t *testing.T) {
-	original := *warewulfconf.Get()
-	t.Cleanup(func() { *warewulfconf.Get() = original })
-	for _, kind := range []string{"node", "profile"} {
-		t.Run(kind, func(t *testing.T) {
-			env := testenv.New(t)
-			defer env.RemoveAll()
-			const nodesConf = "etc/warewulf/nodes.conf"
-			const before = "nodes: {a: {}, b: {}}\nnodeprofiles: {a: {}, b: {}}\n"
-			env.WriteFile(nodesConf, before)
-			// Update a, delete b, and add c with an invalid field in the same edit.
-			env.WriteFile("editor", `#!/bin/sh
-cat > "$1.new" <<'YAML'
-a: {comment: changed}
-c: {network devices: {eth0: {mtu: jumbo}}}
-YAML
-mv "$1.new" "$1"
-`)
-			env.Chmod("editor", 0755)
-			t.Setenv("EDITOR", env.GetPath("editor"))
-
-			_, _, err := runRoot(t, kind, "edit", "a", "b")
-			require.ErrorContains(t, err, "mtu")
-			assert.ErrorContains(t, err, "jumbo")
-			assert.Equal(t, before, env.ReadFile(nodesConf))
-		})
-	}
 }

@@ -79,10 +79,18 @@ func validateUint(owner reflect.Type, field reflect.StructField, value string) e
 		maximum = net.IPv6len * 8
 	}
 
-	// Atoi in the disk and IPv6 consumers accepts a leading plus and
-	// leading zeros. Keep the original spelling in nodes.conf.
-	n, err := strconv.ParseUint(strings.TrimPrefix(value, "+"), 10, strconv.IntSize)
 	name, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+	digits := value
+	if owner == reflect.TypeFor[Partition]() && field.Name == "Number" {
+		// Partition numbers are parsed by Atoi before use.
+		digits = strings.TrimPrefix(value, "+")
+	} else if value[0] == '+' || (value[0] == '0' && len(value) > 1) {
+		// sfdisk and network tools receive these fields verbatim and can
+		// interpret a leading zero as octal or a plus as an operator.
+		return fmt.Errorf("invalid %s %q: use decimal digits without a sign or leading zeros", name, value)
+	}
+
+	n, err := strconv.ParseUint(digits, 10, strconv.IntSize)
 	if errors.Is(err, strconv.ErrRange) || n > maximum {
 		return fmt.Errorf("invalid %s %q: exceeds maximum %d", name, value, maximum)
 	}

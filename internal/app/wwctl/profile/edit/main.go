@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/warewulf/warewulf/internal/app/wwctl/editor"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
@@ -19,11 +20,11 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("can not write to config: exiting")
 	}
 
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		editor = "/bin/vi"
+	editorPath := os.Getenv("EDITOR")
+	if editorPath == "" {
+		editorPath = "/bin/vi"
 	}
-	wwlog.Debug("using editor: %s", editor)
+	wwlog.Debug("using editor: %s", editorPath)
 
 	registry, regErr := node.New()
 	if regErr != nil {
@@ -72,7 +73,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	for {
-		if err := util.ExecInteractive(editor, tempFile.Name()); err != nil {
+		if err := util.ExecInteractive(editorPath, tempFile.Name()); err != nil {
 			return fmt.Errorf("editor process exited with non-zero code: %w", err)
 		}
 
@@ -92,6 +93,13 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				return err
 			}
 
+			if err := editor.ValidateChanges("profile", editProfiles, registry.NodeProfiles); err != nil {
+				if editor.Retry(err) {
+					continue
+				}
+				return err
+			}
+
 			var added, deleted, updated int
 			for profileID := range origProfiles {
 				if editProfile, ok := editProfiles[profileID]; !ok || editProfile == nil {
@@ -101,8 +109,8 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				}
 			}
 			for profileID, edited := range editProfiles {
-				if err := node.ValidateNumericFields(edited, registry.NodeProfiles[profileID]); err != nil {
-					return fmt.Errorf("profile %q: %w", profileID, err)
+				if edited == nil {
+					continue
 				}
 				if _, ok := origProfiles[profileID]; !ok {
 					wwlog.Verbose("add profile: %s", profileID)
