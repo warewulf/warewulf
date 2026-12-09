@@ -84,6 +84,18 @@ dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}
 			log: strings.Replace(dnsmasq_hosts, dnsmasq_bios_boot, "", 1),
 		},
 		{
+			name: "dnsmasq:ww4-hosts.conf(ra-warewulf)",
+			conf: "warewulf.conf.ra-warewulf",
+			args: []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			log:  dnsmasq_hosts,
+		},
+		{
+			name: "dnsmasq:ww4-hosts.conf(ra-unknown is treated as warewulf)",
+			conf: "warewulf.conf.ra-unknown",
+			args: []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			log:  dnsmasq_hosts,
+		},
+		{
 			name: "dnsmasq:ww4-hosts.conf(ra-no-default-route)",
 			conf: "warewulf.conf.ra-no-default-route",
 			args: []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
