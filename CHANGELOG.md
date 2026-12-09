@@ -113,6 +113,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - Two-stage boot now finds the initramfs when its distribution tag contains
   a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
+- Two-stage boots with the default `initramfs` root use `root=wwinit` again
+  for compatibility with older `warewulf-dracut` images. #2099
 
 - IPv4 PXE can serve x86_64 and aarch64 shim and GRUB binaries installed on
   the same server. aarch64 clients load `warewulf/aarch64/shim.efi` with
