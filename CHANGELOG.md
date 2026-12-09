@@ -297,6 +297,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   naming a bond network device by its `hwaddr`, which could give the bond
   member with the same MAC address the bond's name instead of its own. #2049
   #2431
+- Two-stage boot passes `root=wwinit` again when the node's root is
+  `initramfs`, the default, so images built with `warewulf-dracut` v4.6.1 or
+  earlier boot again. #2099 #2408
 
 ## v4.7.2, 2026-11-01
 
