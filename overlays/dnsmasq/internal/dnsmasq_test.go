@@ -228,7 +228,8 @@ dhcp-no-override
 
 # IPv6 routing announcements
 enable-ra
-# router lifetime 0: advertise prefixes, but not as the default router
+# interval 0 (dnsmasq's default) and router lifetime 0: advertise
+# prefixes, but not as the default router
 ra-param=*,0,0
 
 # IPv6 matching (client-arch=61)
@@ -272,6 +273,7 @@ dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}
 dhcp-no-override
 
 # IPv6 routing announcements
+# router advertisements come from the upstream router (dhcp:ra: upstream)
 
 # IPv6 matching (client-arch=61)
 dhcp-match=set:x86PC,option6:61,0007   # EFI x86-64
@@ -314,6 +316,7 @@ dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}
 dhcp-no-override
 
 # IPv6 routing announcements
+# router advertisements come from the upstream router (dhcp:ra: upstream)
 
 # IPv6 matching (client-arch=61)
 dhcp-match=set:x86PC,option6:61,0007   # EFI x86-64

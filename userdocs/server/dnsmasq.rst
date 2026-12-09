@@ -94,8 +94,9 @@ lead to unexpected client addressing and routing. The ``dhcp:ra`` setting in
   default gateway, while the RAs still carry the M or O flag that iPXE needs
   before it starts DHCPv6.
 - ``upstream``: Warewulf sends no RAs. The upstream router must set the M flag
-  (when ``range6 start``/``range6 end`` are configured) or the O flag
-  (otherwise) in its RAs, or iPXE never requests DHCPv6 and boot fails with
-  ``Nothing to boot: No such file or directory``.
+  (when ``range6 start``/``range6 end`` are configured, or ``dhcp:template``
+  is ``static`` and nodes have IPv6 addresses) or the O flag (otherwise) in
+  its RAs, or iPXE never requests DHCPv6 and boot fails with ``Nothing to
+  boot: No such file or directory``.
 
 See :ref:`the configuration reference <server-configuration>` for details.

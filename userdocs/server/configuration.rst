@@ -200,9 +200,11 @@ DHCP service.
   - ``upstream``: Warewulf sends no Router Advertisements; the upstream router
     must provide them. iPXE only starts DHCPv6 when the RA it receives has the
     M (managed) or O (other configuration) flag set: the upstream router's RAs
-    must set M when ``range6 start``/``range6 end`` are configured (stateful
-    DHCPv6), or O otherwise (stateless DHCPv6), or iPXE never requests DHCPv6
-    and boot fails with ``Nothing to boot: No such file or directory``.
+    must set M when DHCPv6 assigns addresses (stateful DHCPv6: ``range6
+    start``/``range6 end`` are configured, or ``dhcp:template`` is ``static``
+    and nodes have IPv6 addresses), or O otherwise (stateless DHCPv6), or iPXE
+    never requests DHCPv6 and boot fails with ``Nothing to boot: No such file
+    or directory``.
 
   An unknown value is treated as ``warewulf``, and ``wwctl check`` reports it
   as an error.

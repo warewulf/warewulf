@@ -41,10 +41,13 @@ tftp-root={{ $.Tftp.TftpRoot }}
 {{- if .Ipv6 }}
 
 # IPv6 routing announcements
-{{- if ne $.Dhcp.RA "upstream" }}
+{{- if eq $.Dhcp.RA "upstream" }}
+# router advertisements come from the upstream router (dhcp:ra: upstream)
+{{- else }}
 enable-ra
 {{- if eq $.Dhcp.RA "warewulf-no-default-route" }}
-# router lifetime 0: advertise prefixes, but not as the default router
+# interval 0 (dnsmasq's default) and router lifetime 0: advertise
+# prefixes, but not as the default router
 ra-param=*,0,0
 {{- end }}
 {{- end }}
