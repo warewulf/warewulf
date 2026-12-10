@@ -104,7 +104,7 @@ func getNodeByID() usecase.Interactor {
 			return err
 		} else {
 			if node_, err := registry.GetNode(input.ID); err != nil {
-				return status.Wrap(fmt.Errorf("node not found: %v (%v)", input.ID, err), status.NotFound)
+				return status.Wrap(fmt.Errorf("node not found: %v (%w)", input.ID, err), status.NotFound)
 			} else {
 				*output = node_
 				return nil
@@ -154,7 +154,7 @@ func getNodeFields() usecase.Interactor {
 			return err
 		} else {
 			if n, fields, err := registry.MergeNode(input.ID); err != nil {
-				return status.Wrap(fmt.Errorf("node not found: %v (%v)", input.ID, err), status.NotFound)
+				return status.Wrap(fmt.Errorf("node not found: %v (%w)", input.ID, err), status.NotFound)
 			} else {
 				*output = fields.List(n)
 				return nil

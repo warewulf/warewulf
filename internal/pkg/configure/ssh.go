@@ -27,7 +27,7 @@ func SSH(keyTypes ...string) error {
 
 		err := os.MkdirAll(path.Join(conf.Paths.Sysconfdir, "warewulf/keys"), 0755)
 		if err != nil {
-			return fmt.Errorf("could not create base directory: %s", err)
+			return fmt.Errorf("could not create base directory: %w", err)
 		}
 
 		for _, k := range keyTypes {
@@ -50,7 +50,7 @@ func SSH(keyTypes ...string) error {
 
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
-		return fmt.Errorf("could not obtain the user's home directory: %s", err)
+		return fmt.Errorf("could not obtain the user's home directory: %w", err)
 	}
 
 	authorizedKeys := path.Join(homeDir, "/.ssh/authorized_keys")

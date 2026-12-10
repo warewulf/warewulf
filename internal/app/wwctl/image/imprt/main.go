@@ -89,18 +89,18 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		if util.IsFile(source) && !filepath.IsAbs(source) {
 			source, err = filepath.Abs(source)
 			if err != nil {
-				return fmt.Errorf("when resolving absolute path of %s, err: %v", source, err)
+				return fmt.Errorf("when resolving absolute path of %s, err: %w", source, err)
 			}
 		}
 		err = image.ImportDocker(source, name, sCtx)
 		if err != nil {
 			_ = image.DeleteSource(name)
-			return fmt.Errorf("could not import image: %s", err.Error())
+			return fmt.Errorf("could not import image: %w", err)
 		}
 	} else if util.IsDir(source) {
 		if err := image.ImportDirectory(source, name); err != nil {
 			_ = image.DeleteSource(name)
-			return fmt.Errorf("could not import image: %s", err.Error())
+			return fmt.Errorf("could not import image: %w", err)
 		}
 	} else {
 		return fmt.Errorf("invalid dir or uri: %s", source)
@@ -115,7 +115,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	if SetBuild {
 		wwlog.Info("Building image: %s", name)
 		if err := image.Build(name, true); err != nil {
-			return fmt.Errorf("could not build image %s: %s", name, err.Error())
+			return fmt.Errorf("could not build image %s: %w", name, err)
 		}
 	}
 	return nil

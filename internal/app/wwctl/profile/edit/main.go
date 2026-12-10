@@ -39,7 +39,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 	tempFile, tempErr := os.CreateTemp(os.TempDir(), "ww4ProfileEdit*.yaml")
 	if tempErr != nil {
-		return fmt.Errorf("could not create temp file: %s", tempErr)
+		return fmt.Errorf("could not create temp file: %w", tempErr)
 	}
 	defer func() { _ = os.Remove(tempFile.Name()) }()
 

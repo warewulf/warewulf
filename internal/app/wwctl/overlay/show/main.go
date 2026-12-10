@@ -18,7 +18,7 @@ import (
 func hostNode() (node.Node, error) {
 	hostName, err := os.Hostname()
 	if err != nil {
-		return node.Node{}, fmt.Errorf("could not get host name: %s", err)
+		return node.Node{}, fmt.Errorf("could not get host name: %w", err)
 	}
 	return node.NewNode(hostName), nil
 }

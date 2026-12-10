@@ -2,6 +2,7 @@ package image
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -52,4 +53,11 @@ func Test_ImportImageDir(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetSystemContextInvalidNoHTTPS(t *testing.T) {
+	t.Setenv("WAREWULF_OCI_NOHTTPS", "invalid")
+	_, err := GetSystemContext(false, "", "", "")
+	assert.ErrorIs(t, err, strconv.ErrSyntax)
+	assert.EqualError(t, err, `while parsing insecure http option: strconv.ParseBool: parsing "invalid": invalid syntax`)
 }

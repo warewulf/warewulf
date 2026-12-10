@@ -18,19 +18,19 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 	nodeDB, err := node.New()
 	if err != nil {
-		return fmt.Errorf("failed to open node database: %s", err)
+		return fmt.Errorf("failed to open node database: %w", err)
 	}
 
 	profiles, err := nodeDB.FindAllProfiles()
 	if err != nil {
-		return fmt.Errorf("could not load all profiles: %s", err)
+		return fmt.Errorf("could not load all profiles: %w", err)
 	}
 	for _, r := range args {
 		for _, p := range profiles {
 			if p.Id() == r {
 				nodes, err := nodeDB.FindAllNodes()
 				if err != nil {
-					return fmt.Errorf("could not load all nodes: %s", err)
+					return fmt.Errorf("could not load all nodes: %w", err)
 				}
 				for _, n := range nodes {
 					for i, np := range n.Profiles {

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"encoding/asn1"
 	"encoding/hex"
 	"testing"
 
@@ -158,6 +159,14 @@ func TestVerifyEvidenceRejects(t *testing.T) {
 			assert.Equal(t, tt.code, tpm.CodeOf(err), "error: %v", err)
 		})
 	}
+}
+
+func TestVerifyEvidenceInvalidEKError(t *testing.T) {
+	_, err := tpm.VerifyEvidence(&tpm.Evidence{EKPub: []byte("x")}, nil, nil)
+	assert.Equal(t, tpm.CodeBadEvidence, tpm.CodeOf(err))
+	var syntaxErr asn1.SyntaxError
+	require.ErrorAs(t, err, &syntaxErr)
+	assert.EqualError(t, err, "bad_evidence: parsing EK public key: "+syntaxErr.Error())
 }
 
 // The quote must cover every PCR the node reports. go-attestation checks only

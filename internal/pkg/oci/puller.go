@@ -91,7 +91,7 @@ func getReference(uri string) (types.ImageReference, error) {
 func (p *puller) GenerateID(ctx context.Context, uri string) (string, error) {
 	ref, err := getReference(uri)
 	if err != nil {
-		return "", fmt.Errorf("unable to parse uri: %v", err)
+		return "", fmt.Errorf("unable to parse uri: %w", err)
 	}
 
 	src, err := ref.NewImageSource(ctx, p.sysCtx)
@@ -111,19 +111,19 @@ func (p *puller) GenerateID(ctx context.Context, uri string) (string, error) {
 func (p *puller) Pull(ctx context.Context, uri, dst string) (err error) {
 	srcRef, err := getReference(uri)
 	if err != nil {
-		return fmt.Errorf("unable to parse uri: %v", err)
+		return fmt.Errorf("unable to parse uri: %w", err)
 	}
 
 	cacheRef, err := layout.ParseReference(p.blobCachePath + ":" + p.id)
 	if err != nil {
-		return fmt.Errorf("unable to generate local oci reference: %v", err)
+		return fmt.Errorf("unable to generate local oci reference: %w", err)
 	}
 
 	// Create a wide open oci image signature policy
 	policy := &signature.Policy{Default: []signature.PolicyRequirement{signature.NewPRInsecureAcceptAnything()}}
 	policyCtx, err := signature.NewPolicyContext(policy)
 	if err != nil {
-		return fmt.Errorf("unable to create policy context: %v", err)
+		return fmt.Errorf("unable to create policy context: %w", err)
 	}
 
 	// copy to cache location
@@ -150,7 +150,7 @@ func (p *puller) Pull(ctx context.Context, uri, dst string) (err error) {
 	// create an oci bundle our tmpdir to avoid issues with umoci.UnpackRootfs()
 	tmpRef, err := layout.ParseReference(tmpDir + ":" + "tmp")
 	if err != nil {
-		return fmt.Errorf("unable to generate local oci reference: %v", err)
+		return fmt.Errorf("unable to generate local oci reference: %w", err)
 	}
 
 	// copy to temporary location
@@ -171,18 +171,18 @@ func (p *puller) Pull(ctx context.Context, uri, dst string) (err error) {
 
 	var manifest imgSpecs.Manifest
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
-		return fmt.Errorf("unable to unmarshall mafinest json: %v", err)
+		return fmt.Errorf("unable to unmarshall mafinest json: %w", err)
 	}
 
 	eng, err := umoci.OpenLayout(tmpDir)
 	if err != nil {
-		return fmt.Errorf("unable to open oci layout: %v", err)
+		return fmt.Errorf("unable to open oci layout: %w", err)
 	}
 
 	var uo layer.UnpackOptions
 	err = layer.UnpackRootfs(ctx, eng, dst, manifest, &uo)
 	if err != nil {
-		return fmt.Errorf("unable to unpack rootfs: %v", err)
+		return fmt.Errorf("unable to unpack rootfs: %w", err)
 	}
 
 	return nil

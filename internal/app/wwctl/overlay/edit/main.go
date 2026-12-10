@@ -49,7 +49,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	tempFile, tempFileErr := os.CreateTemp("", "ww-overlay-edit-")
 	if tempFileErr != nil {
-		return fmt.Errorf("unable to create temporary file for editing: %s", tempFileErr)
+		return fmt.Errorf("unable to create temporary file for editing: %w", tempFileErr)
 	}
 	defer func() { _ = os.Remove(tempFile.Name()) }()
 	wwlog.Debug("Using temporary file %s", tempFile.Name())
@@ -57,15 +57,15 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	if util.IsFile(overlayFile) {
 		originalFile, openErr := os.Open(overlayFile)
 		if openErr != nil {
-			return fmt.Errorf("unable to open %s: %s", overlayFile, openErr)
+			return fmt.Errorf("unable to open %s: %w", overlayFile, openErr)
 		}
 		if _, err := io.Copy(tempFile, originalFile); err != nil {
-			return fmt.Errorf("unable to copy %s to %s for editing: %s", originalFile.Name(), tempFile.Name(), err)
+			return fmt.Errorf("unable to copy %s to %s for editing: %w", originalFile.Name(), tempFile.Name(), err)
 		}
 		_ = originalFile.Close()
 	} else if filepath.Ext(overlayFile) == ".ww" {
 		if _, err := tempFile.Write([]byte(initialTemplate)); err != nil {
-			return fmt.Errorf("unable to write to %s: %s", tempFile.Name(), err)
+			return fmt.Errorf("unable to write to %s: %w", tempFile.Name(), err)
 		}
 	}
 	if err := tempFile.Close(); err != nil {
@@ -74,12 +74,12 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	initialFile, err := os.Open(tempFile.Name())
 	if err != nil {
-		return fmt.Errorf("unable to open temp file for hashing: %s", err)
+		return fmt.Errorf("unable to open temp file for hashing: %w", err)
 	}
 	initialHash, err := util.HashFile(initialFile)
 	_ = initialFile.Close()
 	if err != nil {
-		return fmt.Errorf("unable to calculate initial hash of %s: %s", tempFile.Name(), err)
+		return fmt.Errorf("unable to calculate initial hash of %s: %w", tempFile.Name(), err)
 	}
 
 	editor := os.Getenv("EDITOR")
@@ -87,17 +87,17 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		editor = "/bin/vi"
 	}
 	if editorErr := util.ExecInteractive(editor, tempFile.Name()); editorErr != nil {
-		return fmt.Errorf("editor process exited with an error: %s", editorErr)
+		return fmt.Errorf("editor process exited with an error: %w", editorErr)
 	}
 
 	finalFile, err := os.Open(tempFile.Name())
 	if err != nil {
-		return fmt.Errorf("unable to open temp file for final hashing: %s", err)
+		return fmt.Errorf("unable to open temp file for final hashing: %w", err)
 	}
 	finalHash, err := util.HashFile(finalFile)
 	_ = finalFile.Close()
 	if err != nil {
-		return fmt.Errorf("unable to calculate final hash of %s: %s", tempFile.Name(), err)
+		return fmt.Errorf("unable to calculate final hash of %s: %w", tempFile.Name(), err)
 	}
 
 	if initialHash == finalHash {
@@ -121,9 +121,8 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	}
 
 	// using CopyFile preserves target file permissions
-	cerr := util.CopyFile(tempFile.Name(), overlayFile)
-	if cerr != nil {
-		return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %s", tempFile.Name(), overlayFile, err)
+	if err := util.CopyFile(tempFile.Name(), overlayFile); err != nil {
+		return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %w", tempFile.Name(), overlayFile, err)
 	}
 
 	return nil
