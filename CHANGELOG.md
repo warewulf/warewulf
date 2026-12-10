@@ -77,12 +77,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `wwctl overlay import --archive` imports an exported overlay artifact as a
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
+- `warewulf:secure` accepts `all` or a list of routes (`runtime`, `system`,
+  `files`) that require a privileged source port. `true` still secures
+  `runtime` and `files`. `all` includes routes added in later releases.
+  Securing `system` requires the two-stage dracut boot; iPXE and GRUB cannot
+  fetch the system overlay from a privileged port. Node images also need this
+  release's `warewulf-dracut` package and a rebuilt initramfs; an earlier
+  wwinit module fetches the system overlay from an unprivileged port and fails
+  to boot. `wwctl check` reports nodes that do not boot two-stage, but cannot
+  detect an outdated initramfs.
 
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
   fields can receive values from both profiles and the node. #2163
 - `wwclient` no longer exits when `/proc/cmdline` can't be read.
+- The wwinit dracut module fetches the system overlay from a privileged port,
+  and curl no longer passes an error response body to gzip and cpio.
 - `wwctl overlay show --render` now reports an error for an undefined node
   name, rather than silently rendering the template as for the Warewulf
   server.
@@ -109,6 +120,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   halts or drops to its emergency shell; in a single-stage boot, the node
   reboots after one minute and retries. Previously the failure was ignored and
   boot continued. #2089
+- `warewulf:secure files` is deprecated; include or omit `files` in
+  `warewulf:secure` instead. Warewulf still honors it, and `wwctl upgrade
+  config` folds it into `warewulf:secure`. `all` with `secure files: false`
+  becomes `[runtime, system]`, which does not include routes added in later
+  releases.
+- An unset or null `warewulf:secure` (`secure:` or `secure: ~`) now means
+  `true`, the default. A null previously meant `false`, and `wwctl upgrade
+  config` does not keep that meaning. Set `secure: false` to keep the old
+  behavior. An empty list (`secure: []`) secures no routes.
+- warewulfd now rejects a request for a secured runtime or system overlay from
+  a non-privileged port with `403 Forbidden` rather than `401 Unauthorized`,
+  matching `/files/`.
+- wwclient from an earlier release cannot parse `warewulf:secure` as `all` or
+  a list, which `wwctl upgrade config` may write. Nodes receive the server's
+  `warewulf.conf` through the `wwinit` overlay, so a site-cloned `wwclient`
+  overlay still carries the earlier wwclient and fails to start. Rebuild or
+  delete any site-cloned `wwclient` overlay before using these forms.
 
 ### Fixed
 
