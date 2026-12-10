@@ -26,7 +26,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	err = image.Duplicate(imageSource, imageDestination)
 	if err != nil {
-		return fmt.Errorf("could not duplicate image: %s", err.Error())
+		return fmt.Errorf("could not duplicate image: %w", err)
 	}
 
 	if Build {

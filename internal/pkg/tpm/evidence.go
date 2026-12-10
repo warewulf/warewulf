@@ -153,7 +153,7 @@ func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, err
 	}
 	ekPub, err := x509.ParsePKIXPublicKey(ev.EKPub)
 	if err != nil {
-		return nil, newError(CodeBadEvidence, "parsing EK public key: %v", err)
+		return nil, newError(CodeBadEvidence, "parsing EK public key: %w", err)
 	}
 	for _, i := range requiredPCRs {
 		if _, ok := ev.PCRs[i]; !ok {
@@ -163,15 +163,15 @@ func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, err
 
 	// The AK must be a restricted, TPM-resident signing key.
 	if err := (&attest.ActivationParameters{EK: ekPub, AK: ev.AK.Attestation()}).CheckAKParameters(); err != nil {
-		return nil, newError(CodeQuoteInvalid, "attestation key: %v", err)
+		return nil, newError(CodeQuoteInvalid, "attestation key: %w", err)
 	}
 	akPub, err := attest.ParseAKPublic(ev.AK.Public)
 	if err != nil {
-		return nil, newError(CodeQuoteInvalid, "parsing AK public key: %v", err)
+		return nil, newError(CodeQuoteInvalid, "parsing AK public key: %w", err)
 	}
 	pcrs := attestPCRs(ev.PCRs)
 	if err := akPub.Verify(attest.Quote{Quote: ev.Quote, Signature: ev.Signature}, pcrs, nonce); err != nil {
-		return nil, newError(CodeQuoteInvalid, "%v", err)
+		return nil, &Error{Code: CodeQuoteInvalid, Err: err}
 	}
 	// Verify checks only the PCRs in the quote's own bank: a quote over an
 	// empty SHA-1 selection would leave every SHA-256 value unchecked.
@@ -183,12 +183,12 @@ func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, err
 
 	el, err := attest.ParseEventLog(ev.EventLog)
 	if err != nil {
-		return nil, newError(CodeEventLogReplay, "parsing event log: %v", err)
+		return nil, newError(CodeEventLogReplay, "parsing event log: %w", err)
 	}
 	bootPCR := pcrs[slices.IndexFunc(pcrs, func(p attest.PCR) bool { return p.Index == PCRBootFiles })]
 	events, err := el.Verify([]attest.PCR{bootPCR})
 	if err != nil {
-		return nil, newError(CodeEventLogReplay, "%v", err)
+		return nil, &Error{Code: CodeEventLogReplay, Err: err}
 	}
 	if err := VerifyBootFiles(events, sent); err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func VerifyEvidence(ev *Evidence, nonce []byte, sent []SentFile) (*Verified, err
 	if len(ev.EKCert) > 0 {
 		cert, err := attest.ParseEKCertificate(ev.EKCert)
 		if err != nil {
-			return nil, newError(CodeEKCertMismatch, "parsing EK certificate: %v", err)
+			return nil, newError(CodeEKCertMismatch, "parsing EK certificate: %w", err)
 		}
 		certPub, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
 		if err != nil || !bytes.Equal(certPub, ev.EKPub) {

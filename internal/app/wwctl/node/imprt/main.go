@@ -15,19 +15,19 @@ import (
 func CobraRunE(cmd *cobra.Command, args []string) error {
 	file, err := os.Open(args[0])
 	if err != nil {
-		return fmt.Errorf("could not open file: %s", err)
+		return fmt.Errorf("could not open file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
 	importMap := make(map[string]*node.Node)
 	buffer, err := io.ReadAll(file)
 	if err != nil {
-		return fmt.Errorf("could not read: %s", err)
+		return fmt.Errorf("could not read: %w", err)
 	}
 
 	err = yaml.Unmarshal(buffer, importMap)
 	if err != nil {
-		return fmt.Errorf("could not parse import file: %s", err)
+		return fmt.Errorf("could not parse import file: %w", err)
 	}
 
 	if setYes || util.Confirm(fmt.Sprintf("Are you sure you want to modify %d nodes", len(importMap))) {

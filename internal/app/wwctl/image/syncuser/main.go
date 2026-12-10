@@ -15,7 +15,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 	err := image.Syncuser(imageName, write)
 	if err != nil {
-		return fmt.Errorf("error in synchronize: %s", err)
+		return fmt.Errorf("error in synchronize: %w", err)
 	}
 
 	if write && !build {
@@ -24,7 +24,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	} else if write && build {
 		// if write = true and build = true, then it'll trigger the image build after sync
 		if err := image.Build(imageName, true); err != nil {
-			return fmt.Errorf("error during image build: %s", err)
+			return fmt.Errorf("error during image build: %w", err)
 		}
 	}
 

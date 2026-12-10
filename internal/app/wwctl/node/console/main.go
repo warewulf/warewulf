@@ -16,12 +16,12 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 	nodeDB, err := node.New()
 	if err != nil {
-		return fmt.Errorf("could not open node configuration: %s", err)
+		return fmt.Errorf("could not open node configuration: %w", err)
 	}
 
 	nodes, err := nodeDB.FindAllNodes()
 	if err != nil {
-		return fmt.Errorf("could not get node list: %s", err)
+		return fmt.Errorf("could not get node list: %w", err)
 	}
 
 	args = hostlist.Expand(args)

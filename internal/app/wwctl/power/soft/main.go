@@ -19,12 +19,12 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 
 		nodeDB, err := node.New()
 		if err != nil {
-			return fmt.Errorf("could not open node configuration: %s", err)
+			return fmt.Errorf("could not open node configuration: %w", err)
 		}
 
 		nodes, err := nodeDB.FindAllNodes()
 		if err != nil {
-			return fmt.Errorf("could not get nodeList: %s", err)
+			return fmt.Errorf("could not get nodeList: %w", err)
 		}
 
 		if len(args) > 0 {
