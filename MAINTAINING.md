@@ -5,10 +5,10 @@
 (in alphabetical order by surname)
 
 - [Anderson, Jonathon](janderson@ciq.com) (CIQ)
-- [Goll, Christian](cgoll@suse.de) (SUSE)
+- [Goll, Christian](cgoll@suse.com) (SUSE)
 - [Kurtzer, Greg](gmk@ciq.com) (CIQ)
 - [Middelkoop, Timothy](tmiddelkoop@internet2.edu) (Internet2)
-- [Siadal, Jeremy](jeremy.c.siadal@intel.com) (Intel)
+- [Siadal, Jeremy](jeremy.siadal@intel.com) (Intel)
 
 TSC chair: Jonathon Anderson (November 2023)
 
