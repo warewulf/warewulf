@@ -120,6 +120,17 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		}
 	}
 
+	// The temp file is created with mode 0600, and CopyFile gives a new
+	// destination the source's mode. Create a missing file with the default
+	// mode (the umask applies) first, so CopyFile keeps that mode.
+	if !util.IsFile(overlayFile) {
+		newFile, openErr := os.OpenFile(overlayFile, os.O_CREATE|os.O_WRONLY, 0644)
+		if openErr != nil {
+			return fmt.Errorf("unable to create target file: %s, err: %s", overlayFile, openErr)
+		}
+		_ = newFile.Close()
+	}
+
 	// using CopyFile preserves target file permissions
 	cerr := util.CopyFile(tempFile.Name(), overlayFile)
 	if cerr != nil {
