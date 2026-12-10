@@ -93,6 +93,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   wwinit module fetches the system overlay from an unprivileged port and fails
   to boot. `wwctl check` reports nodes that do not boot two-stage, but cannot
   detect an outdated initramfs.
+- A security policy (`SECURITY.md`) describing supported versions and how to
+  report vulnerabilities privately. #2317
 
 ### Changed
 

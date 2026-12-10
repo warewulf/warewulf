@@ -125,6 +125,9 @@ by vote of the remaining TSC members.
 - A patch release may be published by the TSC whenever one or more
   changes have been ported to a minor branch.
 
+- Security fixes are ported to the minor branch of the supported
+  release series named in [SECURITY.md](SECURITY.md).
+
 - Patch releases are not typically preceeded by release candidates.
 
 ### Release candidates
@@ -139,6 +142,77 @@ by vote of the remaining TSC members.
   published by the TSC two weeks after a release candidate if no major defects
   have been found in the release candidate and there are no open issues or pull
   requests.
+
+## Security
+
+- Vulnerabilities are reported and handled as described in
+  [SECURITY.md](SECURITY.md). The TSC holds the organization's
+  security manager role on GitHub, so its members can see and manage
+  private vulnerability reports. TSC members should watch the
+  repository with "Security alerts" notifications enabled.
+
+### What gets an advisory
+
+- A vulnerability in Warewulf's own code gets a GitHub security advisory with a
+  CVE ID. Reports that share a root cause and a fix share an advisory; one
+  report that describes several unrelated vulnerabilities gets several
+  advisories.
+
+- A reported vulnerability whose fix has already been released may still get an
+  advisory, so that users know they need to upgrade.
+
+- Vulnerabilities in third-party dependencies are addressed by updating the
+  dependency and noting the change in the CHANGELOG. They get their own advisory
+  only if the vulnerable code is reachable in Warewulf.
+
+- A change that hardens Warewulf without crossing a documented trust boundary
+  (for example, behavior available only to a user who already has `root` or REST
+  API access) is made in an ordinary PR, without an advisory.
+
+### Handling a report
+
+1. **Intake.** A report submitted through private vulnerability reporting
+   arrives as a draft advisory. A report received by email is entered as a new
+   draft advisory by a TSC member, so that every report is tracked in the same
+   place. One TSC member takes responsibility for the report and acknowledges it
+   within 7 days.
+
+2. **Triage.** Within 14 days, the TSC decides whether the report describes a
+   vulnerability in Warewulf, judged against the trust model documented in the
+   user guide. If it does not, the draft is closed with an explanation to the
+   reporter. If it does, the other TSC members and the reporter are added to the
+   draft as collaborators.
+
+3. **Advisory details.** The draft records the ecosystem (Go), the package
+   (`github.com/warewulf/warewulf`), the affected and patched versions, the CWE,
+   and the credits. The TSC sets the severity with a CVSS calculator, taking the
+   reporter's assessment into account.
+
+4. **CVE.** A CVE ID is requested via GitHub from the draft after triage is
+   complete.
+
+5. **Fix.** The fix is developed in the advisory's temporary private fork and
+   reviewed there. The fix is merged into `main` from the advisory and then
+   ported to the supported minor branch, immediately before the release: once
+   merged, the fix is public.
+
+6. **Downstream notice.** Distributors that package Warewulf (including SUSE,
+   OpenHPC, and CIQ) are notified by their representatives on the TSC, with the
+   planned disclosure date.
+
+7. **Release and publication.** The patch release and the advisory are published
+   on the same day: first the release, then the advisory. Publishing the
+   advisory publishes the CVE, adds it to the Go vulnerability database (used by
+   `govulncheck`), and creates Dependabot alerts for dependent projects.
+
+8. **Announcement.** The CHANGELOG entry for the fix is listed under a
+   **Security** heading and names the advisory and CVE IDs. The release notes
+   link to the advisory. For high or critical severity, the release may also be
+   announced on Slack and/or as a news post on warewulf.org.
+
+- The reporter is credited using the advisory's credit field when they
+  have a GitHub account, and in the advisory text otherwise, under the
+  name they choose, unless they ask not to be credited.
 
 ## Golang version
 
