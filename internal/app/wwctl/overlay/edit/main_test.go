@@ -58,9 +58,20 @@ echo "new content" > "$1"`,
 			wantErr: false,
 			verify: func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string, mtime time.Time) {
 				overlayDir := filepath.Join(conf.Paths.SiteOverlaydir(), overlayName)
-				content, err := os.ReadFile(filepath.Join(overlayDir, fileName))
+				filePath := filepath.Join(overlayDir, fileName)
+				content, err := os.ReadFile(filePath)
 				assert.NoError(t, err)
 				assert.Equal(t, "new content\n", string(content))
+
+				fileInfo, err := os.Stat(filePath)
+				assert.NoError(t, err)
+				referencePath := filepath.Join(t.TempDir(), "default-permissions")
+				referenceFile, err := os.OpenFile(referencePath, os.O_CREATE|os.O_WRONLY, 0o666)
+				assert.NoError(t, err)
+				assert.NoError(t, referenceFile.Close())
+				referenceInfo, err := os.Stat(referencePath)
+				assert.NoError(t, err)
+				assert.Equal(t, referenceInfo.Mode().Perm(), fileInfo.Mode().Perm())
 			},
 		},
 		{
