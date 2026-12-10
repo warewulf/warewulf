@@ -232,7 +232,9 @@ The ``{file}`` component determines what is served:
   binaries are the same for every node and are served without node
   identification, and an anonymous download is not recorded in the node
   status. Only binaries configured with relative paths are served; values
-  given as absolute paths are available over TFTP only.
+  given as absolute paths are available over TFTP only. Binaries are read
+  directly from ``paths.ipxesource``, not from the TFTP copies, so each must
+  be a regular file there or a symlink that resolves within that directory.
 
 ``/efiboot/`` file requests do not require an asset key.
 
@@ -244,8 +246,9 @@ to the per-node ``/grub/{wwid}`` route.
 
 **Query parameters:** ``uuid``, ``wwid``, ``file``
 
-* ``file``: The EFI file to serve (``shim.efi``, ``grub.efi``, or ``grub.cfg``).
-  Used when the file name is not embedded in the URL path.
+* ``file``: The EFI file to serve (``shim.efi``, a GRUB binary, ``grub.cfg``,
+  or a configured iPXE binary path). Used when the file name is not embedded
+  in the URL path.
 
 .. note::
 

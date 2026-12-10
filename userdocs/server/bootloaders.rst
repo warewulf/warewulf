@@ -331,7 +331,8 @@ where ``<path>`` is the ``tftp.ipxe`` value (e.g.
 ``/efiboot/arm64-efi/snponly.efi``), from the iPXE source directory and
 without node identification or asset key; a DHCP rule
 that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
-GRUB.
+GRUB. Each binary must be a regular file under ``paths.ipxesource``, or a
+symlink that resolves within it.
 
 The flow diagram is the following:
 

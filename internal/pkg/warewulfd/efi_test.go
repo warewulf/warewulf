@@ -41,6 +41,11 @@ var efiIpxeTests = []struct {
 	{"find ipxe binary: client without ARP entry or wwid", "/efiboot/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.99:9873"},
 	{"find ipxe binary: IPv6 client without wwid", "/efiboot/arm64-efi/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "[fd00::5]:1234"},
 	{"find ipxe binary: node with asset key, no asset key sent", "/efiboot/ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.20:9873"},
+	{"find ipxe binary by file parameter: unidentified client", "/efiboot?file=ipxe-snponly-x86_64.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.99:9873"},
+	{"find nested ipxe binary by file parameter: unidentified client", "/efiboot/?file=arm64-efi/snponly.efi", "IPXE-SNPONLY-ARM64", 200, "10.10.10.99:9873"},
+	{"shim.efi by file parameter: unidentified client", "/efiboot?file=shim.efi", "", 400, "10.10.10.99:9873"},
+	{"ipxe binary symlinked within ipxe source", "/efiboot/rel-link.efi", "IPXE-SNPONLY-X86", 200, "10.10.10.99:9873"},
+	{"ipxe binary symlinked outside ipxe source not served", "/efiboot/abs-link.efi", "", 500, "10.10.10.99:9873"},
 	{"absolute path ipxe binary not served", "/efiboot/ipxe-abs.efi", "", 404, "10.10.10.10:9873"},
 	{"unknown efiboot file", "/efiboot/unknown.efi", "", 404, "10.10.10.10:9873"},
 	{"shim.efi: unidentified client", "/efiboot/shim.efi", "", 400, "10.10.10.99:9873"},
@@ -92,6 +97,9 @@ nodes:
 	// Reachable only if an absolute tftp.ipxe value were joined onto Ipxesource.
 	env.MkdirAll("/var/lib/warewulf/ipxe/etc/warewulf")
 	env.WriteFile("/var/lib/warewulf/ipxe/etc/warewulf/ipxe-abs.efi", "IPXE-ABS")
+	assert.NoError(t, os.Symlink("ipxe-snponly-x86_64.efi", env.GetPath("/var/lib/warewulf/ipxe/rel-link.efi")))
+	env.WriteFile("/usr/share/ipxe-outside/snponly.efi", "IPXE-OUTSIDE")
+	assert.NoError(t, os.Symlink(env.GetPath("/usr/share/ipxe-outside/snponly.efi"), env.GetPath("/var/lib/warewulf/ipxe/abs-link.efi")))
 	env.CreateFile("/var/lib/warewulf/chroots/suse/rootfs/usr/lib64/efi/shim.efi")
 	env.CreateFile("/var/lib/warewulf/chroots/suse/rootfs/usr/share/efi/x86_64/grub.efi")
 	env.WriteFile("/etc/warewulf/grub/grub.cfg.ww", "GRUB-CFG")
@@ -109,6 +117,8 @@ nodes:
 		"00:0B": "arm64-efi/snponly.efi",
 		"00:10": "x86_64-efi/snponly.efi",
 		"00:99": "/etc/warewulf/ipxe-abs.efi",
+		"rel":   "rel-link.efi",
+		"abs":   "abs-link.efi",
 	}
 	defer func() {
 		conf.Paths.Ipxesource = prevIpxesource

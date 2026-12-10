@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   These files are served without node identification, and anonymous
   downloads are not recorded in `wwctl node status`; a DHCP rule
   that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
-  GRUB.
+  GRUB. #2348
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are

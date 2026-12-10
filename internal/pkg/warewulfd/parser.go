@@ -194,6 +194,10 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		return ret, errors.New("could not obtain remote port from HTTP request: " + req.RemoteAddr)
 	}
 
+	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
+		ret.efifile = req.URL.Query()["file"][0]
+	}
+
 	if ret.hwaddr == "" && len(req.URL.Query()["wwid"]) > 0 {
 		ret.hwaddr = parseHwaddr(req.URL.Query()["wwid"][0])
 	}
@@ -230,9 +234,5 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 			return ret, errors.New("unsupported compression: " + ret.compress)
 		}
 	}
-	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
-		ret.efifile = req.URL.Query()["file"][0]
-	}
-
 	return ret, nil
 }
