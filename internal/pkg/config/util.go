@@ -33,7 +33,7 @@ func GetInterfaceForIP(ip string) string {
 func findInterfaceForIP(ip net.IP) (string, *net.IPNet, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to get network interfaces: %v", err)
+		return "", nil, fmt.Errorf("failed to get network interfaces: %w", err)
 	}
 
 	for _, iface := range interfaces {

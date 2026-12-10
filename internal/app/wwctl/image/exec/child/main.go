@@ -88,12 +88,12 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	} else if nodename != "" {
 		nodeDB, err := node.New()
 		if err != nil {
-			return fmt.Errorf("could not open node configuration: %s", err)
+			return fmt.Errorf("could not open node configuration: %w", err)
 		}
 
 		allNodes, err := nodeDB.FindAllNodes()
 		if err != nil {
-			return fmt.Errorf("could not get node list: %s", err)
+			return fmt.Errorf("could not get node list: %w", err)
 		}
 		filteredNodes := node.FilterNodeListByName(allNodes, []string{nodename})
 		if len(filteredNodes) != 1 {
@@ -103,14 +103,14 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		overlays = append(overlays, filteredNodes[0].RuntimeOverlay...)
 		err = overlay.BuildOverlayIndir(filteredNodes[0], allNodes, overlays, path.Join(runDir, "nodeoverlay"))
 		if err != nil {
-			return fmt.Errorf("could not build overlay: %s", err)
+			return fmt.Errorf("could not build overlay: %w", err)
 		}
 		options := fmt.Sprintf("lowerdir=%s:%s:%s",
 			path.Join(runDir, "lower"), imagePath, path.Join(runDir, "nodeoverlay"))
 		wwlog.Debug("overlay options: %s", options)
 		err = syscall.Mount("overlay", imagePath, "overlay", 0, options)
 		if err != nil {
-			return fmt.Errorf("couldn't create overlay for node render overlay: %s", err)
+			return fmt.Errorf("couldn't create overlay for node render overlay: %w", err)
 		}
 		ps1Prefix = fmt.Sprintf(`warewulf:%s(ro)] `, imageName)
 	}

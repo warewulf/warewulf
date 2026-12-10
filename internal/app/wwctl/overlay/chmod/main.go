@@ -17,7 +17,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 	permissionMode, err := strconv.ParseUint(args[2], 8, 32)
 	if err != nil {
-		return fmt.Errorf("could not convert requested mode: %s", err)
+		return fmt.Errorf("could not convert requested mode: %w", err)
 	}
 	return myOverlay.Chmod(path, permissionMode)
 }

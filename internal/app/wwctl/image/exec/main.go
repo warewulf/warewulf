@@ -111,7 +111,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 	err := runContainedCmd(cmd, imageName, args[1:])
 	if err != nil {
-		return fmt.Errorf("command returned an error: %v: %s", args[1:], err)
+		return fmt.Errorf("command returned an error: %v: %w", args[1:], err)
 	}
 
 	for _, exitScript := range []string{"/etc/warewulf/image_exit.sh", "/etc/warewulf/container_exit.sh"} {
@@ -119,7 +119,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 			wwlog.Verbose("Found exit script: %s", exitScript)
 			err = runContainedCmd(cmd, imageName, []string{"/bin/sh", exitScript})
 			if err != nil {
-				return fmt.Errorf("exit script returned an error: %v: %s", exitScript, err)
+				return fmt.Errorf("exit script returned an error: %v: %w", exitScript, err)
 			}
 			break
 		}
@@ -153,7 +153,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	if Build {
 		err = image.Build(imageName, false)
 		if err != nil {
-			return fmt.Errorf("could not build image: %s: %s", imageName, err)
+			return fmt.Errorf("could not build image: %s: %w", imageName, err)
 		}
 	}
 	return nil

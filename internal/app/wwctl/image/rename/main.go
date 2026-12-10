@@ -24,7 +24,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 
 	err = image.Rename(args[0], args[1], SetBuild)
 	if err != nil {
-		err = fmt.Errorf("could not rename image: %s", err.Error())
+		err = fmt.Errorf("could not rename image: %w", err)
 		return
 	}
 

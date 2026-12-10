@@ -41,7 +41,7 @@ func getProfileByID() usecase.Interactor {
 			return err
 		} else {
 			if profile, err := registry.GetProfile(input.ID); err != nil {
-				return status.Wrap(fmt.Errorf("profile not found: %v (%v)", input.ID, err), status.NotFound)
+				return status.Wrap(fmt.Errorf("profile not found: %v (%w)", input.ID, err), status.NotFound)
 			} else {
 				*output = profile
 				return nil

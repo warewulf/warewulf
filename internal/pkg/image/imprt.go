@@ -87,7 +87,7 @@ func GetSystemContext(noHttps bool, username string, password string, platform s
 
 			noHttps, err = strconv.ParseBool(val)
 			if err != nil {
-				return nil, fmt.Errorf("while parsing insecure http option: %v", err)
+				return nil, fmt.Errorf("while parsing insecure http option: %w", err)
 			}
 
 		}
