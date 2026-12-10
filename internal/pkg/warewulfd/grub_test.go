@@ -19,8 +19,8 @@ var grubHandlerTests = []struct {
 	status      int
 	ip          string
 }{
-	{"grub config for node with image", "/grub/00:00:00:ff:ff:ff", "", 200, "10.10.10.10:9873"},
-	{"grub config rendered with tag", "/grub/00:00:00:00:ff:ff", "dracut 10.10.0.1:9873", 200, "10.10.10.11:9873"},
+	{"grub config for node with image", "/grub/00:00:00:ff:ff:ff", "ifname=net:00:00:00:ff:ff:ff ", 200, "10.10.10.10:9873"},
+	{"grub config rendered with tag", "/grub/00:00:00:00:ff:ff", "set default=dracut", 200, "10.10.10.11:9873"},
 }
 
 func Test_HandleGrub(t *testing.T) {
@@ -34,7 +34,8 @@ nodes:
   n1:
     network devices:
       default:
-        hwaddr: 00:00:00:ff:ff:ff
+        hwaddr: 00:00:00:Ff:ff:ff
+        device: net
     profiles:
     - default
   n2:
@@ -45,7 +46,7 @@ nodes:
     tags:
       GrubMenuEntry: dracut`)
 
-	env.WriteFile("/etc/warewulf/grub/grub.cfg.ww", "{{ .Tags.GrubMenuEntry }} {{ .Authority }}")
+	env.ImportFile("etc/warewulf/grub/grub.cfg.ww", "../../../etc/grub/grub.cfg.ww")
 
 	dbErr := LoadNodeDB()
 	assert.NoError(t, dbErr)
@@ -66,9 +67,8 @@ nodes:
 
 			data, readErr := io.ReadAll(res.Body)
 			assert.NoError(t, readErr)
-			if tt.body != "" {
-				assert.Equal(t, tt.body, string(data))
-			}
+			assert.Contains(t, string(data), tt.body)
+			assert.Contains(t, string(data), `base="(http,10.10.0.1:9873)"`)
 			assert.Equal(t, tt.status, res.StatusCode)
 		})
 	}
