@@ -142,7 +142,7 @@ type Replay struct {
 func ReplayPCRs(log []byte, pcrs map[int][]byte) (map[int]Replay, error) {
 	el, err := attest.ParseEventLog(log)
 	if err != nil {
-		return nil, fmt.Errorf("parsing event log: %v", err)
+		return nil, fmt.Errorf("parsing event log: %w", err)
 	}
 	var locality byte
 	hcrtm := false

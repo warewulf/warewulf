@@ -20,7 +20,7 @@ func CobraRunE(cmd *cobra.Command, imageNames []string) (err error) {
 
 	for _, imageName := range imageNames {
 		if err := image.Delete(imageName); err != nil {
-			return fmt.Errorf("error deleting image %s: %s", imageName, err)
+			return fmt.Errorf("error deleting image %s: %w", imageName, err)
 		}
 	}
 

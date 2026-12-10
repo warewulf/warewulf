@@ -336,7 +336,7 @@ func deleteOverlay() usecase.Interactor {
 			}
 		}
 		if err := overlay_.Delete(input.Force); err != nil {
-			return status.Wrap(fmt.Errorf("failed to remove overlay: %v", err), status.Code(409))
+			return status.Wrap(fmt.Errorf("failed to remove overlay: %w", err), status.Code(409))
 		}
 		*output = *NewOverlayResponse(input.Name)
 		output.Site = overlay_.IsSiteOverlay()

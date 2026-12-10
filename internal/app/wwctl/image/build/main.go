@@ -30,7 +30,7 @@ func CobraRunE(cmd *cobra.Command, imageNames []string) error {
 
 	for _, imageName := range imageNames {
 		if err := image.Build(imageName, BuildForce); err != nil {
-			return fmt.Errorf("error building image %s: %s", imageName, err)
+			return fmt.Errorf("error building image %s: %w", imageName, err)
 		}
 	}
 

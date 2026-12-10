@@ -145,7 +145,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	pid, err := pidfile.Write(PIDFile)
 	if err != nil {
 		if pid > 0 { // wwclient is already running
-			return fmt.Errorf("%v: not starting", err)
+			return fmt.Errorf("%w: not starting", err)
 		} else { // the pidfile is stale
 			wwlog.Warn("%s: starting new wwclient", err)
 		}
