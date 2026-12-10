@@ -22,6 +22,11 @@ func Test_Profile_Set(t *testing.T) {
 		outDb       string
 		imageSource string
 	}{
+		"reject invalid MTU on multiple profiles": {
+			args:    []string{"p01", "p02", "--mtu=1.5"},
+			inDB:    "nodeprofiles: {p01: {}, p02: {}}",
+			wantErr: true,
+		},
 		"Test_Set_Netdev": {
 			args:    []string{"--netdev=eth0", "default"},
 			wantErr: false,
@@ -596,6 +601,7 @@ nodes: {}`,
 			err := baseCmd.Execute()
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Equal(t, tt.inDB, env.ReadFile("etc/warewulf/nodes.conf"))
 			} else {
 				assert.NoError(t, err)
 				content := env.ReadFile("etc/warewulf/nodes.conf")

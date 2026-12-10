@@ -154,6 +154,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Validate partition numbers, sizes and offsets, network MTUs, and IPv6
+  prefix lengths before saving nodes or profiles. Sizes, offsets, MTUs, and
+  prefix lengths require decimal digits without a sign or leading zeros.
+  Partition numbers still accept a leading plus sign and leading zeros. #2386
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file

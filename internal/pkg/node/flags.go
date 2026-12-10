@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/warewulf/warewulf/internal/pkg/wwtype"
 )
 
@@ -55,6 +56,21 @@ func (f *boolPtrFlag) Set(value string) error {
 
 func (f *boolPtrFlag) Type() string {
 	return "bool"
+}
+
+// uintStringFlag validates a numeric field while retaining its string
+// representation and the usual string flag help and unset behavior.
+type uintStringFlag struct {
+	pflag.Value
+	owner reflect.Type
+	field reflect.StructField
+}
+
+func (f uintStringFlag) Set(value string) error {
+	if err := validateUint(f.owner, f.field, value); err != nil {
+		return err
+	}
+	return f.Value.Set(value)
 }
 
 type NodeConfDel struct {
@@ -110,7 +126,7 @@ func recursiveCreateFlags(obj interface{}, baseCmd *cobra.Command) {
 		}
 
 		if field.Tag.Get("comment") != "" {
-			createFlags(baseCmd, field, &fieldVal)
+			createFlags(baseCmd, elemType, field, &fieldVal)
 
 		} else if field.Anonymous {
 			recursiveCreateFlags(fieldVal.Addr().Interface(), baseCmd)
@@ -149,23 +165,18 @@ func recursiveCreateFlags(obj interface{}, baseCmd *cobra.Command) {
 /*
 Helper function to create the different PersistentFlags() for different types.
 */
-func createFlags(baseCmd *cobra.Command,
+func createFlags(baseCmd *cobra.Command, owner reflect.Type,
 	myType reflect.StructField, myVal *reflect.Value) {
 	var wwbool wwtype.WWbool
 	if myType.Tag.Get("lopt") != "" {
 		if myType.Type == reflect.TypeOf("") {
 			ptr := myVal.Addr().Interface().(*string)
-			if myType.Tag.Get("sopt") != "" {
-				baseCmd.PersistentFlags().StringVarP(ptr,
-					myType.Tag.Get("lopt"),
-					myType.Tag.Get("sopt"),
-					myType.Tag.Get("default"),
-					myType.Tag.Get("comment"))
-			} else {
-				baseCmd.PersistentFlags().StringVar(ptr,
-					myType.Tag.Get("lopt"),
-					myType.Tag.Get("default"),
-					myType.Tag.Get("comment"))
+			flags := baseCmd.PersistentFlags()
+			name := myType.Tag.Get("lopt")
+			flags.StringVarP(ptr, name, myType.Tag.Get("sopt"), myType.Tag.Get("default"), myType.Tag.Get("comment"))
+			if myType.Tag.Get("type") == "uint" {
+				flag := flags.Lookup(name)
+				flag.Value = uintStringFlag{Value: flag.Value, owner: owner, field: myType}
 			}
 
 		} else if myType.Type == reflect.TypeOf([]string{}) {
