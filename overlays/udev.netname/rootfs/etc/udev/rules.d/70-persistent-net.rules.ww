@@ -2,9 +2,9 @@
 {{range $devname, $netdev := .NetDevs}}
 {{- if $netdev.Hwaddr }}
 {{- if eq (lower $netdev.Type) "infiniband" }}
-SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="?*{{ $netdev.Hwaddr }}", NAME="{{ $netdev.Device }}"
+SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="?*{{ lower $netdev.Hwaddr }}", NAME="{{ $netdev.Device }}"
 {{- else }}
-SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="{{ $netdev.Hwaddr }}", NAME="{{ $netdev.Device }}"
+SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="{{ lower $netdev.Hwaddr }}", NAME="{{ $netdev.Device }}"
 {{ end -}}
 {{ end -}}
 {{ end -}}

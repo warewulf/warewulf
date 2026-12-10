@@ -54,5 +54,5 @@ Filename: etc/udev/rules.d/70-persistent-net.rules
 
 SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="e6:92:39:49:7b:03", NAME="wwnet0"
 
-SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="9a:77:29:73:14:f1", NAME="wwnet1"
+SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="?*00:02:9a:77:29:73:14:f1", NAME="wwnet1"
 `
