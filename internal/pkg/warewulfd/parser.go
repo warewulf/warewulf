@@ -56,14 +56,24 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		return nil, fmt.Errorf("non-privileged port")
 	}
 
-	remoteNode, err := GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
-	if err != nil && err != node.ErrNoUnconfigured {
-		wwlog.ErrorExc(err, "")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		return nil, err
+	// An anonymous iPXE download must not discover a node.
+	var remoteNode node.Node
+	if rinfo.hwaddr == "" {
+		remoteNode = node.EmptyNode()
+	} else {
+		var err error
+		remoteNode, err = GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
+		if err != nil && err != node.ErrNoUnconfigured {
+			wwlog.ErrorExc(err, "")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return nil, err
+		}
 	}
 
-	if remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
+	// Firmware cannot send an asset key, and EFI boot files are not secret.
+	efiboot := rinfo.stage == "efiboot"
+
+	if !efiboot && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
 		w.WriteHeader(http.StatusUnauthorized)
 		wwlog.Denied("incorrect asset key for node %s:", remoteNode.Id())
 		updateStatus(&NodeStatus{
@@ -80,7 +90,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		rinfo:      rinfo,
 		remoteNode: remoteNode,
 	}
-	if remoteNode.AssetKey != "" {
+	if !efiboot && remoteNode.AssetKey != "" {
 		ctx.security = "ASSET"
 	}
 	return ctx, nil
@@ -184,6 +194,10 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		return ret, errors.New("could not obtain remote port from HTTP request: " + req.RemoteAddr)
 	}
 
+	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
+		ret.efifile = req.URL.Query()["file"][0]
+	}
+
 	if ret.hwaddr == "" && len(req.URL.Query()["wwid"]) > 0 {
 		ret.hwaddr = parseHwaddr(req.URL.Query()["wwid"][0])
 	}
@@ -194,7 +208,10 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		}
 	}
 	if ret.hwaddr == "" {
-		return ret, errors.New("unable to determine wwid: " + req.URL.RawQuery)
+		_, ok := servableIpxeFile(warewulfconf.Get(), ret.efifile)
+		if ret.stage != "efiboot" || !ok {
+			return ret, errors.New("unable to determine wwid: " + req.URL.RawQuery)
+		}
 	}
 
 	if len(req.URL.Query()["assetkey"]) > 0 {
@@ -217,9 +234,5 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 			return ret, errors.New("unsupported compression: " + ret.compress)
 		}
 	}
-	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
-		ret.efifile = req.URL.Query()["file"][0]
-	}
-
 	return ret, nil
 }

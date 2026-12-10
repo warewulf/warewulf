@@ -63,6 +63,9 @@ func LoadNodeStatus() error {
 }
 
 func updateStatus(n *NodeStatus) {
+	if n.NodeName == "" {
+		return
+	}
 	dbLock.Lock()
 	defer dbLock.Unlock()
 

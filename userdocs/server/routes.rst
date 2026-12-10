@@ -225,6 +225,18 @@ The ``{file}`` component determines what is served:
 * ``grub.cfg``: Serves a rendered GRUB configuration file from
   ``/etc/warewulf/grub/grub.cfg.ww``. The configuration is rendered as a Go
   template for the identified node.
+* The paths of the configured iPXE binaries (``warewulf.conf``'s
+  ``tftp.ipxe`` values, matched in full, e.g.
+  ``/efiboot/arm64-efi/snponly.efi``): Serves the iPXE binary from the iPXE
+  source directory (``paths.ipxesource``). Unlike the files above, iPXE
+  binaries are the same for every node and are served without node
+  identification, and an anonymous download is not recorded in the node
+  status. Only binaries configured with relative paths are served; values
+  given as absolute paths are available over TFTP only. Binaries are read
+  directly from ``paths.ipxesource``, not from the TFTP copies, so each must
+  be a regular file there or a symlink that resolves within that directory.
+
+``/efiboot/`` file requests do not require an asset key.
 
 Because ``shim.efi`` resolves subsequent files relative to its own load URL,
 GRUB and ``grub.cfg`` are also fetched from the ``/efiboot/`` path. The
@@ -232,10 +244,11 @@ GRUB and ``grub.cfg`` are also fetched from the ``/efiboot/`` path. The
 node's wwid in all further provisioning URLs, directing subsequent requests
 to the per-node ``/grub/{wwid}`` route.
 
-**Query parameters:** ``assetkey``, ``uuid``, ``wwid``, ``file``
+**Query parameters:** ``uuid``, ``wwid``, ``file``
 
-* ``file``: The EFI file to serve (``shim.efi``, ``grub.efi``, or ``grub.cfg``).
-  Used when the file name is not embedded in the URL path.
+* ``file``: The EFI file to serve (``shim.efi``, a GRUB binary, ``grub.cfg``,
+  or a configured iPXE binary path). Used when the file name is not embedded
+  in the URL path.
 
 .. note::
 
@@ -389,7 +402,7 @@ server will only respond to provisioning requests that include a matching
 ``?assetkey=`` query parameter. Requests with a missing or incorrect asset key
 receive ``401 Unauthorized``. The asset key is typically a hardware-level
 firmware string (an "asset tag") that is accessible only with root or physical
-access.
+access. ``/efiboot/`` files are served without an asset key.
 
 .. code-block:: console
 
