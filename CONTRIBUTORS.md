@@ -113,5 +113,6 @@
 - Ekdanai Kummee [@raven-clown](https://github.com/raven-clown)
 - Shu Yang [@MemoryController](https://github.com/MemoryController)
 - Sebastian Schmitt <sebastian.schmitt@gwdg.de>
+- Sunny-200 [@Sunny-200](https://github.com/Sunny-200)
 - [@stan270](https://github.com/stan270)
 - Kane Nguyen [@KaneNguyen03](https://github.com/KaneNguyen03)
