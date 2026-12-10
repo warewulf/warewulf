@@ -15,6 +15,8 @@ only the IP address set per-node.
 
 If ``--ipmiwrite`` is set to ``true``, the ``wwinit`` overlay will write the
 desired IPMI configuration to the node's BMC during boot.
+For the IP address, netmask, and gateway, ``wwinit`` skips any field that is
+unset on both the node and its profiles.
 
 .. code-block::
 
