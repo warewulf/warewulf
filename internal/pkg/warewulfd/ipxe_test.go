@@ -62,8 +62,8 @@ var ipxeDracutNetTests = []struct {
 	},
 	{
 		"node with no address configured keeps DHCPv4",
-		"/ipxe/00:00:00:00:00:00",
-		"ip=net:dhcp",
+		"/ipxe/00:00:00:00:00:ab",
+		"ifname=net:00:00:00:00:00:ab ip=net:dhcp",
 		"ip=net:auto6",
 	},
 }
@@ -126,7 +126,7 @@ func Test_HandleIpxeDracutNet(t *testing.T) {
     image name: rockylinux-9
     network devices:
       default:
-        hwaddr: 00:00:00:00:00:00
+        hwaddr: 00:00:00:00:00:aB
         device: net`)
 	env.ImportFile("etc/warewulf/ipxe/default.ipxe", "../../../etc/ipxe/default.ipxe")
 
