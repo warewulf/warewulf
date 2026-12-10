@@ -157,7 +157,7 @@ warewulf
   Securing ``system`` requires the two-stage dracut boot (see
   :ref:`booting with dracut`). iPXE and GRUB cannot fetch the system overlay
   from a privileged port, so single-stage boots fail when ``system`` is
-  secured.
+  secured. ``wwctl check`` reports nodes that do not boot two-stage.
 
   When ``runtime`` is secured, ``wwclient`` uses TCP port 987 by default. (A
   different port can be specified at ``wwclient:port``.)

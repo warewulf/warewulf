@@ -84,8 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   fetch the system overlay from a privileged port. Node images also need this
   release's `warewulf-dracut` package and a rebuilt initramfs; an earlier
   wwinit module fetches the system overlay from an unprivileged port and fails
-  to boot. warewulfd warns at start and on reload about nodes that do not boot
-  two-stage, but cannot detect an outdated initramfs.
+  to boot. `wwctl check` reports nodes that do not boot two-stage, but cannot
+  detect an outdated initramfs.
 
 ### Changed
 
