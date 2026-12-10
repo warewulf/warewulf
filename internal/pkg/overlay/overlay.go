@@ -1088,6 +1088,11 @@ func buildOverlayIndir(nodeData node.Node, allNodes []node.Node, overlayNames []
 						}
 					} else {
 						wwlog.Debug("Writing file %s", f.Name)
+						if !hostOverlay {
+							if err := removeSymlink(filePath); err != nil {
+								return err
+							}
+						}
 						err = CarefulWriteBuffer(filePath, f.Buffer, rendered.BackupFile, info.Mode())
 						if err != nil {
 							return fmt.Errorf("could not write file from template: %w", err)
@@ -1123,6 +1128,11 @@ func buildOverlayIndir(nodeData node.Node, allNodes []node.Node, overlayNames []
 				}
 				wwlog.Debug("Created symlink file: %s", outputPath)
 			} else {
+				if !hostOverlay {
+					if err := removeSymlink(outputPath); err != nil {
+						return err
+					}
+				}
 				if err := util.CopyFile(walkPath, outputPath); err != nil {
 					return fmt.Errorf("could not copy file into overlay: %w", err)
 				}
@@ -1136,6 +1146,28 @@ func buildOverlayIndir(nodeData node.Node, allNodes []node.Node, overlayNames []
 		}
 	}
 
+	return nil
+}
+
+// removeSymlink removes filePath if it is a symlink, so that a following write
+// creates a file there instead of writing to the link's target. A node build
+// needs this because an absolute link left by an earlier overlay points into the
+// Warewulf server's own filesystem.
+func removeSymlink(filePath string) error {
+	info, err := os.Lstat(filePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("failed to stat existing path at %s: %w", filePath, err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		return nil
+	}
+	wwlog.Debug("Removing existing symlink at %s before writing", filePath)
+	if err := os.Remove(filePath); err != nil {
+		return fmt.Errorf("failed to remove existing symlink at %s: %w", filePath, err)
+	}
 	return nil
 }
 
