@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,8 +23,22 @@ func Test_OverlayEdit(t *testing.T) {
 		editorScript string
 		setup        func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string) (mtime time.Time)
 		wantErr      bool
+		wantCause    error
 		verify       func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string, mtime time.Time)
 	}{
+		{
+			name:        "copy edited file onto a directory",
+			overlayName: "test-overlay",
+			fileName:    "destination",
+			editorScript: `#!/bin/sh
+echo "edited" > "$1"`,
+			setup: func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string) time.Time {
+				assert.NoError(t, os.MkdirAll(filepath.Join(conf.Paths.SiteOverlaydir(), overlayName, fileName), 0755))
+				return time.Time{}
+			},
+			wantErr:   true,
+			wantCause: syscall.EISDIR,
+		},
 		{
 			name:        "edit existing file",
 			overlayName: "test-overlay",
@@ -189,22 +204,35 @@ echo "content" > "$1"`,
 				mtime = tt.setup(t, conf, tt.overlayName, tt.fileName)
 			}
 
+			baseCmd := GetCommand()
 			var args []string
 			if tt.parents {
 				args = []string{"--parents", tt.overlayName, tt.fileName}
+				parentsFlag := baseCmd.PersistentFlags().Lookup("parents")
+				oldValue, oldChanged := CreateDirs, parentsFlag.Changed
+				t.Cleanup(func() { CreateDirs, parentsFlag.Changed = oldValue, oldChanged })
 			} else {
 				args = []string{tt.overlayName, tt.fileName}
 			}
 
-			baseCmd := GetCommand()
 			baseCmd.SetArgs(args)
+			defer baseCmd.SetArgs(nil)
 			buf := new(bytes.Buffer)
 			baseCmd.SetOut(buf)
 			baseCmd.SetErr(buf)
+			defer baseCmd.SetOut(nil)
+			defer baseCmd.SetErr(nil)
 			err = baseCmd.Execute()
 
 			if tt.wantErr {
 				assert.Error(t, err)
+				if tt.wantCause != nil {
+					assert.ErrorIs(t, err, tt.wantCause)
+					var pathErr *os.PathError
+					if assert.ErrorAs(t, err, &pathErr) {
+						assert.Equal(t, filepath.Join(conf.Paths.SiteOverlaydir(), tt.overlayName, tt.fileName), pathErr.Path)
+					}
+				}
 			} else {
 				assert.NoError(t, err)
 			}

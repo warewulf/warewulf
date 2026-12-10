@@ -121,9 +121,8 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	}
 
 	// using CopyFile preserves target file permissions
-	cerr := util.CopyFile(tempFile.Name(), overlayFile)
-	if cerr != nil {
-		return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %s", tempFile.Name(), overlayFile, err)
+	if err := util.CopyFile(tempFile.Name(), overlayFile); err != nil {
+		return fmt.Errorf("unable to copy data from temp file: %s to target file: %s, err: %w", tempFile.Name(), overlayFile, err)
 	}
 
 	return nil
