@@ -13,6 +13,12 @@ prepare derivative works, incorporate into other computer software,
 distribute, and sublicense such enhancements or derivative works
 thereof, in binary and source code form.
 
+## Reporting security vulnerabilities
+
+Do not report security vulnerabilities in public issues or pull
+requests. Report them privately, as described in
+[SECURITY.md](SECURITY.md).
+
 ## Pull requests
 
 - All commits must be "Signed-off" (i.e., by using `git commit -s`),

@@ -6,6 +6,15 @@ While certain parallelization and high performance library capabilities still
 require lowering the security threshold within a cluster, Warewulf strives to
 support good security practices within the cluster wherever possible.
 
+Reporting Security Vulnerabilities
+==================================
+
+Report security vulnerabilities in Warewulf privately, through `GitHub
+<https://github.com/warewulf/warewulf/security/advisories/new>`_, not in a
+public issue. Security fixes are made for the latest minor release series. The
+`security policy <https://github.com/warewulf/warewulf/blob/main/SECURITY.md>`_
+describes how reports are handled.
+
 Provisioning Security
 =====================
 
