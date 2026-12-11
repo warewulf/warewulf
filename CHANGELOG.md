@@ -82,6 +82,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   as empty strings so the boot script skips them. #1530 #2407
 - The `ssh.host_keys` overlay no longer writes empty host key files for key
   types that have not been generated. #1978 #2430
+- `nodes.conf` is written atomically, through a temporary file that replaces
+  it, so an interrupted write no longer leaves it truncated. The file keeps its
+  permissions, owner, group, and SELinux label, and a symlinked `nodes.conf`
+  stays a symlink. A newly created `nodes.conf` is mode 0600, and a symlink to
+  a missing file is an error. Saving `nodes.conf` now needs write access to the
+  directory that holds it and permission to give the new file the old file's
+  owner and group. When `wwctl node edit` or `wwctl profile edit` cannot save,
+  it keeps the edited file and prints its path. #2324
 
 ## v4.7.2, 2026-11-01
 
