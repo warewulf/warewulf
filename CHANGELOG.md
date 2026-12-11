@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   points inside the files directory, and a link that leads outside it returns
   `404 Not Found`, both for raw files and with `?render`. Replace absolute links
   with relative ones. Reported by WATARU KOKUBO. #2416
+- The security guide explains that without TLS, anything that can answer a
+  node's requests can supply its runtime overlay, and that TLS protects runtime
+  overlay updates but not the boot itself. Sites on v4.7.0 or later should
+  enable TLS (`warewulf:tls: true`). #2417
 - Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
   `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
   halts or drops to its emergency shell; in a single-stage boot, the node
