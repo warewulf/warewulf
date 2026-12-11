@@ -756,30 +756,54 @@ func resolveFieldChain(rootType reflect.Type, idents []string, basePath string) 
 	}
 }
 
+// nodeBuildLocks holds a *sync.Mutex per node ID. See LockNode.
+var nodeBuildLocks sync.Map
+
+// LockNode serializes builds of one node's overlays within this process and
+// returns the function that releases the lock. It does not coordinate with
+// builds in other processes, such as a separate wwctl overlay build.
+func LockNode(id string) (unlock func()) {
+	lock, _ := nodeBuildLocks.LoadOrStore(id, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	return lock.(*sync.Mutex).Unlock
+}
+
+// BuildNodeOverlays builds the system and runtime overlay images for n. The
+// caller should hold LockNode(n.Id()).
+func BuildNodeOverlays(n node.Node, allNodes []node.Node) error {
+	var systemErr, runtimeErr error
+	wwlog.Info("Building system overlay image for %s", n.Id())
+	wwlog.Debug("System overlays for %s: [%s]", n.Id(), strings.Join(n.SystemOverlay, ", "))
+	if len(n.SystemOverlay) < 1 {
+		wwlog.Warn("No system overlays defined for %s", n.Id())
+	}
+	if err := BuildOverlay(n, allNodes, "system", n.SystemOverlay); err != nil {
+		systemErr = fmt.Errorf("could not build system overlays %v for node %s: %w", n.SystemOverlay, n.Id(), err)
+	}
+
+	wwlog.Info("Building runtime overlay image for %s", n.Id())
+	wwlog.Debug("Runtime overlays for %s: [%s]", n.Id(), strings.Join(n.RuntimeOverlay, ", "))
+	if len(n.RuntimeOverlay) < 1 {
+		wwlog.Warn("No runtime overlays defined for %s", n.Id())
+	}
+	if err := BuildOverlay(n, allNodes, "runtime", n.RuntimeOverlay); err != nil {
+		runtimeErr = fmt.Errorf("could not build runtime overlays %v for node %s: %w", n.RuntimeOverlay, n.Id(), err)
+	}
+	return util.FirstError(systemErr, runtimeErr)
+}
+
 func BuildAllOverlays(nodes []node.Node, allNodes []node.Node, workerCount int) error {
 	nodeChan := make(chan node.Node, len(nodes))
-	errChan := make(chan error, len(nodes)*2)
+	errChan := make(chan error, len(nodes))
 
 	var wg sync.WaitGroup
 	worker := func() {
 		for n := range nodeChan {
-			wwlog.Info("Building system overlay image for %s", n.Id())
-			wwlog.Debug("System overlays for %s: [%s]", n.Id(), strings.Join(n.SystemOverlay, ", "))
-			if len(n.SystemOverlay) < 1 {
-				wwlog.Warn("No system overlays defined for %s", n.Id())
+			unlock := LockNode(n.Id())
+			if err := BuildNodeOverlays(n, allNodes); err != nil {
+				errChan <- err
 			}
-			if err := BuildOverlay(n, allNodes, "system", n.SystemOverlay); err != nil {
-				errChan <- fmt.Errorf("could not build system overlays %v for node %s: %w", n.SystemOverlay, n.Id(), err)
-			}
-
-			wwlog.Info("Building runtime overlay image for %s", n.Id())
-			wwlog.Debug("Runtime overlays for %s: [%s]", n.Id(), strings.Join(n.RuntimeOverlay, ", "))
-			if len(n.RuntimeOverlay) < 1 {
-				wwlog.Warn("No runtime overlays defined for %s", n.Id())
-			}
-			if err := BuildOverlay(n, allNodes, "runtime", n.RuntimeOverlay); err != nil {
-				errChan <- fmt.Errorf("could not build runtime overlays %v for node %s: %w", n.RuntimeOverlay, n.Id(), err)
-			}
+			unlock()
 		}
 		wg.Done()
 	}
