@@ -23,6 +23,13 @@ resolve_base() {
 
 resolve_base
 
+# Keep archive members inside the extraction directory where cpio supports it
+# (GNU cpio; not BusyBox).
+cpio_opts="-ium"
+if cpio --help 2>&1 | grep -q -- --no-absolute-filenames; then
+    cpio_opts="${cpio_opts} --no-absolute-filenames"
+fi
+
 get_stage() {
     stage="${1}"
     base="${2:-${ww_base}}"
@@ -52,7 +59,7 @@ get_stage() {
             --data-urlencode "compress=gz" \
             "${uri}" \
         | gzip -d \
-        | cpio -ium --directory="${NEWROOT}"
+        | cpio ${cpio_opts} --directory="${NEWROOT}"
     )
 }
 

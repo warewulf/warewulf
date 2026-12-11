@@ -373,16 +373,24 @@ wwclient applies the runtime overlay to ``/`` only when it is run as
 ``/warewulf/wwclient`` (``<wwclientdir>/wwclient``), as the ``wwclient`` systemd
 service does. Run by any other name, such as ``./wwclient`` or a ``wwclient``
 found on ``PATH``, it applies the overlay to ``/warewulf/wwclient-test``
-instead, for testing.
+instead, for testing. In that mode, wwclient empties
+``/warewulf/wwclient-test`` before applying each overlay.
 
-.. warning::
+wwclient extracts the runtime overlay itself, into a temporary directory, and
+then applies it. Extraction cannot place anything outside the temporary
+directory: wwclient rejects an overlay that contains a member with an absolute
+path or one that leads outside it, such as ``../file``, and refuses to write
+through a symbolic link that leads outside it. Device nodes, FIFOs, and sockets
+in an overlay are skipped with a warning.
 
-   ``/warewulf/wwclient-test`` is not a sandbox. wwclient extracts the runtime
-   overlay with the node's ``cpio``, which writes an archive member with an
-   absolute path, a ``..`` component, or a symbolic link in its path outside
-   ``/warewulf/wwclient-test``.
-   Run wwclient, in either mode, only against a Warewulf server you trust, and
-   enable :doc:`TLS </server/security>` so that wwclient verifies the server.
+.. note::
+
+   Before Warewulf v4.8.0, wwclient extracted the runtime overlay with the
+   node's ``cpio``, which writes an archive member with an absolute path, a
+   ``..`` component, or a symbolic link in its path outside the target
+   directory. In those releases ``/warewulf/wwclient-test`` is not a sandbox.
+   Run wwclient only against a Warewulf server you trust, and enable
+   :doc:`TLS </server/security>` so that wwclient verifies the server.
 
 The default wwclient overlay contains a ``wwclient`` executable compiled for the
 same architecture as the Warewulf server. Architecture-specific wwclient.aarch64

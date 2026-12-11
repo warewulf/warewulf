@@ -182,6 +182,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   HTTP for the runtime overlay if the system overlay has no server certificate.
   It skips the runtime overlay with a warning, as `wwclient` does.
   GHSA-jv3w-32mw-2mcp
+- The dracut `wwinit` module extracts images and overlays with
+  `cpio --no-absolute-filenames` when the initramfs's `cpio` supports it.
 
 ### Fixed
 
@@ -244,6 +246,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- `wwclient` extracts the runtime overlay itself instead of with the node's
+  `gzip` and `cpio`, through an `os.Root` for its temporary directory. It
+  rejects an overlay with an absolute or `..` member name, refuses to write
+  through a symbolic link that leads outside the directory, and skips device
+  nodes, FIFOs, and sockets. In test mode it empties `/warewulf/wwclient-test`
+  before each apply. Reported by WATARU KOKUBO.
 
 ### Dependencies
 
