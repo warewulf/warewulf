@@ -321,6 +321,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `warewulfd`. GHSA-mxgx-q2j2-cqc6
 - A discoverable node with an asset key is discovered only by a request with a
   matching asset key. GHSA-mxgx-q2j2-cqc6
+- `warewulfd` normalizes every hardware address it receives and rejects a
+  `wwid` that is not a hardware address with `400 Bad Request`.
+  GHSA-4ffv-4hfj-8f87
 
 ## v4.7.2, 2026-11-01
 
