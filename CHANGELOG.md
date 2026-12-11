@@ -46,6 +46,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   #2423
 - `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
   copies them into place, by setting their owner before their mode. #2420
+- Overlay and node image builds write each image to a temporary file and
+  rename it into place, so `warewulfd` never serves a partially built image
+  while a rebuild is in progress. A rebuild briefly needs disk space for both
+  the old and the new image and compressed image. A rebuilt image keeps the
+  mode of the image it replaces. `warewulfd` builds one node's overlays at a
+  time, whether a node's request or the API starts the build, and serves the
+  previous overlay if an autobuild fails. Reported by WATARU KOKUBO. #2415
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64. #2306
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
