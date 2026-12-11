@@ -311,6 +311,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `nodes.conf` is written atomically through a temporary file, so an interrupted
   write no longer leaves it truncated. #2324
 
+### Security
+
+- Concurrent node discovery no longer corrupts `nodes.conf` or crashes
+  `warewulfd`. GHSA-mxgx-q2j2-cqc6
+- A discoverable node with an asset key is discovered only by a request with a
+  matching asset key. GHSA-mxgx-q2j2-cqc6
+
 ## v4.7.2, 2026-11-01
 
 ### Added

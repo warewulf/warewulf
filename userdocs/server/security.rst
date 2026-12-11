@@ -43,8 +43,11 @@ There are multiple ways to secure the Warewulf provisioning process:
   physical access. During provisioning (as well as post provisioning via
   ``wwclient``) Warewulf sends the detected asset tag to the Warewulf server as
   a "shared secret" token. If the node is also configured with an ``asset key``
-  on the Warewulf server (e.g., via ``wwctl node set --assetkey "..."``), the
-  Warewulf server will only respond to requests with a matching asset tag.
+  on the Warewulf server (e.g., via ``wwctl node set --asset "..."``), the
+  Warewulf server will only respond to requests with a matching asset tag. A
+  discoverable node with an asset key can only be discovered by a request with
+  a matching asset tag. EFI boot files (``/efiboot/``) are served without an
+  asset key, because firmware cannot send one.
 
 * Warewulf can use a node's Trusted Platform Module (TPM) to release the
   runtime overlay only to the enrolled machine, and only after it proves it
