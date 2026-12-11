@@ -28,15 +28,17 @@ func LoadNodeDB() error {
 	return loadNodeDB()
 }
 
+// loadNodeDB reads nodes.conf into db. The caller must hold db.lock for
+// writing. db is left unchanged if nodes.conf cannot be read.
 func loadNodeDB() (err error) {
 	TmpMap := make(map[string]string)
 
-	db.yml, err = node.New()
+	yml, err := node.New()
 	if err != nil {
 		return
 	}
 
-	nodes, err := db.yml.FindAllNodes()
+	nodes, err := yml.FindAllNodes()
 	if err != nil {
 		return err
 	}
@@ -51,6 +53,7 @@ func loadNodeDB() (err error) {
 		}
 	}
 
+	db.yml = yml
 	db.NodeInfo = TmpMap
 	return nil
 }
@@ -68,30 +71,33 @@ func GetNode(hwaddr string) (node.Node, error) {
 	return db.yml.GetNode(nId)
 }
 
-func GetOrDiscoverNode(hwaddr string, autobuildOverlays bool) (node.Node, error) {
-	db.lock.RLock()
-	defer db.lock.RUnlock()
-	// NOTE: since discoverable nodes will write an updated DB to file and then
-	// reload, it is not enough to lock individual reads from the DB
-	// to ensure the condition on which the node is updated is still satisfied
-	// after the DB is read back in.
+// GetOrDiscoverNode looks up a configured node by hardware address. If no
+// node is configured for hwaddr, it claims the first discoverable node that a
+// request presenting assetkey may claim, records hwaddr on it, and persists
+// nodes.conf.
+func GetOrDiscoverNode(hwaddr string, assetkey string, autobuildOverlays bool) (node.Node, error) {
+	if n, found, claimable, err := lookupNode(hwaddr, assetkey); found || !claimable {
+		return n, err
+	}
 
-	nId, ok := db.NodeInfo[hwaddr]
-	if ok {
+	// Discovery reads, modifies, and writes nodes.conf, then reloads it. Hold
+	// the write lock for all of it so that concurrent requests cannot claim the
+	// same node, modify the database while it is being read, or write back a
+	// stale copy of it.
+	db.lock.Lock()
+	defer db.lock.Unlock()
+
+	// Start from nodes.conf as it is now, not as it was last loaded.
+	if err := loadNodeDB(); err != nil {
+		return node.EmptyNode(), fmt.Errorf("%s (failed to reload configuration) %w", hwaddr, err)
+	}
+	// Another request may have claimed a node for this hwaddr while this one
+	// waited for the lock.
+	if nId, ok := db.NodeInfo[hwaddr]; ok {
 		return db.yml.GetNode(nId)
 	}
 
-	// If we failed to find a node, let's see if we can add one...
-	wwlog.Warn("node not configured: %s", hwaddr)
-
-	// Discovery records hwaddr in nodes.conf, from where it is rendered into
-	// host configuration such as dhcpd.conf.
-	if _, err := net.ParseMAC(hwaddr); err != nil {
-		wwlog.Warn("not discovering a node for invalid hardware address %q", hwaddr)
-		return node.EmptyNode(), node.ErrNoUnconfigured
-	}
-
-	nodeFound, netdev, err := db.yml.FindDiscoverableNode()
+	nodeFound, netdev, err := db.yml.FindDiscoverableNode(assetkey)
 	if err != nil {
 		// NOTE: this is taken as there is no discoverable node, so return the
 		// empty one
@@ -132,6 +138,34 @@ func GetOrDiscoverNode(hwaddr string, autobuildOverlays bool) (node.Node, error)
 
 	// return the discovered node
 	return db.yml.GetNode(nodeFound.Id())
+}
+
+// lookupNode looks up hwaddr under the read lock. found reports whether a
+// node is configured for hwaddr. When it is not, claimable reports whether
+// discovery could claim a node for it: hwaddr is a valid hardware address and
+// a discoverable node exists that a request presenting assetkey may claim.
+func lookupNode(hwaddr string, assetkey string) (n node.Node, found bool, claimable bool, err error) {
+	db.lock.RLock()
+	defer db.lock.RUnlock()
+
+	if nId, ok := db.NodeInfo[hwaddr]; ok {
+		n, err = db.yml.GetNode(nId)
+		return n, true, false, err
+	}
+
+	wwlog.Warn("node not configured: %s", hwaddr)
+
+	// Discovery records hwaddr in nodes.conf, from where it is rendered into
+	// host configuration such as dhcpd.conf.
+	if _, err := net.ParseMAC(hwaddr); err != nil {
+		wwlog.Warn("not discovering a node for invalid hardware address %q", hwaddr)
+		return node.EmptyNode(), false, false, node.ErrNoUnconfigured
+	}
+
+	if _, _, err := db.yml.FindDiscoverableNode(assetkey); err != nil {
+		return node.EmptyNode(), false, false, node.ErrNoUnconfigured
+	}
+	return node.EmptyNode(), false, true, nil
 }
 
 func Reload() {

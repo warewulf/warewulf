@@ -34,8 +34,10 @@ There are multiple ways to secure the Warewulf provisioning process:
   physical access. During provisioning (as well as post provisioning via
   ``wwclient``) Warewulf sends the detected asset tag to the Warewulf server as
   a "shared secret" token. If the node is also configured with an ``asset key``
-  on the Warewulf server (e.g., via ``wwctl node set --assetkey "..."``), the
-  Warewulf server will only respond to requests with a matching asset tag.
+  on the Warewulf server (e.g., via ``wwctl node set --asset "..."``), the
+  Warewulf server will only respond to requests with a matching asset tag. A
+  discoverable node with an asset key can only be discovered by a request with
+  a matching asset tag.
 
 * If the Warewulf server is configured with ``warewulf:secure: true``, then it
   will only provide the runtime overlay to a ``wwclient`` communicating from a

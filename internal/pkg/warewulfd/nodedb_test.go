@@ -1,13 +1,18 @@
 package warewulfd
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 )
 
@@ -141,7 +146,7 @@ nodes:
 			err := LoadNodeDB()
 			assert.NoError(t, err)
 
-			node, err := GetOrDiscoverNode(tt.hwaddr, true)
+			node, err := GetOrDiscoverNode(tt.hwaddr, "", true)
 			if tt.err {
 				assert.Error(t, err)
 			} else {
@@ -152,7 +157,7 @@ nodes:
 				assert.NoFileExists(t, env.GetPath(file), "File should not exist: %s", file)
 			}
 			if tt.nextHwaddr != "" {
-				node, err := GetOrDiscoverNode(tt.nextHwaddr, true)
+				node, err := GetOrDiscoverNode(tt.nextHwaddr, "", true)
 				assert.NoError(t, err)
 				assert.Equal(t, tt.nextNode, node.Id())
 			}
@@ -222,4 +227,202 @@ nodes:
 		assert.NoError(t, err)
 		assert.Equal(t, string(before), string(after), "GetNode must not write to nodes.conf")
 	})
+}
+
+func Test_GetOrDiscoverNode_Concurrent(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.WriteFile("/etc/warewulf/nodes.conf", `
+nodeprofiles:
+  default:
+    comment: test
+nodes:
+  n1:
+    profiles: [default]
+    asset key: key1
+    network devices:
+      default:
+        hwaddr: 00:00:00:00:00:01
+  n2:
+    profiles: [default]
+    network devices:
+      default:
+        hwaddr: 00:00:00:00:00:02
+  d1:
+    profiles: [default]
+    discoverable: true
+    network devices:
+      default: {}
+`)
+	assert.NoError(t, LoadNodeDB())
+
+	const requests = 64
+	type result struct {
+		id  string
+		err error
+	}
+	results := make([]result, requests)
+	var wg sync.WaitGroup
+	for i := 0; i < requests; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			n, err := GetOrDiscoverNode(fmt.Sprintf("02:00:01:00:00:%02x", i), "", false)
+			results[i] = result{id: n.Id(), err: err}
+		}(i)
+	}
+	wg.Wait()
+
+	// Exactly one request claims d1; every other request finds no
+	// discoverable node left, and nothing fails for any other reason.
+	var winners []string
+	for i, r := range results {
+		hwaddr := fmt.Sprintf("02:00:01:00:00:%02x", i)
+		if r.err == nil {
+			assert.Equal(t, "d1", r.id, "request from %s", hwaddr)
+			winners = append(winners, hwaddr)
+		} else {
+			assert.ErrorIs(t, r.err, node.ErrNoUnconfigured, "request from %s", hwaddr)
+		}
+	}
+	assert.Len(t, winners, 1, "exactly one request should claim the discoverable node")
+
+	conf := warewulfconf.Get()
+	data, err := os.ReadFile(path.Join(conf.Paths.Sysconfdir, "warewulf", "nodes.conf"))
+	assert.NoError(t, err)
+	registry, err := node.Parse(data)
+	assert.NoError(t, err)
+	assert.Len(t, registry.Nodes, 3)
+	if assert.Contains(t, registry.Nodes, "n1") {
+		assert.Equal(t, "key1", registry.Nodes["n1"].AssetKey)
+		assert.Equal(t, "00:00:00:00:00:01", registry.Nodes["n1"].NetDevs["default"].Hwaddr)
+	}
+	if assert.Contains(t, registry.Nodes, "n2") {
+		assert.Equal(t, "00:00:00:00:00:02", registry.Nodes["n2"].NetDevs["default"].Hwaddr)
+	}
+	if assert.Contains(t, registry.Nodes, "d1") && len(winners) == 1 {
+		assert.False(t, registry.Nodes["d1"].Discoverable.Bool())
+		assert.Equal(t, winners[0], registry.Nodes["d1"].NetDevs["default"].Hwaddr)
+	}
+}
+
+func Test_GetOrDiscoverNode_AssetKey(t *testing.T) {
+	nodesConf := `
+nodes:
+  d1:
+    discoverable: true
+    asset key: key1
+    network devices:
+      default: {}
+`
+	tests := map[string]struct {
+		assetkey string
+		claimed  bool
+	}{
+		"no asset key":      {assetkey: "", claimed: false},
+		"wrong asset key":   {assetkey: "wrong", claimed: false},
+		"correct asset key": {assetkey: "key1", claimed: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("/etc/warewulf/nodes.conf", nodesConf)
+			assert.NoError(t, LoadNodeDB())
+			conf := warewulfconf.Get()
+			nodesConfPath := path.Join(conf.Paths.Sysconfdir, "warewulf", "nodes.conf")
+			before, err := os.ReadFile(nodesConfPath)
+			assert.NoError(t, err)
+
+			n, err := GetOrDiscoverNode("00:00:00:00:00:01", tt.assetkey, false)
+
+			after, readErr := os.ReadFile(nodesConfPath)
+			assert.NoError(t, readErr)
+			if tt.claimed {
+				assert.NoError(t, err)
+				assert.Equal(t, "d1", n.Id())
+				assert.NotEqual(t, string(before), string(after))
+			} else {
+				assert.ErrorIs(t, err, node.ErrNoUnconfigured)
+				assert.Equal(t, string(before), string(after), "nodes.conf must not change")
+			}
+		})
+	}
+}
+
+func Test_initHandleRequest_EfibootDiscovery(t *testing.T) {
+	keyless := `
+nodes:
+  d1:
+    discoverable: true
+    network devices:
+      default: {}
+`
+	keyed := `
+nodes:
+  d1:
+    discoverable: true
+    asset key: key1
+    network devices:
+      default: {}
+`
+	tests := map[string]struct {
+		nodesConf string
+		url       string
+		node      string
+		hwaddr    string
+	}{
+		"node without an asset key is discovered from the ARP cache": {
+			nodesConf: keyless, url: "/efiboot/shim.efi", node: "d1", hwaddr: "00:00:00:cc:cc:cc"},
+		"node with an asset key is not discovered without the key": {
+			nodesConf: keyed, url: "/efiboot/shim.efi"},
+		"node with an asset key is not discovered with a wrong key": {
+			nodesConf: keyed, url: "/efiboot/shim.efi?assetkey=wrong"},
+		"node with an asset key is discovered with the key": {
+			nodesConf: keyed, url: "/efiboot/shim.efi?wwid=00:00:00:dd:dd:dd&assetkey=key1", node: "d1", hwaddr: "00:00:00:dd:dd:dd"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("/etc/warewulf/nodes.conf", tt.nodesConf)
+			env.WriteFile("/var/tmp/arpcache", `IP address       HW type     Flags       HW address            Mask     Device
+10.10.10.30    0x1         0x2         00:00:00:cc:cc:cc     *        dummy`)
+			prevArpFile := arpFile
+			arpFile = env.GetPath("/var/tmp/arpcache")
+			defer func() { arpFile = prevArpFile }()
+			assert.NoError(t, LoadNodeDB())
+
+			conf := warewulfconf.Get()
+			nodesConfPath := path.Join(conf.Paths.Sysconfdir, "warewulf", "nodes.conf")
+			before, err := os.ReadFile(nodesConfPath)
+			assert.NoError(t, err)
+
+			req := httptest.NewRequest(http.MethodGet, tt.url, nil)
+			req.RemoteAddr = "10.10.10.30:1000"
+			ctx, err := initHandleRequest(httptest.NewRecorder(), req)
+			assert.NoError(t, err)
+			if assert.NotNil(t, ctx) {
+				assert.Equal(t, tt.node, ctx.remoteNode.Id())
+			}
+
+			after, err := os.ReadFile(nodesConfPath)
+			assert.NoError(t, err)
+			if tt.node == "" {
+				assert.Equal(t, string(before), string(after), "nodes.conf must not change")
+				req := httptest.NewRequest(http.MethodGet, tt.url, nil)
+				req.RemoteAddr = "10.10.10.30:1000"
+				w := httptest.NewRecorder()
+				HandleEfiBoot(w, req)
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+			} else {
+				registry, err := node.New()
+				assert.NoError(t, err)
+				if assert.Contains(t, registry.Nodes, tt.node) {
+					assert.False(t, registry.Nodes[tt.node].Discoverable.Bool())
+					assert.Equal(t, tt.hwaddr, registry.Nodes[tt.node].NetDevs["default"].Hwaddr)
+				}
+			}
+		})
+	}
 }

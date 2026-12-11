@@ -91,6 +91,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   owner and group. When `wwctl node edit` or `wwctl profile edit` cannot save,
   it keeps the edited file and prints its path. #2324
 
+### Security
+
+- Node discovery no longer lets concurrent requests corrupt `nodes.conf` or
+  crash `warewulfd`. Discovery now holds the node database's write lock while
+  it claims a node, and reloads `nodes.conf` before changing it. Merging a
+  node with its profiles no longer modifies the stored node. GHSA-mxgx-q2j2-cqc6
+- A discoverable node with an asset key is discovered only by a request with a
+  matching asset key. GHSA-mxgx-q2j2-cqc6
+
 ## v4.7.2, 2026-11-01
 
 ### Added

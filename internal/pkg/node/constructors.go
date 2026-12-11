@@ -87,8 +87,11 @@ Get the profile with id, return ErrNotFound otherwise
 */
 func (config *NodesYaml) GetProfile(id string) (profile Profile, err error) {
 	if found, ok := config.NodeProfiles[id]; ok {
-		found.id = id
-		return *found, nil
+		// Set the id on the copy, not the stored profile, so that
+		// concurrent readers never write to the shared database.
+		profile = *found
+		profile.id = id
+		return profile, nil
 	}
 	return profile, ErrNotFound
 }
@@ -167,19 +170,25 @@ func (config *NodesYaml) FindAllProfiles(nodes ...string) (profileList []Profile
 }
 
 /*
-FindDiscoverableNode returns the first discoverable node and an
-interface to associate with the discovered interface. If the nodUNDEFe has
-a primary interface, it is returned; otherwise, the first interface
-without a hardware address is returned.
+FindDiscoverableNode returns the first discoverable node that a request
+presenting assetkey may claim, and an interface to associate with the
+discovered interface. If the node has a primary interface, it is returned;
+otherwise, the first interface without a hardware address is returned.
+
+A discoverable node that has an asset key is returned only when assetkey
+matches it, so that an asset key restricts discovery as well as provisioning.
 
 If no unconfigured node is found, an error is returned.
 */
-func (config *NodesYaml) FindDiscoverableNode() (Node, string, error) {
+func (config *NodesYaml) FindDiscoverableNode(assetkey string) (Node, string, error) {
 
 	nodes, _ := config.FindAllNodes()
 
 	for _, node := range nodes {
 		if !(node.Discoverable.Bool()) {
+			continue
+		}
+		if node.AssetKey != "" && node.AssetKey != assetkey {
 			continue
 		}
 		if _, ok := node.NetDevs[node.PrimaryNetDev]; ok {
