@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   node's requests can supply its runtime overlay, and that TLS protects runtime
   overlay updates but not the boot itself. Sites on v4.7.0 or later should
   enable TLS (`warewulf:tls: true`). #2417
+- A network device's `hwaddr` is now a hardware address type rather than free
+  text. Any notation that `net.ParseMAC` accepts is stored and rendered in
+  lower-case, colon-separated form, and any other value is rejected by `wwctl`,
+  the REST API, and `nodes.conf` parsing. `wwctl upgrade nodes` removes invalid
+  values from an existing `nodes.conf`, and `--hwaddr=UNDEF` still removes an
+  address. Templates still see `.Hwaddr` as a string, now always in canonical
+  form, and the REST API still reads and writes it as a string.
 
 ### Fixed
 

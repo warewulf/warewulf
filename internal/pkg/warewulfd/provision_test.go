@@ -46,7 +46,7 @@ func TestDracutRootArgument(t *testing.T) {
 	n, err := registry.AddNode("n1")
 	require.NoError(t, err)
 	n.ImageName = "test"
-	n.NetDevs["default"] = &node.NetDev{Hwaddr: hwaddr}
+	n.NetDevs["default"] = &node.NetDev{HwaddrP: node.MustParseHardwareAddr(hwaddr)}
 
 	render := func(t *testing.T, stage string, handler http.HandlerFunc) string {
 		t.Helper()

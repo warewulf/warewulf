@@ -2,8 +2,6 @@ package warewulfd
 
 import (
 	"fmt"
-	"net"
-	"strings"
 	"sync"
 
 	"github.com/warewulf/warewulf/internal/pkg/node"
@@ -48,8 +46,7 @@ func loadNodeDB() (err error) {
 			continue
 		}
 		for _, netdev := range n.NetDevs {
-			hwaddr := strings.ToLower(netdev.Hwaddr)
-			TmpMap[hwaddr] = n.Id()
+			TmpMap[netdev.Hwaddr()] = n.Id()
 		}
 	}
 
@@ -97,6 +94,14 @@ func GetOrDiscoverNode(hwaddr string, assetkey string, autobuildOverlays bool) (
 		return db.yml.GetNode(nId)
 	}
 
+	// Discovery records hwaddr in nodes.conf, from where it is rendered into
+	// host configuration such as dhcpd.conf. lookupNode has already rejected
+	// an invalid hwaddr.
+	mac, err := node.ParseHardwareAddr(hwaddr)
+	if err != nil || len(mac) == 0 {
+		return node.EmptyNode(), node.ErrNoUnconfigured
+	}
+
 	nodeFound, netdev, err := db.yml.FindDiscoverableNode(assetkey)
 	if err != nil {
 		// NOTE: this is taken as there is no discoverable node, so return the
@@ -111,7 +116,7 @@ func GetOrDiscoverNode(hwaddr string, assetkey string, autobuildOverlays bool) (
 		nodeChanges.NetDevs[netdev] = new(node.NetDev)
 	}
 	wwlog.Debug("node: %v", nodeChanges)
-	nodeChanges.NetDevs[netdev].Hwaddr = hwaddr
+	nodeChanges.NetDevs[netdev].HwaddrP = mac
 	nodeChanges.Discoverable = "UNDEF"
 	err = db.yml.SetNode(nodeFound.Id(), nodeChanges)
 	if err != nil {
@@ -157,7 +162,7 @@ func lookupNode(hwaddr string, assetkey string) (n node.Node, found bool, claima
 
 	// Discovery records hwaddr in nodes.conf, from where it is rendered into
 	// host configuration such as dhcpd.conf.
-	if _, err := net.ParseMAC(hwaddr); err != nil {
+	if mac, err := node.ParseHardwareAddr(hwaddr); err != nil || len(mac) == 0 {
 		wwlog.Warn("not discovering a node for invalid hardware address %q", hwaddr)
 		return node.EmptyNode(), false, false, node.ErrNoUnconfigured
 	}

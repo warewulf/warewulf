@@ -295,14 +295,14 @@ nodes:
 	assert.Len(t, registry.Nodes, 3)
 	if assert.Contains(t, registry.Nodes, "n1") {
 		assert.Equal(t, "key1", registry.Nodes["n1"].AssetKey)
-		assert.Equal(t, "00:00:00:00:00:01", registry.Nodes["n1"].NetDevs["default"].Hwaddr)
+		assert.Equal(t, "00:00:00:00:00:01", registry.Nodes["n1"].NetDevs["default"].Hwaddr())
 	}
 	if assert.Contains(t, registry.Nodes, "n2") {
-		assert.Equal(t, "00:00:00:00:00:02", registry.Nodes["n2"].NetDevs["default"].Hwaddr)
+		assert.Equal(t, "00:00:00:00:00:02", registry.Nodes["n2"].NetDevs["default"].Hwaddr())
 	}
 	if assert.Contains(t, registry.Nodes, "d1") && len(winners) == 1 {
 		assert.False(t, registry.Nodes["d1"].Discoverable.Bool())
-		assert.Equal(t, winners[0], registry.Nodes["d1"].NetDevs["default"].Hwaddr)
+		assert.Equal(t, winners[0], registry.Nodes["d1"].NetDevs["default"].Hwaddr())
 	}
 }
 
@@ -420,7 +420,7 @@ nodes:
 				assert.NoError(t, err)
 				if assert.Contains(t, registry.Nodes, tt.node) {
 					assert.False(t, registry.Nodes[tt.node].Discoverable.Bool())
-					assert.Equal(t, tt.hwaddr, registry.Nodes[tt.node].NetDevs["default"].Hwaddr)
+					assert.Equal(t, tt.hwaddr, registry.Nodes[tt.node].NetDevs["default"].Hwaddr())
 				}
 			}
 		})
