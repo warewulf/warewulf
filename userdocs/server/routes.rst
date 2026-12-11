@@ -289,6 +289,13 @@ match; a missing key returns ``401 Unauthorized`` and an incorrect key returns
 Directory listing is disabled; requests for a directory path return
 ``404 Not Found``.
 
+Only relative symbolic links that resolve to a path inside the files
+directory are followed. A file reached through an absolute link, even one that
+points inside the files directory, or through a link that leads outside it,
+returns ``404 Not Found``, both as a raw file and with ``?render``. Use relative
+links within the files directory, and to serve a file from elsewhere on the
+server, copy it into the files directory.
+
 **Template rendering:** Adding the ``?render`` query parameter renders the file
 as a Go template for the identified node, with the same template functions and
 data available as in overlay templates. Without ``?render``, files are returned
