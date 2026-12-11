@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
   server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
   reads `warewulf.conf`. #2228
+- Document that `wwclient` applies the runtime overlay to
+  `/warewulf/wwclient-test` when it is not run as `/warewulf/wwclient`, and
+  that this test mode is not a sandbox: an archive member with an absolute
+  path, a `..` component, or a symbolic link in its path is extracted outside
+  it. Reported by WATARU KOKUBO. #2418
 
 ### Changed
 
