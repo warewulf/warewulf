@@ -245,6 +245,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   points inside the files directory, and a link that leads outside it returns
   `404 Not Found`, both for raw files and with `?render`. Replace absolute links
   with relative ones. Reported by WATARU KOKUBO.
+- The security guide explains that without TLS, anything that can answer a
+  node's requests can supply its runtime overlay, and that TLS protects runtime
+  overlay updates but not the boot itself. Sites on v4.7.0 or later should
+  enable TLS (`warewulf:tls: true`).
 
 ### Fixed
 
