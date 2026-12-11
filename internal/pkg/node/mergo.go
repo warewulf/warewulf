@@ -80,7 +80,8 @@ func (t Transformer) Transformer(typ reflect.Type) func(dst, src reflect.Value) 
 			}
 			return nil
 		}
-	} else if typ == reflect.TypeOf(net.IP{}) {
+	} else if typ == reflect.TypeOf(net.IP{}) || typ == reflect.TypeOf(HardwareAddr{}) {
+		// Replace, rather than append to, address byte slices.
 		return func(dst, src reflect.Value) error {
 			if !src.IsValid() || src.IsNil() {
 				return nil
@@ -209,7 +210,7 @@ func merge(dest, src interface{}, fields fieldMap, srcName string, multipleSrcNa
 			if prevSource != "" {
 				switch value.Kind() {
 				case reflect.Slice:
-					if value.Type() != reflect.TypeOf(net.IP{}) {
+					if value.Type() != reflect.TypeOf(net.IP{}) && value.Type() != reflect.TypeOf(HardwareAddr{}) {
 						srcName = strings.Join([]string{prevSource, multipleSrcName}, ",")
 					}
 				case reflect.Interface:

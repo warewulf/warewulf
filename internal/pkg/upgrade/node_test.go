@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
@@ -1314,4 +1315,66 @@ nodeprofiles:
 			assert.Equal(t, len(tt.warnings), bytes.Count(buf.Bytes(), []byte("see the v4.7.3 release notes")))
 		})
 	}
+}
+
+func Test_UpgradeNodesYamlHwaddr(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf, err := ParseConfig([]byte(""))
+	assert.NoError(t, err)
+	legacy, err := ParseNodes([]byte(`
+nodeprofiles:
+  p1:
+    network devices:
+      default:
+        hwaddr: "not a mac"
+        device: eth0
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: aa:bb:cc:dd:ee:01
+      upper:
+        hwaddr: AA-BB-CC-DD-EE-02
+      dotted:
+        hwaddr: aabb.ccdd.ee03
+      invalid:
+        hwaddr: "00:00:00:00:00:01;\n}"
+        device: eth3
+`))
+	assert.NoError(t, err)
+
+	buf := new(bytes.Buffer)
+	wwlog.SetLogWriter(buf)
+	defer func() {
+		wwlog.SetLogWriterInfo(os.Stdout)
+		wwlog.SetLogWriterErr(os.Stderr)
+	}()
+
+	upgraded := legacy.Upgrade(false, false, conf)
+	upgradedYaml, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.YAMLEq(t, `
+nodeprofiles:
+  p1:
+    network devices:
+      default:
+        device: eth0
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: aa:bb:cc:dd:ee:01
+      upper:
+        hwaddr: aa:bb:cc:dd:ee:02
+      dotted:
+        hwaddr: aa:bb:cc:dd:ee:03
+      invalid:
+        device: eth3
+`, string(upgradedYaml))
+	assert.Contains(t, buf.String(), `profile p1 network device default: removing hwaddr "not a mac"`)
+	assert.Contains(t, buf.String(), `node n1 network device invalid: removing hwaddr "00:00:00:00:00:01;\n}"`)
+
+	_, err = node.Parse(upgradedYaml)
+	assert.NoError(t, err, "the upgraded configuration loads")
 }

@@ -1,6 +1,8 @@
 package node
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"syscall"
@@ -43,6 +45,10 @@ func Parse(data []byte) (nodeList NodesYaml, err error) {
 	wwlog.Debug("Unmarshaling the node configuration")
 	err = yaml.Unmarshal(data, &nodeList)
 	if err != nil {
+		var hwaddrErr *InvalidHardwareAddrError
+		if errors.As(err, &hwaddrErr) {
+			return nodeList, fmt.Errorf("%w: run 'wwctl upgrade nodes' to remove invalid hardware addresses", err)
+		}
 		return nodeList, err
 	}
 	wwlog.Debug("Checking nodes for types")
@@ -202,7 +208,7 @@ func (config *NodesYaml) FindDiscoverableNode(assetkey string) (Node, string, er
 			return node, node.PrimaryNetDev, nil
 		}
 		for netdev, dev := range node.NetDevs {
-			if dev.Hwaddr != "" {
+			if len(dev.HwaddrP) != 0 {
 				return node, netdev, nil
 			}
 		}
