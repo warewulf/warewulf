@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -376,6 +378,73 @@ func Test_HandleFiles_SecureFilesOverride(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, "hello warewulf", string(data))
 	})
+}
+
+func Test_HandleFiles_Symlinks(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+
+	env.WriteFile(testenv.WWFilesdir+"/target.txt", "inside")
+	env.WriteFile(testenv.WWFilesdir+"/subdir/template.ww", "node={{ .Id }}")
+	env.WriteFile("outside/secret.txt", "secret content")
+	env.WriteFile("outside/template.ww", "outside node={{ .Id }}")
+	for link, target := range map[string]string{
+		"inside-link.txt":     "target.txt",
+		"inside-dir":          "subdir",
+		"inside-absolute.txt": env.GetPath(testenv.WWFilesdir + "/target.txt"),
+		"outside-file.txt":    env.GetPath("outside/secret.txt"),
+		"outside-relative":    "../../../../outside/secret.txt",
+		"outside-dir":         env.GetPath("outside"),
+		"outside-template.ww": env.GetPath("outside/template.ww"),
+	} {
+		assert.NoError(t, os.Symlink(target, env.GetPath(testenv.WWFilesdir+"/"+link)))
+	}
+
+	env.WriteFile("etc/warewulf/nodes.conf", testNodesConf)
+	assert.NoError(t, LoadNodeDB())
+
+	conf := warewulfconf.Get()
+	conf.Paths.WWFilesdir = env.GetPath(testenv.WWFilesdir)
+	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
+
+	tests := []struct {
+		description string
+		url         string
+		body        string
+		status      int
+	}{
+		{"symlink within files dir", "/files/inside-link.txt", "inside", http.StatusOK},
+		{"through symlinked dir within files dir", "/files/inside-dir/template.ww", "node={{ .Id }}", http.StatusOK},
+		{"render through symlinked dir within files dir", "/files/inside-dir/template.ww?render", "node=" + testNodeName, http.StatusOK},
+		{"absolute symlink within files dir", "/files/inside-absolute.txt", "", http.StatusNotFound},
+		{"absolute symlink outside files dir", "/files/outside-file.txt", "", http.StatusNotFound},
+		{"relative symlink outside files dir", "/files/outside-relative", "", http.StatusNotFound},
+		{"through symlinked dir outside files dir", "/files/outside-dir/secret.txt", "", http.StatusNotFound},
+		{"render symlink outside files dir", "/files/outside-template.ww?render", "", http.StatusNotFound},
+		{"render symlink outside files dir without suffix", "/files/outside-template?render", "", http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.description, func(t *testing.T) {
+			url := tt.url + "?wwid=" + testHwaddr
+			if strings.Contains(tt.url, "?") {
+				url = tt.url + "&wwid=" + testHwaddr
+			}
+			req := httptest.NewRequest(http.MethodGet, url, nil)
+			w := httptest.NewRecorder()
+			HandleFiles(w, req)
+			res := w.Result()
+			defer func() { _ = res.Body.Close() }()
+
+			data, err := io.ReadAll(res.Body)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.status, res.StatusCode)
+			assert.NotContains(t, string(data), "secret content")
+			assert.NotContains(t, string(data), "outside node")
+			if tt.body != "" {
+				assert.Equal(t, tt.body, string(data))
+			}
+		})
+	}
 }
 
 func boolPtr(b bool) *bool {
