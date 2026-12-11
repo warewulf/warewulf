@@ -899,6 +899,44 @@ nodeprofiles: {}
 nodes:
   n1: {}`,
 		},
+		"--hwaddr is stored in canonical form": {
+			args:    []string{"--hwaddr=AA-BB-CC-DD-EE-FF", "n1"},
+			wantErr: false,
+			inDB: `
+nodeprofiles: {}
+nodes:
+  n1: {}`,
+			outDB: `
+nodeprofiles: {}
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: aa:bb:cc:dd:ee:ff`,
+		},
+		"--hwaddr=UNDEF (unset)": {
+			args:    []string{"--hwaddr=UNDEF", "n1"},
+			wantErr: false,
+			inDB: `
+nodeprofiles: {}
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: aa:bb:cc:dd:ee:ff`,
+			outDB: `
+nodeprofiles: {}
+nodes:
+  n1: {}`,
+		},
+		"--hwaddr invalid": {
+			args:    []string{"--hwaddr=00:00:00:00:00:01;", "n1"},
+			wantErr: true,
+			inDB: `
+nodeprofiles: {}
+nodes:
+  n1: {}`,
+		},
 		"--ipaddr=0.0.0.0 (unset)": {
 			args:    []string{"--ipaddr=0.0.0.0", "n1"},
 			wantErr: false,

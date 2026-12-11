@@ -263,6 +263,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The security guide explains that, without TLS, anything that can answer a
   node's requests can supply its runtime overlay and that TLS protects runtime
   overlay updates but not the boot itself. #2417
+- A network device's `hwaddr` is now a validated hardware address, stored and
+  rendered in lower-case, colon-separated form. `wwctl node set` and the REST
+  API reject other values. GHSA-4ffv-4hfj-8f87
 
 ### Fixed
 
