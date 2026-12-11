@@ -2,10 +2,16 @@ package warewulfd
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/testenv"
 )
 
 var parseReqTests = []struct {
@@ -168,6 +174,51 @@ var parseReqTests = []struct {
 		},
 	},
 	{
+		description: "hyphenated upper-case hwaddr is canonicalized",
+		url:         "/ipxe/AA-BB-CC-DD-EE-FF",
+		remoteAddr:  "10.5.1.1:9873",
+		result: parsedRequest{
+			hwaddr:     "aa:bb:cc:dd:ee:ff",
+			ipaddr:     "10.5.1.1",
+			remoteport: 9873,
+			stage:      "ipxe",
+		},
+	},
+	{
+		description: "dotted hwaddr is canonicalized",
+		url:         "/system/aabb.ccdd.eeff",
+		remoteAddr:  "10.5.1.1:9873",
+		result: parsedRequest{
+			hwaddr:     "aa:bb:cc:dd:ee:ff",
+			ipaddr:     "10.5.1.1",
+			remoteport: 9873,
+			stage:      "system",
+		},
+	},
+	{
+		description: "EUI-64 wwid is canonicalized",
+		url:         "/kernel/",
+		rawQuery:    "wwid=02-00-5E-10-00-00-00-01",
+		remoteAddr:  "10.5.1.1:9873",
+		result: parsedRequest{
+			hwaddr:     "02:00:5e:10:00:00:00:01",
+			ipaddr:     "10.5.1.1",
+			remoteport: 9873,
+			stage:      "kernel",
+		},
+	},
+	{
+		description: "InfiniBand hwaddr is canonicalized",
+		url:         "/runtime/00-00-00-00-FE-80-00-00-00-00-00-00-02-00-5E-10-00-00-00-01",
+		remoteAddr:  "10.5.1.1:9873",
+		result: parsedRequest{
+			hwaddr:     "00:00:00:00:fe:80:00:00:00:00:00:00:02:00:5e:10:00:00:00:01",
+			ipaddr:     "10.5.1.1",
+			remoteport: 9873,
+			stage:      "runtime",
+		},
+	},
+	{
 		description: "gz compression",
 		url:         "/image/00:00:00:ff:ff:ff",
 		rawQuery:    "compress=gz",
@@ -203,4 +254,91 @@ func Test_ParseRequestUnsupportedCompression(t *testing.T) {
 	}
 	_, err := parseRequest(req)
 	assert.Error(t, err)
+}
+
+func Test_ParseRequestInvalidHwaddr(t *testing.T) {
+	tests := map[string]struct {
+		url      string
+		rawQuery string
+	}{
+		"path":            {url: "/ipxe/not-a-mac"},
+		"path newline":    {url: "/ipxe/aa:bb:cc:dd:ee:ff\nINFO forged"},
+		"wwid":            {url: "/kernel/", rawQuery: "wwid=not-a-mac"},
+		"wwid newline":    {url: "/kernel/", rawQuery: "wwid=aa%3Abb%3Acc%3Add%3Aee%3Aff%0AINFO%20forged"},
+		"wwid on efiboot": {url: "/efiboot/shim.efi", rawQuery: "wwid=not-a-mac"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			req := &http.Request{
+				URL:        &url.URL{Path: tt.url, RawQuery: tt.rawQuery},
+				RemoteAddr: "10.5.1.1:9873",
+			}
+			_, err := parseRequest(req)
+			assert.ErrorContains(t, err, "invalid hardware address")
+		})
+	}
+}
+
+func Test_ParseRequestIgnoresInvalidArpEntry(t *testing.T) {
+	arp := filepath.Join(t.TempDir(), "arp")
+	assert.NoError(t, os.WriteFile(arp, []byte(`IP address       HW type     Flags       HW address            Mask     Device
+10.5.1.1         0x1         0x2         not-a-mac             *        dummy
+10.5.1.2         0x1         0x2         AA-BB-CC-DD-EE-FF     *        dummy
+`), 0o644))
+	prevArpFile := arpFile
+	arpFile = arp
+	defer func() { arpFile = prevArpFile }()
+
+	req := &http.Request{URL: &url.URL{Path: "/kernel/"}, RemoteAddr: "10.5.1.1:9873"}
+	result, err := parseRequest(req)
+	assert.Error(t, err)
+	assert.Empty(t, result.hwaddr)
+
+	req = &http.Request{URL: &url.URL{Path: "/kernel/"}, RemoteAddr: "10.5.1.2:9873"}
+	result, err = parseRequest(req)
+	assert.NoError(t, err)
+	assert.Equal(t, "aa:bb:cc:dd:ee:ff", result.hwaddr)
+}
+
+func Test_initHandleRequestHwaddr(t *testing.T) {
+	const nodesConf = `
+nodes:
+  n1:
+    discoverable: true
+    network devices:
+      default: {}
+`
+	t.Run("invalid hwaddr is rejected before discovery", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		env.WriteFile("/etc/warewulf/nodes.conf", nodesConf)
+		assert.NoError(t, LoadNodeDB())
+
+		w := httptest.NewRecorder()
+		ctx, err := initHandleRequest(w, httptest.NewRequest(http.MethodGet, "/ipxe/not-a-mac", nil))
+		assert.Error(t, err)
+		assert.Nil(t, ctx)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Equal(t, nodesConf, env.ReadFile("/etc/warewulf/nodes.conf"))
+	})
+
+	t.Run("discovery stores the canonical hwaddr", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		env.WriteFile("/etc/warewulf/nodes.conf", nodesConf)
+		assert.NoError(t, LoadNodeDB())
+
+		w := httptest.NewRecorder()
+		ctx, err := initHandleRequest(w, httptest.NewRequest(http.MethodGet, "/ipxe/0000.0000.0001", nil))
+		assert.NoError(t, err)
+		assert.Equal(t, "n1", ctx.remoteNode.Id())
+		assert.Equal(t, "00:00:00:00:00:01", ctx.rinfo.hwaddr)
+
+		conf := warewulfconf.Get()
+		nodesConfPath := path.Join(conf.Paths.Sysconfdir, "warewulf", "nodes.conf")
+		saved, err := os.ReadFile(nodesConfPath)
+		assert.NoError(t, err)
+		assert.Contains(t, string(saved), `hwaddr: "00:00:00:00:00:01"`)
+		assert.NotContains(t, string(saved), "0000.0000.0001")
+	})
 }

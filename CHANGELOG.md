@@ -108,6 +108,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   node with its profiles no longer modifies the stored node. GHSA-mxgx-q2j2-cqc6
 - A discoverable node with an asset key is discovered only by a request with a
   matching asset key. GHSA-mxgx-q2j2-cqc6
+- `warewulfd` normalizes every hardware address it receives (in a route path,
+  `?wwid=`, or the ARP cache) to lower-case, colon-separated form, and rejects
+  a `wwid` that is not a hardware address with `400 Bad Request`. Discovery
+  therefore stores only canonical addresses, node hardware addresses stored in
+  another notation now match requests, and they are rendered into DHCP and
+  other host configuration in canonical form. GHSA-4ffv-4hfj-8f87
 
 ## v4.7.2, 2026-11-01
 
