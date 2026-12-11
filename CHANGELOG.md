@@ -154,6 +154,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- NetworkManager overlay: `DNS` and `DNSSEARCH` netdev tags are now written to
+  the `[ipv6]` section for IPv6-only network devices. #2254
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file
