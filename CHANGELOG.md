@@ -151,6 +151,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   and these files sit unprotected on a node's EFI partition. #2348
 - `warewulfd` no longer records requests that do not identify a configured
   node in `wwctl node status`, on any route. #2348
+- The dracut `wwinit` module extracts images and overlays with
+  `cpio --no-absolute-filenames` when the initramfs's `cpio` supports it.
 
 ### Fixed
 
@@ -209,6 +211,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `size_mib`. #2022
 - `wwctl overlay edit` creates a new overlay file with the default permissions
   (honouring the umask) instead of mode 0600. #1416
+- `wwclient` extracts the runtime overlay itself instead of with the node's
+  `gzip` and `cpio`, through an `os.Root` for its temporary directory. It
+  rejects an overlay with an absolute or `..` member name, refuses to write
+  through a symbolic link that leads outside the directory, and skips device
+  nodes, FIFOs, and sockets. In test mode it empties `/warewulf/wwclient-test`
+  before each apply. Reported by WATARU KOKUBO.
 
 ### Dependencies
 
