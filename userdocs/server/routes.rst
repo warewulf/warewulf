@@ -54,7 +54,8 @@ Most provisioning routes accept the following query parameters:
 
 * ``assetkey``: Hardware asset tag. If the node has an ``AssetKey`` configured
   in ``nodes.conf``, the server requires this parameter to match before serving
-  any content. See :ref:`Security <server-routes-security>` below.
+  content other than EFI boot files, and before discovering the node. See
+  :ref:`Security <server-routes-security>` below.
 
 * ``uuid``: System UUID of the requesting node. Accepted for logging purposes.
 
@@ -411,9 +412,12 @@ receive ``401 Unauthorized``. The asset key is typically a hardware-level
 firmware string (an "asset tag") that is accessible only with root or physical
 access. ``/efiboot/`` files are served without an asset key.
 
+A discoverable node that has an asset key is discovered only by a request with
+a matching ``?assetkey=``.
+
 .. code-block:: console
 
-   # wwctl node set node01 --assetkey "SYSTEM-ASSET-TAG"
+   # wwctl node set node01 --asset "SYSTEM-ASSET-TAG"
 
 Secure mode
 -----------
@@ -434,6 +438,11 @@ Securing ``system`` requires the two-stage dracut boot, whose ``wwinit`` module
 fetches the system overlay from a privileged port. iPXE and GRUB cannot choose
 a source port, so a single-stage boot fails when ``system`` is secured. See
 :ref:`booting with dracut`.
+
+For the same reason, ``warewulf:secure`` never applies to the routes that
+firmware uses, such as ``/ipxe/``, ``/efiboot/``, ``/grub/``, ``/kernel/``,
+``/image/``, and ``/initramfs/``. Use asset keys and a dedicated provisioning
+network to protect them.
 
 TLS
 ---

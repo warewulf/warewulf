@@ -56,13 +56,16 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		return nil, fmt.Errorf("non-privileged port")
 	}
 
-	// An anonymous iPXE download must not discover a node.
+	// An anonymous iPXE download must not discover a node. Discovery claims
+	// a discoverable node that has an asset key only for a request that
+	// presents that key, so an EFI boot file request, which firmware sends
+	// without one, can discover only a node that has no asset key.
 	var remoteNode node.Node
 	if rinfo.hwaddr == "" {
 		remoteNode = node.EmptyNode()
 	} else {
 		var err error
-		remoteNode, err = GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
+		remoteNode, err = GetOrDiscoverNode(rinfo.hwaddr, rinfo.assetkey, conf.Warewulf.AutobuildOverlays())
 		if err != nil && err != node.ErrNoUnconfigured {
 			wwlog.ErrorExc(err, "")
 			w.WriteHeader(http.StatusServiceUnavailable)
