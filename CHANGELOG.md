@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- `/files/` follows only relative symbolic links that stay inside the files
+  directory. An absolute symbolic link is no longer followed, even when it
+  points inside the files directory, and a link that leads outside it returns
+  `404 Not Found`, both for raw files and with `?render`. Replace absolute links
+  with relative ones. Reported by WATARU KOKUBO. #2416
 - Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
   `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
   halts or drops to its emergency shell; in a single-stage boot, the node
