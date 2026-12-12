@@ -1,4 +1,4 @@
-package common
+package encryption
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/pkg/config"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 )
 
 func TestLoadPasswordsUsesConfig(t *testing.T) {
@@ -18,26 +18,26 @@ func TestLoadPasswordsUsesConfig(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(`{"production": "config-password"}`), 0o600))
 
 	conf := config.Get()
-	old := conf.Warewulf.VaultPasswordFile
-	conf.Warewulf.VaultPasswordFile = path
-	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = path
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
 
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "json-password"}`)
-	t.Setenv(vault.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "json-password"}`)
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
 
 	passwords, source, err := LoadPasswords("")
 	require.NoError(t, err)
 	assert.Equal(t, "config-password", passwords["production"])
-	assert.Equal(t, vault.Source{Kind: vault.SourceConfig, Path: path}, source)
+	assert.Equal(t, wwenc.Source{Kind: wwenc.SourceConfig, Path: path}, source)
 }
 
 func TestReportSource(t *testing.T) {
 	var buf bytes.Buffer
 
-	ReportSource(&buf, "production", vault.Source{Kind: vault.SourceFileEnv, Path: "/etc/pw.json"})
+	ReportSource(&buf, "production", wwenc.Source{Kind: wwenc.SourceFileEnv, Path: "/etc/pw.json"})
 
 	assert.Equal(t,
-		"Using the password for vault \"production\" from WW_VAULT_PASSWORD_FILE (/etc/pw.json)\n",
+		"Using the password for key \"production\" from WW_ENCRYPTION_PASSWORD_FILE (/etc/pw.json)\n",
 		buf.String())
 }
 

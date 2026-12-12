@@ -9,6 +9,8 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/check"
 	"github.com/warewulf/warewulf/internal/app/wwctl/clean"
 	"github.com/warewulf/warewulf/internal/app/wwctl/configure"
+	"github.com/warewulf/warewulf/internal/app/wwctl/decrypt"
+	"github.com/warewulf/warewulf/internal/app/wwctl/encrypt"
 	"github.com/warewulf/warewulf/internal/app/wwctl/genconf"
 	"github.com/warewulf/warewulf/internal/app/wwctl/group"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image"
@@ -19,7 +21,6 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/server"
 	"github.com/warewulf/warewulf/internal/app/wwctl/ssh"
 	"github.com/warewulf/warewulf/internal/app/wwctl/upgrade"
-	"github.com/warewulf/warewulf/internal/app/wwctl/vault"
 	"github.com/warewulf/warewulf/internal/app/wwctl/version"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/help"
@@ -73,7 +74,8 @@ func init() {
 	rootCmd.AddCommand(clean.GetCommand())
 	rootCmd.AddCommand(check.GetCommand())
 	rootCmd.AddCommand(upgrade.GetCommand())
-	rootCmd.AddCommand(vault.GetCommand())
+	rootCmd.AddCommand(encrypt.GetCommand())
+	rootCmd.AddCommand(decrypt.GetCommand())
 
 	wrapArgs(rootCmd)
 }

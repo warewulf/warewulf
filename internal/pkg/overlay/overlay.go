@@ -22,7 +22,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -1317,23 +1317,23 @@ func (w *multiFileWriter) Write(p []byte) (n int, err error) {
 	return w.current.Write(p)
 }
 
-// PasswordSourceHint describes how to configure vault passwords for template
-// rendering, which cannot prompt or take a flag.
-const PasswordSourceHint = `set "vault password file" in the Warewulf configuration or ` + vault.PasswordFileEnvVar
+// PasswordSourceHint describes how to configure encryption passwords for
+// template rendering, which cannot prompt or take a flag.
+const PasswordSourceHint = `set "encryption password file" in the Warewulf configuration or ` + wwenc.PasswordFileEnvVar
 
-// vaultPasswords resolves the password source for template rendering.
-func vaultPasswords() (map[string]string, error) {
+// encryptionPasswords resolves the password source for template rendering.
+func encryptionPasswords() (map[string]string, error) {
 	var configFile string
 	if conf := config.Get(); conf.Warewulf != nil {
-		configFile = conf.Warewulf.VaultPasswordFile
+		configFile = conf.Warewulf.EncryptionPasswordFile
 	}
-	passwords, err := vault.LoadPasswords("", configFile)
-	if errors.Is(err, vault.ErrNoPasswordSource) {
+	passwords, err := wwenc.LoadPasswords("", configFile)
+	if errors.Is(err, wwenc.ErrNoPasswordSource) {
 		// Rendering cannot prompt or take a flag, so name the sources that
 		// apply here instead of the environment variable the resolver tried
 		// last.
 		return nil, fmt.Errorf("%w: %w; %s",
-			vault.ErrPasswordSource, vault.ErrNoPasswordSource, PasswordSourceHint)
+			wwenc.ErrPasswordSource, wwenc.ErrNoPasswordSource, PasswordSourceHint)
 	}
 	return passwords, err
 }
@@ -1382,12 +1382,12 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 	)
 	decryptFn := func(ciphertext string) (string, error) {
 		passwordsOnce.Do(func() {
-			passwords, passwordsErr = vaultPasswords()
+			passwords, passwordsErr = encryptionPasswords()
 		})
 		if passwordsErr != nil {
 			return "", passwordsErr
 		}
-		return vault.Decrypt(ciphertext, passwords)
+		return wwenc.Decrypt(ciphertext, passwords)
 	}
 
 	ignitionFn := func() string {
@@ -1474,7 +1474,7 @@ func RenderTemplate(fileName string, data TemplateStruct) (*RenderedTemplate, er
 }
 
 // readTemplateSource reads a template, decrypting it first if its whole content
-// is a WWVAULT ciphertext. Unencrypted content is returned unchanged.
+// is a WWENC ciphertext. Unencrypted content is returned unchanged.
 func readTemplateSource(fileName string) (string, error) {
 	content, err := os.ReadFile(fileName)
 	if err != nil {
@@ -1485,28 +1485,28 @@ func readTemplateSource(fileName string) (string, error) {
 	ciphertext := strings.TrimSpace(source)
 
 	// A plaintext template that only mentions a ciphertext must keep working.
-	if !strings.HasPrefix(ciphertext, vault.Prefix) {
+	if !strings.HasPrefix(ciphertext, wwenc.Prefix) {
 		return source, nil
 	}
 
 	// A truncated envelope must fail here, not render as a blob.
-	if !vault.IsCiphertext(ciphertext) {
+	if !wwenc.IsCiphertext(ciphertext) {
 		return "", fmt.Errorf("%w: %s begins with %s but is not a complete ciphertext",
-			vault.ErrMalformedCiphertext, fileName, vault.Prefix)
+			wwenc.ErrMalformedCiphertext, fileName, wwenc.Prefix)
 	}
 
-	passwords, err := vaultPasswords()
+	passwords, err := encryptionPasswords()
 	if err != nil {
 		return "", fmt.Errorf("reading encrypted template %s: %w", fileName, err)
 	}
 
-	plaintext, err := vault.Decrypt(ciphertext, passwords)
+	plaintext, err := wwenc.Decrypt(ciphertext, passwords)
 	if err != nil {
 		return "", fmt.Errorf("decrypting template %s: %w", fileName, err)
 	}
 
 	// Nested whole-file encryption is ambiguous, so reject it.
-	if vault.IsCiphertext(strings.TrimSpace(plaintext)) {
+	if wwenc.IsCiphertext(strings.TrimSpace(plaintext)) {
 		return "", fmt.Errorf(
 			"%s decrypts to another ciphertext; nested whole-file encryption is not supported, decrypt one layer first",
 			fileName)

@@ -1,4 +1,4 @@
-package common
+package encryption
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 )
 
 // maxPasswordAttempts bounds the retries after a confirmation mismatch.
@@ -30,16 +30,16 @@ var (
 	stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 )
 
-// PromptPassword asks for the password of vaultID without echoing it. With
+// PromptPassword asks for the password of keyID without echoing it. With
 // confirm, the password is requested twice and rematched up to
 // maxPasswordAttempts times, since a typo on encrypt cannot be detected later.
-func PromptPassword(vaultID string, confirm bool) (string, error) {
+func PromptPassword(keyID string, confirm bool) (string, error) {
 	out, fd, closeTerminal, err := passwordTerminal()
 	if err != nil {
 		return "", err
 	}
 	defer closeTerminal()
-	return promptNoEcho(out, fd, vaultID, confirm)
+	return promptNoEcho(out, fd, keyID, confirm)
 }
 
 // passwordTerminal prefers the controlling terminal so the prompt still works
@@ -54,14 +54,14 @@ func passwordTerminal() (io.Writer, int, func(), error) {
 	}
 	return nil, 0, nil, fmt.Errorf(
 		"no terminal available for the password prompt; use %s, %s, or %s",
-		"--vault-password-file", vault.PasswordFileEnvVar, vault.PasswordsEnvVar)
+		"--password-file", wwenc.PasswordFileEnvVar, wwenc.PasswordsEnvVar)
 }
 
 // promptNoEcho reads the password from fd and writes the prompts to out.
-func promptNoEcho(out io.Writer, fd int, vaultID string, confirm bool) (string, error) {
+func promptNoEcho(out io.Writer, fd int, keyID string, confirm bool) (string, error) {
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
 		if attempt == 1 {
-			_, _ = fmt.Fprintf(out, "Vault %q has no password configured. Enter password: ", vaultID)
+			_, _ = fmt.Fprintf(out, "Key %q has no password configured. Enter password: ", keyID)
 		} else {
 			_, _ = fmt.Fprint(out, "Enter password: ")
 		}
@@ -70,7 +70,7 @@ func promptNoEcho(out io.Writer, fd int, vaultID string, confirm bool) (string, 
 			return "", err
 		}
 		if password == "" {
-			return "", fmt.Errorf("password for vault %q is empty", vaultID)
+			return "", fmt.Errorf("password for key %q is empty", keyID)
 		}
 		if !confirm {
 			return password, nil

@@ -160,17 +160,17 @@ zero.
 decrypt
 -------
 
-Decrypts a ``WWVAULT`` ciphertext using the password for the vault ID embedded
-in that ciphertext. During rendering, vault passwords are read from a JSON file
-named by the ``WW_VAULT_PASSWORD_FILE`` environment variable or the ``vault
-password file`` setting in ``warewulf.conf``, falling back to the
-``WW_VAULT_PASSWORDS`` environment variable. The file must be a regular file
-and must not be accessible by group or others; use ``chmod 600``.
+Decrypts a ``WWENC`` ciphertext using the password for the key ID embedded
+in that ciphertext. During rendering, passwords are read from a JSON file
+named by the ``WW_ENCRYPTION_PASSWORD_FILE`` environment variable or the
+``encryption password file`` setting in ``warewulf.conf``, falling back to the
+``WW_ENCRYPTION_PASSWORDS`` environment variable. The file must be a regular
+file and must not be accessible by group or others; use ``chmod 600``.
 
 .. code-block::
 
    DB_USER=admin
-   DB_PASSWORD={{ decrypt "WWVAULT[v1:production:BASE64_DATA]" }}
+   DB_PASSWORD={{ decrypt "WWENC[v1:production:BASE64_DATA]" }}
 
 Templates that are neither encrypted as a whole nor call ``decrypt`` do not
 require a password source to be configured. If decryption fails, template
@@ -189,7 +189,7 @@ derivation per node.
    Overlay templates are trusted input. The template function map includes
    Sprig's ``env`` and ``expandenv`` functions. A template can therefore write
    environment variables available to Warewulf, including
-   ``WW_VAULT_PASSWORDS``, into rendered output.
+   ``WW_ENCRYPTION_PASSWORDS``, into rendered output.
 
 file
 ----
@@ -350,14 +350,14 @@ include these files with following template:
 Encrypting secrets for templates
 --------------------------------
 
-Use ``wwctl vault encrypt`` to produce a ciphertext. The vault ID selects
-which password encrypts the value; the same vault ID must have a password
-configured wherever the template is rendered. A vault ID may contain any
+Use ``wwctl encrypt`` to produce a ciphertext. The key ID selects
+which password encrypts the value; the same key ID must have a password
+configured wherever the template is rendered. A key ID may contain any
 printable character except ``[``, ``]``, and ``:``.
 
 The workflow is inspired by `Ansible Vault
 <https://docs.ansible.com/ansible/latest/vault_guide/index.html>`_: a named
-vault ID selects the password, and secrets are encrypted in place. The
+key ID selects the password, and secrets are encrypted in place. The
 ciphertext format is Warewulf's own, so values are not interchangeable
 with Ansible Vault.
 
@@ -365,11 +365,11 @@ Standard input holds a single line. Input beyond the first line is an error
 rather than being ignored, so a multi-line pipe is reported instead of
 encrypting only its first line. Use ``--file`` for multi-line values, or
 ``--file -`` to read all of standard input, byte for byte. When standard input
-is a terminal, ``wwctl vault encrypt`` reads the plaintext without echo, since
-the value is a secret; piped input is unaffected.
+is a terminal, ``wwctl encrypt`` reads the plaintext without echo, since the
+value is a secret; piped input is unaffected.
 
 Passwords can be read from a JSON file. The file must be a regular file and
-must not be accessible by group or others. It maps vault IDs to passwords:
+must not be accessible by group or others. It maps key IDs to passwords:
 
 .. code-block:: json
 
@@ -380,8 +380,9 @@ must not be accessible by group or others. It maps vault IDs to passwords:
 
 .. code-block::
 
-   chmod 600 /etc/warewulf/vault-passwords.json
-   wwctl vault encrypt --vault-password-file /etc/warewulf/vault-passwords.json production
+   chmod 600 /etc/warewulf/encryption-passwords.json
+   wwctl encrypt --password-file \
+       /etc/warewulf/encryption-passwords.json production
 
 Configure the file once for all commands and template rendering with an
 absolute path:
@@ -389,30 +390,30 @@ absolute path:
 .. code-block:: yaml
 
    warewulf:
-     vault password file: /etc/warewulf/vault-passwords.json
+     encryption password file: /etc/warewulf/encryption-passwords.json
 
 Alternatively, export the passwords as JSON:
 
 .. code-block::
 
-   export WW_VAULT_PASSWORDS='{
+   export WW_ENCRYPTION_PASSWORDS='{
        "default": "password1",
        "production": "password2"
    }'
-   wwctl vault encrypt production
+   wwctl encrypt production
 
-If none of these is configured, ``wwctl vault encrypt`` and ``wwctl vault
-decrypt`` prompt for the password without echo. Otherwise the command reports
-which source it used, and the vault ID, on standard error, so the printed value
-stays clean on standard output. The order is the flag, then
-``WW_VAULT_PASSWORD_FILE``, then the ``warewulf.conf`` setting, then
-``WW_VAULT_PASSWORDS``, and finally the prompt.
+If none of these is configured, ``wwctl encrypt`` and ``wwctl decrypt`` prompt
+for the password without echo. Otherwise the command reports which source it
+used, and the key ID, on standard error, so the printed value stays clean on
+standard output. The order is the flag, then
+``WW_ENCRYPTION_PASSWORD_FILE``, then the ``warewulf.conf`` setting, then
+``WW_ENCRYPTION_PASSWORDS``, and finally the prompt.
 
 .. warning::
 
    Quote the variable and use ``printf``, not ``echo``. An unquoted or
    ``echo``-ed value is subject to word splitting and pathname expansion, so a
-   plaintext containing ``*``, ``?`` or ``[`` reaches ``wwctl vault encrypt``
+   plaintext containing ``*``, ``?`` or ``[`` reaches ``wwctl encrypt``
    altered, and the resulting ciphertext decrypts to something other than what
    was typed.
 
@@ -421,20 +422,20 @@ of the plaintext:
 
 .. code-block::
 
-   DB_PASSWORD={{ decrypt "WWVAULT[v1:production:BASE64_DATA]" }}
+   DB_PASSWORD={{ decrypt "WWENC[v1:production:BASE64_DATA]" }}
 
-To inspect a value, use ``wwctl vault decrypt``. The vault ID is read from the
+To inspect a value, use ``wwctl decrypt``. The key ID is read from the
 ciphertext, so no argument is needed:
 
 .. code-block::
 
-   printf '%s\n' "$CIPHERTEXT" | wwctl vault decrypt
+   printf '%s\n' "$CIPHERTEXT" | wwctl decrypt
 
 .. warning::
 
-   Every ``WWVAULT`` ciphertext contains ``[``, which is a pathname expansion
-   metacharacter. ``echo $CIPHERTEXT | wwctl vault decrypt`` therefore expands
-   against the filesystem before ``wwctl vault decrypt`` sees it: with a
+   Every ``WWENC`` ciphertext contains ``[``, which is a pathname expansion
+   metacharacter. ``echo $CIPHERTEXT | wwctl decrypt`` therefore expands
+   against the filesystem before ``wwctl decrypt`` sees it: with a
    matching file in the current directory it decrypts the wrong thing, and
    without one the shell leaves the string intact, so the bug appears only
    sometimes. Always use ``printf '%s\n' "$CIPHERTEXT"``.
@@ -453,8 +454,8 @@ different ciphertext for each node.
    nodeprofiles:
      db-nodes:
        resources:
-         vault:
-           db_password: 'WWVAULT[v1:production:PROFILE_CIPHERTEXT]'
+         secrets:
+           db_password: 'WWENC[v1:production:PROFILE_CIPHERTEXT]'
    nodes:
      node001:
        profiles:
@@ -463,8 +464,8 @@ different ciphertext for each node.
        profiles:
          - db-nodes
        resources:
-         vault:
-           db_password: 'WWVAULT[v1:production:NODE_CIPHERTEXT]'
+         secrets:
+           db_password: 'WWENC[v1:production:NODE_CIPHERTEXT]'
 
 The template can look up the resource and decrypt it. Guarding the lookup makes
 a missing resource produce a decryption error rather than an ``index of nil
@@ -474,25 +475,25 @@ pointer`` template error.
 
    {{- $ciphertext := "" -}}
    {{- with .Resources -}}
-   {{- with index . "vault" -}}
+   {{- with index . "secrets" -}}
    {{- $ciphertext = index . "db_password" -}}
    {{- end -}}
    {{- end -}}
    DB_PASSWORD={{ decrypt $ciphertext }}
 
-A template can also be encrypted as a whole. ``wwctl vault encrypt --file``
+A template can also be encrypted as a whole. ``wwctl encrypt --file``
 reads a plaintext file and writes the ciphertext to standard output, leaving
 the input untouched. ``--file -`` reads all of standard input instead, so a
 template can be piped without a temporary file:
 
 .. code-block::
 
-   wwctl vault encrypt --file app.conf production > app.conf.ww
-   cat app.conf | wwctl vault encrypt --file - production > app.conf.ww
+   wwctl encrypt --file app.conf production > app.conf.ww
+   cat app.conf | wwctl encrypt --file - production > app.conf.ww
 
 A ``.ww`` file whose entire content is a ciphertext is decrypted before it is
 parsed during rendering. To restore the plaintext:
 
 .. code-block::
 
-   wwctl vault decrypt --file app.conf.ww > app.conf
+   wwctl decrypt --file app.conf.ww > app.conf

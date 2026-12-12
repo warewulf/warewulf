@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/pkg/config"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -21,7 +21,7 @@ import (
 const password = "correct horse battery staple"
 
 // errNoTerminal stands in for a prompt that cannot read a terminal. The real
-// prompt is covered by TestPromptPasswordNoTerminal in the common package.
+// prompt is covered by TestPromptPasswordNoTerminal in the encryption package.
 var errNoTerminal = errors.New("no terminal available for the password prompt")
 
 // run executes the command with the default password prompt.
@@ -64,7 +64,7 @@ func runCommand(t *testing.T, cmd *cobra.Command, args []string, stdin string) (
 }
 
 func TestDecryptCommand(t *testing.T) {
-	ciphertext, err := vault.Encrypt("production", "s3cret-v4lue",
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -98,11 +98,11 @@ func TestDecryptCommand(t *testing.T) {
 		},
 		{
 			// The CLI strips Enter and nothing else; ciphertext is validated
-			// strictly by the vault package.
+			// strictly by the wwenc package.
 			name:    "surrounding whitespace is rejected",
 			stdin:   "  " + ciphertext + "  \n",
 			env:     `{"production": "` + password + `"}`,
-			wantErr: vault.ErrMalformedCiphertext,
+			wantErr: wwenc.ErrMalformedCiphertext,
 		},
 		{
 			name:        "multi-line standard input is rejected",
@@ -114,13 +114,13 @@ func TestDecryptCommand(t *testing.T) {
 			name:    "wrong password",
 			stdin:   ciphertext + "\n",
 			env:     `{"production": "not the right password"}`,
-			wantErr: vault.ErrAuthentication,
+			wantErr: wwenc.ErrAuthentication,
 		},
 		{
-			name:    "vault ID not in environment",
+			name:    "key ID not in environment",
 			stdin:   ciphertext + "\n",
 			env:     `{"staging": "different password"}`,
-			wantErr: vault.ErrUnknownVaultID,
+			wantErr: wwenc.ErrUnknownKeyID,
 		},
 		{
 			name:     "missing environment variable prompts",
@@ -135,9 +135,9 @@ func TestDecryptCommand(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(vault.PasswordsEnvVar, tt.env)
+			t.Setenv(wwenc.PasswordsEnvVar, tt.env)
 			if tt.unsetEnv {
-				require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
+				require.NoError(t, os.Unsetenv(wwenc.PasswordsEnvVar))
 			}
 
 			var stdout, stderr string
@@ -166,8 +166,8 @@ func TestDecryptCommand(t *testing.T) {
 			assert.Contains(t, stderr, "Enter ciphertext:")
 			assert.NotContains(t, stdout, "Enter ciphertext:")
 			assert.Contains(t, stderr,
-				`Using the password for vault "production" from WW_VAULT_PASSWORDS`)
-			assert.NotContains(t, stdout, "Using the password for vault")
+				`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
+			assert.NotContains(t, stdout, "Using the password for key")
 			assert.Equal(t, 1, strings.Count(stdout, "\n"))
 			assert.Equal(t, tt.want, strings.TrimSuffix(stdout, "\n"))
 		})
@@ -178,9 +178,9 @@ func TestDecryptCommandFile(t *testing.T) {
 	// The template's own trailing newline must survive: this is the assertion
 	// that catches a write through wwlog.Output, which appends one.
 	const plaintext = "NODE={{ .Id }}\nDB_USER=admin\n"
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -193,15 +193,15 @@ func TestDecryptCommandFile(t *testing.T) {
 	// No ciphertext prompt, but the password source is reported.
 	assert.NotContains(t, stderr, "Enter ciphertext:", "no prompt when reading a file")
 	assert.Contains(t, stderr,
-		`Using the password for vault "production" from WW_VAULT_PASSWORDS`)
+		`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
 	assert.Equal(t, plaintext, stdout, "plaintext must be restored byte for byte")
 }
 
 func TestDecryptCommandFileBinary(t *testing.T) {
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 	plaintext := binaryPlaintext(64 << 10)
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -222,9 +222,9 @@ func TestDecryptCommandFileEmpty(t *testing.T) {
 	// is empty. Empty stdout is also the sharpest silence check, any stray
 	// byte, such as the newline a write through wwlog.Output would append,
 	// fails an Empty assertion where it would hide inside non-empty output.
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
-	ciphertext, err := vault.Encrypt("production", "",
+	ciphertext, err := wwenc.Encrypt("production", "",
 		map[string]string{"production": password})
 	require.NoError(t, err, "encrypting an empty plaintext must succeed")
 
@@ -236,18 +236,18 @@ func TestDecryptCommandFileEmpty(t *testing.T) {
 
 	assert.NotContains(t, stderr, "Enter ciphertext:", "no prompt when reading a file")
 	assert.Contains(t, stderr,
-		`Using the password for vault "production" from WW_VAULT_PASSWORDS`)
+		`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
 	assert.Empty(t, stdout, "empty plaintext must decrypt to empty output")
 }
 
 func TestDecryptCommandFileDash(t *testing.T) {
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 	// --file - trims the surrounding whitespace a pipe adds, and writes
 	// without a trailing newline, exactly like a named file.
 	const plaintext = "NODE={{ .Id }}\nDB_USER=admin\n"
 
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -257,7 +257,7 @@ func TestDecryptCommandFileDash(t *testing.T) {
 }
 
 func TestDecryptCommandFileMissing(t *testing.T) {
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 	missing := filepath.Join(t.TempDir(), "absent.ww")
 
@@ -276,7 +276,7 @@ func TestDecryptCommandFileMissing(t *testing.T) {
 }
 
 func TestDecryptCommandFileUnreadableDirectory(t *testing.T) {
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 	// A directory reads as EISDIR, which is a different errno from ENOENT. Both
 	// must surface as an error rather than as an empty ciphertext, which would
@@ -292,30 +292,30 @@ func TestDecryptCommandPasswordFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "passwords.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"production": "`+password+`"}`), 0o600))
 	require.NoError(t, os.Chmod(path, 0o600))
-	t.Setenv(vault.PasswordsEnvVar, "")
-	t.Setenv(vault.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
 
-	ciphertext, err := vault.Encrypt("production", "s3cret-v4lue",
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
-	stdout, stderr, err := run(t, []string{"--vault-password-file", path}, ciphertext+"\n")
+	stdout, stderr, err := run(t, []string{"--password-file", path}, ciphertext+"\n")
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "Enter ciphertext:")
-	assert.Contains(t, stderr, "Using the password for vault \"production\" from --vault-password-file "+path)
+	assert.Contains(t, stderr, "Using the password for key \"production\" from --password-file "+path)
 	assert.Equal(t, "s3cret-v4lue", strings.TrimSuffix(stdout, "\n"))
 }
 
 func TestDecryptCommandArity(t *testing.T) {
-	ciphertext, err := vault.Encrypt("production", "s3cret-v4lue",
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": password})
 	require.NoError(t, err)
-	t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 	stdout, _, err := run(t, []string{"production"}, ciphertext+"\n")
 	require.Error(t, err, "NoArgs must reject an unexpected argument")
-	assert.NotErrorIs(t, err, vault.ErrUnknownVaultID)
-	assert.NotErrorIs(t, err, vault.ErrPasswordSource)
+	assert.NotErrorIs(t, err, wwenc.ErrUnknownKeyID)
+	assert.NotErrorIs(t, err, wwenc.ErrPasswordSource)
 	assert.Empty(t, stdout)
 	assert.NotContains(t, stdout, "Usage:")
 }
@@ -324,34 +324,34 @@ func TestDecryptCommandArity(t *testing.T) {
 func clearPasswordSources(t *testing.T) {
 	t.Helper()
 
-	t.Setenv(vault.PasswordsEnvVar, "")
-	t.Setenv(vault.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
 	if conf := config.Get(); conf.Warewulf != nil {
-		old := conf.Warewulf.VaultPasswordFile
-		conf.Warewulf.VaultPasswordFile = ""
-		t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+		old := conf.Warewulf.EncryptionPasswordFile
+		conf.Warewulf.EncryptionPasswordFile = ""
+		t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
 	}
 }
 
 func TestDecryptCommandPrompt(t *testing.T) {
 	clearPasswordSources(t)
 
-	var gotVaultID string
+	var gotKeyID string
 	var gotConfirm bool
-	ciphertext, err := vault.Encrypt("production", "s3cret-v4lue",
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": "prompt password"})
 	require.NoError(t, err)
 
-	stdout, stderr, err := runWithPrompt(t, func(vaultID string, confirm bool) (string, error) {
-		gotVaultID, gotConfirm = vaultID, confirm
+	stdout, stderr, err := runWithPrompt(t, func(keyID string, confirm bool) (string, error) {
+		gotKeyID, gotConfirm = keyID, confirm
 		return "prompt password", nil
 	}, nil, ciphertext+"\n")
 	require.NoError(t, err)
 
-	assert.Equal(t, "production", gotVaultID)
+	assert.Equal(t, "production", gotKeyID)
 	assert.False(t, gotConfirm, "decrypt must not ask for confirmation")
 	assert.Contains(t, stderr, "Enter ciphertext:")
-	assert.NotContains(t, stderr, "Using the password for vault",
+	assert.NotContains(t, stderr, "Using the password for key",
 		"the prompt is not a configured source")
 	assert.Equal(t, "s3cret-v4lue", strings.TrimSuffix(stdout, "\n"))
 }
@@ -361,7 +361,7 @@ func TestDecryptCommandPromptError(t *testing.T) {
 
 	sentinel := errors.New("prompt failed")
 
-	ciphertext, err := vault.Encrypt("production", "s3cret-v4lue",
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": "prompt password"})
 	require.NoError(t, err)
 

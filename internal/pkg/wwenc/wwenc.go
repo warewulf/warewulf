@@ -1,11 +1,11 @@
-// Package vault implements the password-based encryption format used to store
+// Package wwenc implements the password-based encryption format used to store
 // secrets in Warewulf overlay templates. The workflow is inspired by Ansible
 // Vault; the format is Warewulf's own and is not interoperable with it.
 //
-// A ciphertext has the form WWVAULT[<version>:<vault ID>:<base64 payload>].
-// The payload layout is version-specific, and the version and vault ID are
+// A ciphertext has the form WWENC[<version>:<key ID>:<base64 payload>].
+// The payload layout is version-specific, and the version and key ID are
 // authenticated as additional data.
-package vault
+package wwenc
 
 import (
 	"encoding/base64"
@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	formatPrefix = "WWVAULT["
+	formatPrefix = "WWENC["
 	formatSuffix = "]"
 
 	// versionV1 is the original ciphertext version.
@@ -34,7 +34,7 @@ const (
 // recognise an encrypted template without duplicating the format.
 const Prefix = formatPrefix
 
-// IsCiphertext reports whether s has the WWVAULT prefix and suffix. It does not
+// IsCiphertext reports whether s has the WWENC prefix and suffix. It does not
 // validate the payload; Decrypt does that.
 func IsCiphertext(s string) bool {
 	return strings.HasPrefix(s, formatPrefix) && strings.HasSuffix(s, formatSuffix)
@@ -42,18 +42,18 @@ func IsCiphertext(s string) bool {
 
 var (
 	// ErrMalformedCiphertext reports a ciphertext that does not match the
-	// WWVAULT[...] syntax or that carries invalid base64.
+	// WWENC[...] syntax or that carries invalid base64.
 	ErrMalformedCiphertext = errors.New("malformed ciphertext")
 
 	// ErrUnsupportedVersion reports a format version this build cannot read.
 	ErrUnsupportedVersion = errors.New("unsupported format version")
 
-	// ErrInvalidVaultID reports a vault ID that is empty or contains a
+	// ErrInvalidKeyID reports a key ID that is empty or contains a
 	// delimiter used by the ciphertext format.
-	ErrInvalidVaultID = errors.New("invalid vault ID")
+	ErrInvalidKeyID = errors.New("invalid key ID")
 
-	// ErrUnknownVaultID reports a vault ID for which no password is configured.
-	ErrUnknownVaultID = errors.New("no password for vault ID")
+	// ErrUnknownKeyID reports a key ID for which no password is configured.
+	ErrUnknownKeyID = errors.New("no password for key ID")
 
 	// ErrInvalidPassword reports a configured but empty password.
 	ErrInvalidPassword = errors.New("empty password")
@@ -71,7 +71,7 @@ var (
 // envelope is a parsed ciphertext string.
 type envelope struct {
 	version string
-	vaultID string
+	keyID   string
 	payload []byte // version-specific; for v1, salt || nonce || sealed
 }
 
@@ -94,22 +94,22 @@ var versions = map[string]payloadCodec{
 	versionV1: v1Codec{},
 }
 
-// Encrypt encrypts plaintext under the password configured for vaultID and
+// Encrypt encrypts plaintext under the password configured for keyID and
 // returns a ciphertext in the current default format version. A fresh salt and
 // nonce are generated on every call, so encrypting the same plaintext twice
 // produces different ciphertexts.
-func Encrypt(vaultID, plaintext string, passwords map[string]string) (string, error) {
-	if !validVaultID(vaultID) {
+func Encrypt(keyID, plaintext string, passwords map[string]string) (string, error) {
+	if !validKeyID(keyID) {
 		return "", fmt.Errorf("%w: %q must be non-empty, printable, and free of '[', ':', and ']'",
-			ErrInvalidVaultID, vaultID)
+			ErrInvalidKeyID, keyID)
 	}
 
-	password, ok := passwords[vaultID]
+	password, ok := passwords[keyID]
 	if !ok {
-		return "", unknownVaultID(vaultID, passwords)
+		return "", unknownKeyID(keyID, passwords)
 	}
 	if password == "" {
-		return "", fmt.Errorf("%w for vault ID %q", ErrInvalidPassword, vaultID)
+		return "", fmt.Errorf("%w for key ID %q", ErrInvalidPassword, keyID)
 	}
 
 	// The default version must have a registered codec.
@@ -118,16 +118,16 @@ func Encrypt(vaultID, plaintext string, passwords map[string]string) (string, er
 		return "", fmt.Errorf("encrypting: %w: %q", ErrUnsupportedVersion, defaultVersion)
 	}
 
-	payload, err := codec.Encode(password, plaintext, aad(defaultVersion, vaultID))
+	payload, err := codec.Encode(password, plaintext, aad(defaultVersion, keyID))
 	if err != nil {
 		return "", err
 	}
 
-	return formatPrefix + defaultVersion + ":" + vaultID + ":" +
+	return formatPrefix + defaultVersion + ":" + keyID + ":" +
 		base64.StdEncoding.EncodeToString(payload) + formatSuffix, nil
 }
 
-// Decrypt parses ciphertext, looks up the password for the vault ID it carries,
+// Decrypt parses ciphertext, looks up the password for the key ID it carries,
 // and delegates to the codec for its format version.
 func Decrypt(ciphertext string, passwords map[string]string) (string, error) {
 	env, err := parse(ciphertext)
@@ -135,61 +135,61 @@ func Decrypt(ciphertext string, passwords map[string]string) (string, error) {
 		return "", err
 	}
 
-	password, ok := passwords[env.vaultID]
+	password, ok := passwords[env.keyID]
 	if !ok {
-		return "", unknownVaultID(env.vaultID, passwords)
+		return "", unknownKeyID(env.keyID, passwords)
 	}
 	if password == "" {
-		return "", fmt.Errorf("%w for vault ID %q", ErrInvalidPassword, env.vaultID)
+		return "", fmt.Errorf("%w for key ID %q", ErrInvalidPassword, env.keyID)
 	}
 
 	// parse guarantees the version is registered, so the lookup cannot fail.
 	codec := versions[env.version]
 
-	plaintext, err := codec.Decode(password, env.payload, aad(env.version, env.vaultID))
+	plaintext, err := codec.Decode(password, env.payload, aad(env.version, env.keyID))
 	if err != nil {
 		if errors.Is(err, ErrAuthentication) {
-			return "", fmt.Errorf("%w for vault ID %q", ErrAuthentication, env.vaultID)
+			return "", fmt.Errorf("%w for key ID %q", ErrAuthentication, env.keyID)
 		}
 		return "", err
 	}
 	return plaintext, nil
 }
 
-// VaultID returns the vault ID carried by ciphertext without decrypting it.
-func VaultID(ciphertext string) (string, error) {
+// KeyID returns the key ID carried by ciphertext without decrypting it.
+func KeyID(ciphertext string) (string, error) {
 	env, err := parse(ciphertext)
 	if err != nil {
 		return "", err
 	}
-	return env.vaultID, nil
+	return env.keyID, nil
 }
 
-// unknownVaultID names a missing password and the configured IDs, which are
+// unknownKeyID names a missing password and the configured IDs, which are
 // already visible in every ciphertext.
-func unknownVaultID(vaultID string, passwords map[string]string) error {
+func unknownKeyID(keyID string, passwords map[string]string) error {
 	if len(passwords) == 0 {
-		return fmt.Errorf("%w %q", ErrUnknownVaultID, vaultID)
+		return fmt.Errorf("%w %q", ErrUnknownKeyID, keyID)
 	}
-	return fmt.Errorf("%w %q; configured vault IDs: %s",
-		ErrUnknownVaultID, vaultID, strings.Join(slices.Sorted(maps.Keys(passwords)), ", "))
+	return fmt.Errorf("%w %q; configured key IDs: %s",
+		ErrUnknownKeyID, keyID, strings.Join(slices.Sorted(maps.Keys(passwords)), ", "))
 }
 
 // parse splits and validates a ciphertext without deriving a key.
 func parse(ciphertext string) (envelope, error) {
 	s := ciphertext
 	if !strings.HasPrefix(s, formatPrefix) || !strings.HasSuffix(s, formatSuffix) {
-		return envelope{}, fmt.Errorf("%w: expected %s<version>:<vault ID>:<base64>%s",
+		return envelope{}, fmt.Errorf("%w: expected %s<version>:<key ID>:<base64>%s",
 			ErrMalformedCiphertext, formatPrefix, formatSuffix)
 	}
 
 	inner := s[len(formatPrefix) : len(s)-len(formatSuffix)]
 	parts := strings.SplitN(inner, ":", 3)
 	if len(parts) != 3 {
-		return envelope{}, fmt.Errorf("%w: expected <version>:<vault ID>:<base64> in %q",
+		return envelope{}, fmt.Errorf("%w: expected <version>:<key ID>:<base64> in %q",
 			ErrMalformedCiphertext, inner)
 	}
-	version, vaultID, encoded := parts[0], parts[1], parts[2]
+	version, keyID, encoded := parts[0], parts[1], parts[2]
 
 	// Checked before decoding: a version this build cannot read may use a
 	// different payload layout, so its bytes must not be interpreted with any
@@ -199,8 +199,8 @@ func parse(ciphertext string) (envelope, error) {
 			ErrUnsupportedVersion, version,
 			strings.Join(slices.Sorted(maps.Keys(versions)), ", "))
 	}
-	if !validVaultID(vaultID) {
-		return envelope{}, fmt.Errorf("%w: %q", ErrInvalidVaultID, vaultID)
+	if !validKeyID(keyID) {
+		return envelope{}, fmt.Errorf("%w: %q", ErrInvalidKeyID, keyID)
 	}
 
 	payload, err := base64.StdEncoding.DecodeString(encoded)
@@ -208,22 +208,22 @@ func parse(ciphertext string) (envelope, error) {
 		return envelope{}, fmt.Errorf("%w: base64: %w", ErrMalformedCiphertext, err)
 	}
 
-	return envelope{version: version, vaultID: vaultID, payload: payload}, nil
+	return envelope{version: version, keyID: keyID, payload: payload}, nil
 }
 
-// aad binds the version and vault ID to the ciphertext, so neither can be
+// aad binds the version and key ID to the ciphertext, so neither can be
 // altered without detection.
-func aad(version, vaultID string) []byte {
-	return []byte(formatPrefix + version + ":" + vaultID + formatSuffix)
+func aad(version, keyID string) []byte {
+	return []byte(formatPrefix + version + ":" + keyID + formatSuffix)
 }
 
-// validVaultID reports whether vaultID is non-empty, printable, and contains
+// validKeyID reports whether keyID is non-empty, printable, and contains
 // none of the delimiters used by the ciphertext format.
-func validVaultID(vaultID string) bool {
-	if vaultID == "" || strings.ContainsAny(vaultID, "[]:") {
+func validKeyID(keyID string) bool {
+	if keyID == "" || strings.ContainsAny(keyID, "[]:") {
 		return false
 	}
-	for _, r := range vaultID {
+	for _, r := range keyID {
 		if !unicode.IsPrint(r) {
 			return false
 		}

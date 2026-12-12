@@ -1,4 +1,4 @@
-package vault
+package wwenc
 
 import (
 	"crypto/aes"
@@ -95,7 +95,7 @@ func TestKeyCacheReset(t *testing.T) {
 	require.False(t, ok, "reset left an entry behind")
 }
 
-// TestKeyCacheConcurrent is meaningful only under -race, which is why the vault
+// TestKeyCacheConcurrent is meaningful only under -race, which is why the wwenc
 // package should be tested with it: the cache is process-wide.
 func TestKeyCacheConcurrent(t *testing.T) {
 	cache := newKeyCache()

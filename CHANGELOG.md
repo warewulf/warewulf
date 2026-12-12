@@ -52,23 +52,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   single line: input beyond the first line is an error rather than being
   silently truncated.
 - Overlay templates gain a `decrypt` function that decrypts a `WWVAULT`
+- `wwctl encrypt KEYID` encrypts a value under the password for the given key
+  ID, producing a `WWENC[v1:KEYID:BASE64]` ciphertext suitable for committing
+  in place of a plaintext secret. `wwctl decrypt` inverts it, selecting the
+  password from the key ID the ciphertext carries. Whole-file encryption and
+  decryption are supported as well, and `--file -` reads all of standard
+  input, byte for byte. Standard input otherwise holds a single line: input
+  beyond the first line is an error rather than being silently truncated.
+- Overlay templates gain a `decrypt` function that decrypts a `WWENC`
   ciphertext during rendering, so secrets can be committed to version control
-  in encrypted form. Vault passwords are read from the `WW_VAULT_PASSWORDS`
-  environment variable, a JSON object mapping vault ID to password. Derived
-  keys are cached per process, so a ciphertext shared by many nodes is derived
-  once.
-- Vault passwords can also be read from a JSON file named by
-  `--vault-password-file`, `WW_VAULT_PASSWORD_FILE`, or the
-  `warewulf:vault password file` setting. The file must be regular and must
-  not be accessible by group or others.
-- `wwctl vault encrypt` and `wwctl vault decrypt` prompt for the vault password
-  without echo when no password source is configured. Interactive plaintext
-  input to `encrypt` is also read without echo. They report the source
-  and vault ID in use on standard error, and name the configured vault IDs when
-  the requested one is missing.
+  in encrypted form. Passwords are read from the `WW_ENCRYPTION_PASSWORDS`
+  environment variable, a JSON object mapping key ID to password. Derived keys
+  are cached per process, so a ciphertext shared by many nodes is derived once.
+- Passwords can also be read from a JSON file named by `--password-file`,
+  `WW_ENCRYPTION_PASSWORD_FILE`, or the `warewulf:encryption password file`
+  setting. The file must be regular and must not be accessible by group or
+  others.
+- `wwctl encrypt` and `wwctl decrypt` prompt for the password without echo when
+  no password source is configured. Interactive plaintext input to `encrypt` is
+  also read without echo. They report the source and key ID in use on standard
+  error, and name the configured key IDs when the requested one is missing.
 - `wwctl overlay info` reports that a whole-file encrypted template cannot be
-  listed without a vault password instead of failing to parse it. `--render`
-  fails with a hint naming the sources that apply to rendering.
+  listed without a password instead of failing to parse it. `--render` fails
+  with a hint naming the sources that apply to rendering.
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are

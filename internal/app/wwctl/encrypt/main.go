@@ -10,13 +10,13 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/warewulf/warewulf/internal/app/wwctl/vault/common"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/app/wwctl/encryption"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
-// passwordPrompt obtains a vault password from the user.
-type passwordPrompt func(vaultID string, confirm bool) (string, error)
+// passwordPrompt obtains an encryption password from the user.
+type passwordPrompt func(keyID string, confirm bool) (string, error)
 
 // Variables so that tests can supply a fake terminal.
 var (
@@ -26,22 +26,22 @@ var (
 
 func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		vaultID := args[0]
+		keyID := args[0]
 
 		// A configured source wins. Prompt only when none is configured, so a
 		// source that is set but broken still fails hard.
-		passwords, source, err := common.LoadPasswords(vars.passwordFile)
+		passwords, source, err := encryption.LoadPasswords(vars.passwordFile)
 		switch {
-		case errors.Is(err, vault.ErrNoPasswordSource):
-			password, promptErr := prompt(vaultID, true)
+		case errors.Is(err, wwenc.ErrNoPasswordSource):
+			password, promptErr := prompt(keyID, true)
 			if promptErr != nil {
 				return promptErr
 			}
-			passwords = map[string]string{vaultID: password}
+			passwords = map[string]string{keyID: password}
 		case err != nil:
 			return err
 		default:
-			common.ReportSource(cmd.ErrOrStderr(), vaultID, source)
+			encryption.ReportSource(cmd.ErrOrStderr(), keyID, source)
 		}
 
 		plaintext, err := readPlaintext(vars, cmd)
@@ -49,9 +49,9 @@ func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, 
 			return err
 		}
 
-		ciphertext, err := vault.Encrypt(vaultID, plaintext, passwords)
+		ciphertext, err := wwenc.Encrypt(keyID, plaintext, passwords)
 		if err != nil {
-			return fmt.Errorf("encrypting for vault %q: %w", vaultID, err)
+			return fmt.Errorf("encrypting for key %q: %w", keyID, err)
 		}
 
 		wwlog.Output("%s", ciphertext)
@@ -100,5 +100,5 @@ func readPlaintextLine(out io.Writer, r io.Reader) (string, error) {
 		}
 		return strings.TrimRight(string(raw), "\r\n"), nil
 	}
-	return common.ReadSingleLine(r)
+	return encryption.ReadSingleLine(r)
 }

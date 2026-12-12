@@ -1,4 +1,4 @@
-package vault
+package wwenc
 
 import (
 	"io/fs"
@@ -28,7 +28,7 @@ func TestPasswordsFromEnv(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name: "multiple vaults",
+			name: "multiple keys",
 			env: `{"default": "password1", "production": "password2", ` +
 				`"development": "password3"}`,
 			want: map[string]string{
@@ -51,12 +51,12 @@ func TestPasswordsFromEnv(t *testing.T) {
 			},
 		},
 		{
-			name: "single vault",
+			name: "single key",
 			env:  `{"production": "password2"}`,
 			want: map[string]string{"production": "password2"},
 		},
 		{
-			name: "numeric vault ID keeps leading zeros",
+			name: "numeric key ID keeps leading zeros",
 			env:  `{"001": "numeric password"}`,
 			want: map[string]string{"001": "numeric password"},
 		},
@@ -121,14 +121,14 @@ func TestPasswordsFromEnv(t *testing.T) {
 			wantErr: ErrPasswordSource,
 		},
 		{
-			name:    "colon in vault ID",
+			name:    "colon in key ID",
 			env:     `{"pro:duction": "password2"}`,
-			wantErr: ErrInvalidVaultID,
+			wantErr: ErrInvalidKeyID,
 		},
 		{
-			name:    "bracket in vault ID",
+			name:    "bracket in key ID",
 			env:     `{"pro[duction": "password2"}`,
-			wantErr: ErrInvalidVaultID,
+			wantErr: ErrInvalidKeyID,
 		},
 	}
 
@@ -213,7 +213,7 @@ func TestPasswordsFromFileErrors(t *testing.T) {
 		{"malformed JSON", `{"production":`, ErrPasswordSource},
 		{"empty object", `{}`, ErrPasswordSource},
 		{"null object", `null`, ErrPasswordSource},
-		{"invalid vault ID", `{"pro:duction": "password"}`, ErrInvalidVaultID},
+		{"invalid key ID", `{"pro:duction": "password"}`, ErrInvalidKeyID},
 		{"empty password", `{"production": ""}`, ErrInvalidPassword},
 	}
 
@@ -225,7 +225,7 @@ func TestPasswordsFromFileErrors(t *testing.T) {
 			assert.ErrorIs(t, err, tt.wantErr)
 			assert.ErrorIs(t, err, ErrPasswordSource)
 			if tt.wantErr == ErrInvalidPassword {
-				assert.Contains(t, err.Error(), "for vault ID \"production\"")
+				assert.Contains(t, err.Error(), "for key ID \"production\"")
 			}
 		})
 	}
@@ -350,11 +350,11 @@ func TestSourceString(t *testing.T) {
 		source Source
 		want   string
 	}{
-		{Source{Kind: SourceFlag, Path: "/etc/pw.json"}, "--vault-password-file /etc/pw.json"},
-		{Source{Kind: SourceFileEnv, Path: "/etc/pw.json"}, "WW_VAULT_PASSWORD_FILE (/etc/pw.json)"},
+		{Source{Kind: SourceFlag, Path: "/etc/pw.json"}, "--password-file /etc/pw.json"},
+		{Source{Kind: SourceFileEnv, Path: "/etc/pw.json"}, "WW_ENCRYPTION_PASSWORD_FILE (/etc/pw.json)"},
 		{Source{Kind: SourceConfig, Path: "/etc/pw.json"},
-			"warewulf.conf (vault password file: /etc/pw.json)"},
-		{Source{Kind: SourceEnv}, "WW_VAULT_PASSWORDS"},
+			"warewulf.conf (encryption password file: /etc/pw.json)"},
+		{Source{Kind: SourceEnv}, "WW_ENCRYPTION_PASSWORDS"},
 		{Source{Kind: SourcePrompt}, "the password prompt"},
 	}
 

@@ -1,4 +1,4 @@
-package common
+package encryption
 
 import (
 	"bytes"
@@ -86,7 +86,7 @@ func TestPromptPassword(t *testing.T) {
 		{
 			name:      "empty password",
 			responses: []string{""},
-			wantErr:   `password for vault "production" is empty`,
+			wantErr:   `password for key "production" is empty`,
 		},
 	}
 
@@ -132,9 +132,9 @@ func TestPromptPasswordNoTerminal(t *testing.T) {
 
 	_, err := PromptPassword("production", false)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--vault-password-file")
-	assert.Contains(t, err.Error(), "WW_VAULT_PASSWORD_FILE")
-	assert.Contains(t, err.Error(), "WW_VAULT_PASSWORDS")
+	assert.Contains(t, err.Error(), "--password-file")
+	assert.Contains(t, err.Error(), "WW_ENCRYPTION_PASSWORD_FILE")
+	assert.Contains(t, err.Error(), "WW_ENCRYPTION_PASSWORDS")
 }
 
 func TestPromptPasswordFallsBackToStdin(t *testing.T) {

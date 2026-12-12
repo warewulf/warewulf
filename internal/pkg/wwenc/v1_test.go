@@ -1,4 +1,4 @@
-package vault
+package wwenc
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 // the wire layout can be asserted without the envelope.
 
 func TestV1Parameters(t *testing.T) {
-	// Pinned literally: committed WWVAULT values were produced with these, so
+	// Pinned literally: committed WWENC values were produced with these, so
 	// a change here is a format change, not an implementation detail.
 	assert.Equal(t, 16, v1SaltSize)
 	assert.Equal(t, 12, v1NonceSize)

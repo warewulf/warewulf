@@ -14,7 +14,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/overlay"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 	"golang.org/x/exp/maps"
 )
@@ -61,11 +61,11 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if noPassword && Render {
-		return fmt.Errorf("could not render %s: no vault password source configured; %s", filePath, overlay.PasswordSourceHint)
+		return fmt.Errorf("could not render %s: no encryption password source configured; %s", filePath, overlay.PasswordSourceHint)
 	}
 	if noPassword {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-			"%s is encrypted as a whole, so its variables cannot be listed without a vault password; %s, or run wwctl vault decrypt --file.\n",
+			"%s is encrypted as a whole, so its variables cannot be listed without an encryption password; %s, or run wwctl decrypt --file.\n",
 			filePath, overlay.PasswordSourceHint)
 	}
 
@@ -91,26 +91,26 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 }
 
 // encryptedTemplateWithoutSource reports whether the template content is a
-// complete whole-file ciphertext and no vault password source is configured.
-// A source that is configured but broken is returned as an error.
+// complete whole-file ciphertext and no encryption password source is
+// configured. A source that is configured but broken is returned as an error.
 func encryptedTemplateWithoutSource(path string) (bool, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return false, nil // ParseVarFields reports unreadable files
 	}
-	if !vault.IsCiphertext(strings.TrimSpace(string(content))) {
+	if !wwenc.IsCiphertext(strings.TrimSpace(string(content))) {
 		return false, nil
 	}
 
 	var configFile string
 	if conf := config.Get(); conf.Warewulf != nil {
-		configFile = conf.Warewulf.VaultPasswordFile
+		configFile = conf.Warewulf.EncryptionPasswordFile
 	}
-	if _, err := vault.LoadPasswords("", configFile); err != nil {
-		if errors.Is(err, vault.ErrNoPasswordSource) {
+	if _, err := wwenc.LoadPasswords("", configFile); err != nil {
+		if errors.Is(err, wwenc.ErrNoPasswordSource) {
 			return true, nil
 		}
-		return false, fmt.Errorf("reading vault passwords for %s: %w", path, err)
+		return false, fmt.Errorf("reading encryption passwords for %s: %w", path, err)
 	}
 	return false, nil
 }

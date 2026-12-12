@@ -1,4 +1,4 @@
-package vault
+package wwenc
 
 import (
 	"encoding/base64"
@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testPasswords has the same shape as the WW_VAULT_PASSWORDS JSON. The empty
-// entry exercises ErrInvalidPassword.
+// testPasswords has the same shape as the WW_ENCRYPTION_PASSWORDS JSON. The
+// empty entry exercises ErrInvalidPassword.
 var testPasswords = map[string]string{
 	"production":  "correct horse battery staple",
 	"development": "dev password",
@@ -19,7 +19,7 @@ var testPasswords = map[string]string{
 	"empty":       "",
 }
 
-// samePassword maps two vault IDs to the same password, so that a relabelled
+// samePassword maps two key IDs to the same password, so that a relabelled
 // ciphertext derives the same key. Any failure is then attributable to the
 // additional authenticated data alone rather than to a different password.
 var samePassword = map[string]string{
@@ -30,24 +30,24 @@ var samePassword = map[string]string{
 func TestEncryptDecrypt(t *testing.T) {
 	tests := []struct {
 		name      string
-		vaultID   string
+		keyID     string
 		plaintext string
 	}{
-		{name: "production", vaultID: "production", plaintext: "s3cret-v4lue"},
-		{name: "numeric ID", vaultID: "42", plaintext: "numeric secret"},
-		{name: "leading zero ID", vaultID: "001", plaintext: "another secret"},
-		{name: "empty plaintext", vaultID: "production", plaintext: ""},
-		{name: "newlines", vaultID: "production", plaintext: "line one\nline two\n"},
-		{name: "whitespaces", vaultID: "production", plaintext: "a password with whitespace"},
-		{name: "unicode", vaultID: "production", plaintext: "pässwörd-密码"},
-		{name: "long", vaultID: "production", plaintext: strings.Repeat("a", 4096)},
+		{name: "production", keyID: "production", plaintext: "s3cret-v4lue"},
+		{name: "numeric ID", keyID: "42", plaintext: "numeric secret"},
+		{name: "leading zero ID", keyID: "001", plaintext: "another secret"},
+		{name: "empty plaintext", keyID: "production", plaintext: ""},
+		{name: "newlines", keyID: "production", plaintext: "line one\nline two\n"},
+		{name: "whitespaces", keyID: "production", plaintext: "a password with whitespace"},
+		{name: "unicode", keyID: "production", plaintext: "pässwörd-密码"},
+		{name: "long", keyID: "production", plaintext: strings.Repeat("a", 4096)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ciphertext, err := Encrypt(tt.vaultID, tt.plaintext, testPasswords)
+			ciphertext, err := Encrypt(tt.keyID, tt.plaintext, testPasswords)
 			require.NoError(t, err)
-			assert.Contains(t, ciphertext, "v1:"+tt.vaultID+":")
+			assert.Contains(t, ciphertext, "v1:"+tt.keyID+":")
 
 			plaintext, err := Decrypt(ciphertext, testPasswords)
 			require.NoError(t, err)
@@ -87,10 +87,10 @@ func TestEncryptPayloadLayout(t *testing.T) {
 	env, err := parse(ciphertext)
 	require.NoError(t, err)
 	assert.Equal(t, "v1", env.version)
-	assert.Equal(t, "production", env.vaultID)
+	assert.Equal(t, "production", env.keyID)
 
 	// 16-byte salt + 12-byte nonce + 16-byte GCM tag = 44 bytes overhead.
-	// Written literally: committed WWVAULT values depend on it staying fixed.
+	// Written literally: committed WWENC values depend on it staying fixed.
 	assert.Len(t, env.payload, len(plaintext)+44)
 }
 
@@ -126,47 +126,47 @@ func TestEncryptUsesFreshSaltAndNonce(t *testing.T) {
 func TestEncryptErrors(t *testing.T) {
 	tests := []struct {
 		name    string
-		vaultID string
+		keyID   string
 		wantErr error
 	}{
-		{name: "unknown vault ID", vaultID: "staging", wantErr: ErrUnknownVaultID},
-		{name: "empty vault ID", vaultID: "", wantErr: ErrInvalidVaultID},
-		{name: "colon in vault ID", vaultID: "pro:duction", wantErr: ErrInvalidVaultID},
-		{name: "opening bracket in vault ID", vaultID: "pro[duction", wantErr: ErrInvalidVaultID},
-		{name: "closing bracket in vault ID", vaultID: "pro]duction", wantErr: ErrInvalidVaultID},
-		{name: "newline in vault ID", vaultID: "pro\nduction", wantErr: ErrInvalidVaultID},
-		{name: "tab in vault ID", vaultID: "pro\tduction", wantErr: ErrInvalidVaultID},
-		{name: "empty password", vaultID: "empty", wantErr: ErrInvalidPassword},
+		{name: "unknown key ID", keyID: "staging", wantErr: ErrUnknownKeyID},
+		{name: "empty key ID", keyID: "", wantErr: ErrInvalidKeyID},
+		{name: "colon in key ID", keyID: "pro:duction", wantErr: ErrInvalidKeyID},
+		{name: "opening bracket in key ID", keyID: "pro[duction", wantErr: ErrInvalidKeyID},
+		{name: "closing bracket in key ID", keyID: "pro]duction", wantErr: ErrInvalidKeyID},
+		{name: "newline in key ID", keyID: "pro\nduction", wantErr: ErrInvalidKeyID},
+		{name: "tab in key ID", keyID: "pro\tduction", wantErr: ErrInvalidKeyID},
+		{name: "empty password", keyID: "empty", wantErr: ErrInvalidPassword},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ciphertext, err := Encrypt(tt.vaultID, "plaintext", testPasswords)
+			ciphertext, err := Encrypt(tt.keyID, "plaintext", testPasswords)
 			assert.Empty(t, ciphertext)
 			assert.ErrorIs(t, err, tt.wantErr)
-			if tt.wantErr == ErrUnknownVaultID || tt.wantErr == ErrInvalidPassword {
-				assert.Contains(t, err.Error(), "vault ID \""+tt.vaultID+"\"")
+			if tt.wantErr == ErrUnknownKeyID || tt.wantErr == ErrInvalidPassword {
+				assert.Contains(t, err.Error(), "key ID \""+tt.keyID+"\"")
 			}
 		})
 	}
 }
 
-func TestUnknownVaultIDListsConfigured(t *testing.T) {
+func TestUnknownKeyIDListsConfigured(t *testing.T) {
 	_, err := Encrypt("staging", "plaintext", testPasswords)
-	require.ErrorIs(t, err, ErrUnknownVaultID)
-	assert.Contains(t, err.Error(), "configured vault IDs:")
+	require.ErrorIs(t, err, ErrUnknownKeyID)
+	assert.Contains(t, err.Error(), "configured key IDs:")
 	assert.Contains(t, err.Error(), "production")
 }
 
-func TestVaultID(t *testing.T) {
+func TestKeyID(t *testing.T) {
 	ciphertext, err := Encrypt("production", "plaintext", testPasswords)
 	require.NoError(t, err)
 
-	vaultID, err := VaultID(ciphertext)
+	keyID, err := KeyID(ciphertext)
 	require.NoError(t, err)
-	assert.Equal(t, "production", vaultID)
+	assert.Equal(t, "production", keyID)
 
-	_, err = VaultID("not a ciphertext")
+	_, err = KeyID("not a ciphertext")
 	assert.ErrorIs(t, err, ErrMalformedCiphertext)
 }
 
@@ -195,56 +195,56 @@ func TestDecryptParseErrors(t *testing.T) {
 		},
 		{
 			name:       "missing suffix",
-			ciphertext: "WWVAULT[v1:production:" + validPayload,
+			ciphertext: "WWENC[v1:production:" + validPayload,
 			wantErr:    ErrMalformedCiphertext,
 		},
 		{
 			name:       "too few fields",
-			ciphertext: "WWVAULT[v1:production]",
+			ciphertext: "WWENC[v1:production]",
 			wantErr:    ErrMalformedCiphertext,
 		},
 		{
 			name:       "invalid base64",
-			ciphertext: "WWVAULT[v1:production:not base64!]",
+			ciphertext: "WWENC[v1:production:not base64!]",
 			wantErr:    ErrMalformedCiphertext,
 		},
 		{
 			name:       "unsupported version",
-			ciphertext: "WWVAULT[v2:production:" + validPayload + "]",
+			ciphertext: "WWENC[v2:production:" + validPayload + "]",
 			wantErr:    ErrUnsupportedVersion,
 		},
 		{
-			name:       "empty vault ID",
-			ciphertext: "WWVAULT[v1::" + validPayload + "]",
-			wantErr:    ErrInvalidVaultID,
+			name:       "empty key ID",
+			ciphertext: "WWENC[v1::" + validPayload + "]",
+			wantErr:    ErrInvalidKeyID,
 		},
 		{
 			// 43 bytes is one byte short of the 44-byte minimum for
 			// salt + nonce + GCM tag.
 			name: "truncated payload",
-			ciphertext: "WWVAULT[v1:production:" +
+			ciphertext: "WWENC[v1:production:" +
 				base64.StdEncoding.EncodeToString(make([]byte, 43)) + "]",
 			wantErr: ErrTruncatedCiphertext,
 		},
 		{
-			name:       "unknown vault ID",
+			name:       "unknown key ID",
 			ciphertext: relabel(t, valid, "staging"),
-			wantErr:    ErrUnknownVaultID,
+			wantErr:    ErrUnknownKeyID,
 		},
 		{
-			name:       "opening bracket in vault ID",
-			ciphertext: "WWVAULT[v1:pro[duction:" + validPayload + "]",
-			wantErr:    ErrInvalidVaultID,
+			name:       "opening bracket in key ID",
+			ciphertext: "WWENC[v1:pro[duction:" + validPayload + "]",
+			wantErr:    ErrInvalidKeyID,
 		},
 		{
-			name:       "closing bracket in vault ID",
-			ciphertext: "WWVAULT[v1:pro]duction:" + validPayload + "]",
-			wantErr:    ErrInvalidVaultID,
+			name:       "closing bracket in key ID",
+			ciphertext: "WWENC[v1:pro]duction:" + validPayload + "]",
+			wantErr:    ErrInvalidKeyID,
 		},
 		{
-			name:       "newline in vault ID",
-			ciphertext: "WWVAULT[v1:pro\nduction:" + validPayload + "]",
-			wantErr:    ErrInvalidVaultID,
+			name:       "newline in key ID",
+			ciphertext: "WWENC[v1:pro\nduction:" + validPayload + "]",
+			wantErr:    ErrInvalidKeyID,
 		},
 	}
 
@@ -306,7 +306,7 @@ func TestDecryptAuthenticationFailures(t *testing.T) {
 			}),
 		},
 		{
-			name:       "vault ID substituted",
+			name:       "key ID substituted",
 			ciphertext: relabel(t, ciphertext, "staging"),
 		},
 	}
@@ -321,7 +321,7 @@ func TestDecryptAuthenticationFailures(t *testing.T) {
 			plaintext, err := Decrypt(tt.ciphertext, passwords)
 			assert.Empty(t, plaintext)
 			assert.ErrorIs(t, err, ErrAuthentication)
-			assert.Contains(t, err.Error(), "for vault ID \"")
+			assert.Contains(t, err.Error(), "for key ID \"")
 		})
 	}
 }
@@ -330,7 +330,7 @@ func TestDecryptAuthenticationFailures(t *testing.T) {
 // decrypts. The fixture cannot be regenerated deterministically; replace it
 // only for a format change.
 func TestDecryptFixedCiphertext(t *testing.T) {
-	const ciphertext = "WWVAULT[v1:production:HzXRCYzEhnRRPvaqmogx3l0xHsVZlKTLtlUMjugFHJRt+jvBGynB0d0iI3bPSgvyksf2osgGN3G1Gfsf]"
+	const ciphertext = "WWENC[v1:production:mUt+Bsmg361ZKKF6G2fZ71IFmk0VVP2ePVelWBODT0NxfsI7yw5fls/A3Wj5Jkb9I//Nu6CgSmsQvOtD]"
 
 	plaintext, err := Decrypt(ciphertext, map[string]string{
 		"production": "correct horse battery staple",
@@ -343,9 +343,9 @@ func TestDecryptRejectsWhitespace(t *testing.T) {
 	ciphertext, err := Encrypt("production", "s3cret", testPasswords)
 	require.NoError(t, err)
 
-	// The CLI strips the Enter the user typed and nothing else; the format
-	// itself is strict, so a pasted value with padding fails loudly here rather
-	// than decrypting something unintended.
+	// The bare-stdin path of the CLI strips only the line ending, while file
+	// input is trimmed. The format itself is strict, so a pasted value with
+	// padding fails loudly here rather than decrypting something unintended.
 	plaintext, err := Decrypt("  \n"+ciphertext+"\t\n", testPasswords)
 	assert.Empty(t, plaintext)
 	assert.ErrorIs(t, err, ErrMalformedCiphertext)
@@ -367,7 +367,7 @@ func binaryPlaintext(size int) string {
 }
 
 // mutate decodes the payload, applies fn to a copy, and re-encodes the
-// ciphertext with the original version and vault ID.
+// ciphertext with the original version and key ID.
 func mutate(t *testing.T, ciphertext string, fn func([]byte) []byte) string {
 	t.Helper()
 
@@ -375,17 +375,17 @@ func mutate(t *testing.T, ciphertext string, fn func([]byte) []byte) string {
 	require.NoError(t, err)
 
 	payload := fn(append([]byte(nil), env.payload...))
-	return formatPrefix + env.version + ":" + env.vaultID + ":" +
+	return formatPrefix + env.version + ":" + env.keyID + ":" +
 		base64.StdEncoding.EncodeToString(payload) + formatSuffix
 }
 
-// relabel rewrites the vault ID without changing the encrypted payload.
-func relabel(t *testing.T, ciphertext, vaultID string) string {
+// relabel rewrites the key ID without changing the encrypted payload.
+func relabel(t *testing.T, ciphertext, keyID string) string {
 	t.Helper()
 
 	env, err := parse(ciphertext)
 	require.NoError(t, err)
 
-	return formatPrefix + env.version + ":" + vaultID + ":" +
+	return formatPrefix + env.version + ":" + keyID + ":" +
 		base64.StdEncoding.EncodeToString(env.payload) + formatSuffix
 }

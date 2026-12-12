@@ -1,8 +1,8 @@
-// v1 is AES-256-GCM with a key derived from the vault password by
+// v1 is AES-256-GCM with a key derived from the encryption password by
 // PBKDF2-HMAC-SHA256. The parameters are a compatibility commitment:
 // committed ciphertexts depend on them.
 
-package vault
+package wwenc
 
 import (
 	"crypto/aes"
@@ -76,7 +76,7 @@ func (v1Codec) Decode(password string, payload, additional []byte) (string, erro
 
 	plaintext, err := aead.Open(nil, nonce, sealed, additional)
 	if err != nil {
-		// Decrypt adds the vault ID to the error.
+		// Decrypt adds the key ID to the error.
 		return "", ErrAuthentication
 	}
 	return string(plaintext), nil

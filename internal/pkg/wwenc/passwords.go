@@ -1,8 +1,8 @@
-// Vault passwords come from [PasswordsEnvVar] or a JSON file. A source is
+// Encryption passwords come from [PasswordsEnvVar] or a JSON file. A source is
 // parsed and validated as a whole before use, and every error wraps
 // [ErrPasswordSource].
 
-package vault
+package wwenc
 
 import (
 	"encoding/json"
@@ -15,20 +15,20 @@ import (
 	"strings"
 )
 
-// PasswordsEnvVar names the environment variable from which vault passwords are
-// read. Its value is a JSON object mapping vault ID to password:
+// PasswordsEnvVar names the environment variable from which encryption
+// passwords are read. Its value is a JSON object mapping key ID to password:
 //
-//	export WW_VAULT_PASSWORDS='{"default": "password1", "production": "password2"}'
-const PasswordsEnvVar = "WW_VAULT_PASSWORDS"
+//	export WW_ENCRYPTION_PASSWORDS='{"default": "password1", "production": "password2"}'
+const PasswordsEnvVar = "WW_ENCRYPTION_PASSWORDS"
 
 // PasswordFileEnvVar names the environment variable selecting a JSON password
 // file. It overrides PasswordsEnvVar when set.
-const PasswordFileEnvVar = "WW_VAULT_PASSWORD_FILE"
+const PasswordFileEnvVar = "WW_ENCRYPTION_PASSWORD_FILE"
 
 // ErrPasswordSource reports a problem with the password source itself: it is
-// unset, is not a JSON object of vault ID to password, or contains an entry
+// unset, is not a JSON object of key ID to password, or contains an entry
 // that could never be used.
-var ErrPasswordSource = errors.New("reading vault passwords")
+var ErrPasswordSource = errors.New("reading encryption passwords")
 
 // ErrNoPasswordSource reports that no password source was configured at all.
 // A caller that can prompt interactively can tell it apart with errors.Is from
@@ -43,14 +43,14 @@ const maxPasswordFileSize = 1 << 20
 // environment variable or file path in errors. Entries are sorted so the
 // reported entry is deterministic.
 func validatePasswords(source string, passwords map[string]string) error {
-	for _, vaultID := range slices.Sorted(maps.Keys(passwords)) {
-		if !validVaultID(vaultID) {
+	for _, keyID := range slices.Sorted(maps.Keys(passwords)) {
+		if !validKeyID(keyID) {
 			return fmt.Errorf("%w: %s: %w: %q",
-				ErrPasswordSource, source, ErrInvalidVaultID, vaultID)
+				ErrPasswordSource, source, ErrInvalidKeyID, keyID)
 		}
-		if passwords[vaultID] == "" {
-			return fmt.Errorf("%w: %s: %w for vault ID %q",
-				ErrPasswordSource, source, ErrInvalidPassword, vaultID)
+		if passwords[keyID] == "" {
+			return fmt.Errorf("%w: %s: %w for key ID %q",
+				ErrPasswordSource, source, ErrInvalidPassword, keyID)
 		}
 	}
 	return nil
@@ -102,7 +102,7 @@ func parsePasswords(source string, raw []byte) (map[string]string, error) {
 		return nil, fmt.Errorf("%w: parsing %s: %w", ErrPasswordSource, source, err)
 	}
 	if len(passwords) == 0 {
-		return nil, fmt.Errorf("%w: %s contains no vault IDs", ErrPasswordSource, source)
+		return nil, fmt.Errorf("%w: %s contains no key IDs", ErrPasswordSource, source)
 	}
 	if err := validatePasswords(source, passwords); err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func parsePasswords(source string, raw []byte) (map[string]string, error) {
 func PasswordsFromEnv() (map[string]string, error) {
 	raw, ok := os.LookupEnv(PasswordsEnvVar)
 	if !ok || strings.TrimSpace(raw) == "" {
-		return nil, fmt.Errorf("%w: %w: %s is not set; expected a JSON object mapping vault ID to password",
+		return nil, fmt.Errorf("%w: %w: %s is not set; expected a JSON object mapping key ID to password",
 			ErrPasswordSource, ErrNoPasswordSource, PasswordsEnvVar)
 	}
 	return parsePasswords(PasswordsEnvVar, []byte(raw))
@@ -124,13 +124,13 @@ func PasswordsFromEnv() (map[string]string, error) {
 type SourceKind int
 
 const (
-	// SourceFlag is the --vault-password-file flag.
+	// SourceFlag is the --password-file flag.
 	SourceFlag SourceKind = iota
-	// SourceFileEnv is the WW_VAULT_PASSWORD_FILE environment variable.
+	// SourceFileEnv is the WW_ENCRYPTION_PASSWORD_FILE environment variable.
 	SourceFileEnv
-	// SourceConfig is the "vault password file" setting in warewulf.conf.
+	// SourceConfig is the "encryption password file" setting in warewulf.conf.
 	SourceConfig
-	// SourceEnv is the WW_VAULT_PASSWORDS environment variable.
+	// SourceEnv is the WW_ENCRYPTION_PASSWORDS environment variable.
 	SourceEnv
 	// SourcePrompt means the password was entered at the terminal.
 	SourcePrompt
@@ -147,11 +147,11 @@ type Source struct {
 func (s Source) String() string {
 	switch s.Kind {
 	case SourceFlag:
-		return "--vault-password-file " + s.Path
+		return "--password-file " + s.Path
 	case SourceFileEnv:
 		return fmt.Sprintf("%s (%s)", PasswordFileEnvVar, s.Path)
 	case SourceConfig:
-		return fmt.Sprintf("warewulf.conf (vault password file: %s)", s.Path)
+		return fmt.Sprintf("warewulf.conf (encryption password file: %s)", s.Path)
 	case SourceEnv:
 		return PasswordsEnvVar
 	case SourcePrompt:
@@ -183,9 +183,9 @@ func LoadPasswordsWithSource(file, configFile string) (map[string]string, Source
 
 // LoadPasswords returns the password map from the first configured source:
 // file, then [PasswordFileEnvVar], then configFile, and finally
-// [PasswordsEnvVar]. configFile is typically the "vault password file" setting
-// from warewulf.conf. An empty file is skipped, and a source that is set but
-// broken is an error rather than a fallback.
+// [PasswordsEnvVar]. configFile is typically the "encryption password file"
+// setting from warewulf.conf. An empty file is skipped, and a source that is
+// set but broken is an error rather than a fallback.
 func LoadPasswords(file, configFile string) (map[string]string, error) {
 	passwords, _, err := LoadPasswordsWithSource(file, configFile)
 	return passwords, err

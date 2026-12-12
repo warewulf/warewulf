@@ -8,19 +8,19 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/warewulf/warewulf/internal/app/wwctl/vault/common"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/app/wwctl/encryption"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
-// passwordPrompt obtains a vault password from the user.
-type passwordPrompt func(vaultID string, confirm bool) (string, error)
+// passwordPrompt obtains an encryption password from the user.
+type passwordPrompt func(keyID string, confirm bool) (string, error)
 
 func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		// Load passwords first so a broken source fails before the prompt.
-		passwords, source, err := common.LoadPasswords(vars.passwordFile)
-		promptForPassword := errors.Is(err, vault.ErrNoPasswordSource)
+		passwords, source, err := encryption.LoadPasswords(vars.passwordFile)
+		promptForPassword := errors.Is(err, wwenc.ErrNoPasswordSource)
 		if err != nil && !promptForPassword {
 			return err
 		}
@@ -30,24 +30,24 @@ func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, 
 			return err
 		}
 
-		// The vault ID is in the ciphertext, so the prompt and the source
+		// The key ID is in the ciphertext, so the prompt and the source
 		// report can name it.
-		vaultID, err := vault.VaultID(ciphertext)
+		keyID, err := wwenc.KeyID(ciphertext)
 		if err != nil {
 			return err
 		}
 		if promptForPassword {
-			password, promptErr := prompt(vaultID, false)
+			password, promptErr := prompt(keyID, false)
 			if promptErr != nil {
 				return promptErr
 			}
-			passwords = map[string]string{vaultID: password}
+			passwords = map[string]string{keyID: password}
 		} else {
-			common.ReportSource(cmd.ErrOrStderr(), vaultID, source)
+			encryption.ReportSource(cmd.ErrOrStderr(), keyID, source)
 		}
 
-		// No extra context: the error already carries the vault ID.
-		plaintext, err := vault.Decrypt(ciphertext, passwords)
+		// No extra context: the error already carries the key ID.
+		plaintext, err := wwenc.Decrypt(ciphertext, passwords)
 		if err != nil {
 			return err
 		}
@@ -86,7 +86,7 @@ func readCiphertext(vars *variables, cmd *cobra.Command) (string, error) {
 	// Prompt on stderr so stdout carries only the plaintext.
 	_, _ = fmt.Fprint(cmd.ErrOrStderr(), "Enter ciphertext: ")
 
-	ciphertext, err := common.ReadSingleLine(cmd.InOrStdin())
+	ciphertext, err := encryption.ReadSingleLine(cmd.InOrStdin())
 	if err != nil {
 		return "", fmt.Errorf("reading ciphertext: %w", err)
 	}

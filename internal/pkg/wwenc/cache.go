@@ -2,7 +2,7 @@
 // cached AEAD is safe to share between goroutines as long as nonces are not
 // reused, which the format guarantees.
 
-package vault
+package wwenc
 
 import (
 	"crypto/cipher"

@@ -1,5 +1,5 @@
-// Package common holds helpers shared by the vault subcommands.
-package common
+// Package encryption holds helpers shared by the encrypt and decrypt commands.
+package encryption
 
 import (
 	"bufio"
@@ -12,28 +12,30 @@ import (
 	"golang.org/x/term"
 
 	"github.com/warewulf/warewulf/internal/pkg/config"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 )
 
-// PasswordFileFlagUsage is shared by the vault subcommands.
-const PasswordFileFlagUsage = "read vault passwords from FILE (JSON); overrides WW_VAULT_PASSWORD_FILE, warewulf.conf, and WW_VAULT_PASSWORDS"
+// PasswordFileFlagUsage is shared by the encrypt and decrypt commands.
+const PasswordFileFlagUsage = "read encryption passwords from FILE (JSON); " +
+	"overrides WW_ENCRYPTION_PASSWORD_FILE, warewulf.conf, and " +
+	"WW_ENCRYPTION_PASSWORDS"
 
-// LoadPasswords resolves the password source: the flag, WW_VAULT_PASSWORD_FILE,
-// warewulf.conf, then WW_VAULT_PASSWORDS. The returned source names the one
-// that won.
-func LoadPasswords(flagPasswordFile string) (map[string]string, vault.Source, error) {
+// LoadPasswords resolves the password source: the flag,
+// WW_ENCRYPTION_PASSWORD_FILE, warewulf.conf, then WW_ENCRYPTION_PASSWORDS.
+// The returned source names the one that won.
+func LoadPasswords(flagPasswordFile string) (map[string]string, wwenc.Source, error) {
 	var configFile string
 	if conf := config.Get(); conf.Warewulf != nil {
-		configFile = conf.Warewulf.VaultPasswordFile
+		configFile = conf.Warewulf.EncryptionPasswordFile
 	}
-	return vault.LoadPasswordsWithSource(flagPasswordFile, configFile)
+	return wwenc.LoadPasswordsWithSource(flagPasswordFile, configFile)
 }
 
 // ReportSource tells the user which password source won. It writes to w rather
 // than through wwlog because Info goes to stdout, which belongs to the value
 // being encrypted or decrypted.
-func ReportSource(w io.Writer, vaultID string, source vault.Source) {
-	_, _ = fmt.Fprintf(w, "Using the password for vault %q from %s\n", vaultID, source)
+func ReportSource(w io.Writer, keyID string, source wwenc.Source) {
+	_, _ = fmt.Fprintf(w, "Using the password for key %q from %s\n", keyID, source)
 }
 
 // ReadLine reads one line and strips the line ending.

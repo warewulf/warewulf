@@ -16,7 +16,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/util"
-	"github.com/warewulf/warewulf/internal/pkg/vault"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 
 	"github.com/cavaliergopher/cpio"
 )
@@ -1175,11 +1175,11 @@ func Test_RenderTemplate_DecryptResources(t *testing.T) {
 	const password = "correct horse battery staple"
 	const plaintext = "s3cret-v4lue"
 
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
-	otherCiphertext, err := vault.Encrypt("production", "other-s3cret",
+	otherCiphertext, err := wwenc.Encrypt("production", "other-s3cret",
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -1187,7 +1187,7 @@ func Test_RenderTemplate_DecryptResources(t *testing.T) {
 	// decryption error rather than an "index of nil pointer" template error.
 	const resourceTemplate = `{{- $ciphertext := "" -}}
 {{- with .Resources -}}
-{{- with index . "vault" -}}
+{{- with index . "secrets" -}}
 {{- $ciphertext = index . "db_password" -}}
 {{- end -}}
 {{- end -}}
@@ -1207,7 +1207,7 @@ DB_PASSWORD={{ decrypt $ciphertext }}`
 nodeprofiles:
   db-nodes:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 nodes:
   node001:
@@ -1225,7 +1225,7 @@ nodeprofiles: {}
 nodes:
   node001:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 `, ciphertext),
 			node:     "node001",
@@ -1238,14 +1238,14 @@ nodes:
 nodeprofiles:
   db-nodes:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 nodes:
   node001:
     profiles:
       - db-nodes
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 `, otherCiphertext, ciphertext),
 			node:     "node001",
@@ -1261,11 +1261,11 @@ nodeprofiles: {}
 nodes:
   node001:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
   node002:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 `, ciphertext, otherCiphertext),
 			node:     "node001",
@@ -1281,7 +1281,7 @@ nodes:
 `,
 			node:     "node001",
 			template: resourceTemplate,
-			wantErr:  vault.ErrMalformedCiphertext,
+			wantErr:  wwenc.ErrMalformedCiphertext,
 		},
 		{
 			name: "wrong password propagates as an error",
@@ -1290,21 +1290,21 @@ nodeprofiles: {}
 nodes:
   node001:
     resources:
-      vault:
+      secrets:
         db_password: '%s'
 `, ciphertext),
 			node:     "node001",
 			template: resourceTemplate,
-			wantErr:  vault.ErrAuthentication,
+			wantErr:  wwenc.ErrAuthentication,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.wantErr == vault.ErrAuthentication {
-				t.Setenv(vault.PasswordsEnvVar, `{"production": "the wrong password"}`)
+			if tt.wantErr == wwenc.ErrAuthentication {
+				t.Setenv(wwenc.PasswordsEnvVar, `{"production": "the wrong password"}`)
 			} else {
-				t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+				t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 			}
 
 			env := testenv.New(t)
@@ -1345,7 +1345,7 @@ func Test_readTemplateSource(t *testing.T) {
 
 	newCiphertext := func(t *testing.T, plaintext string) string {
 		t.Helper()
-		ciphertext, err := vault.Encrypt("production", plaintext,
+		ciphertext, err := wwenc.Encrypt("production", plaintext,
 			map[string]string{"production": password})
 		require.NoError(t, err)
 		return ciphertext
@@ -1364,7 +1364,7 @@ func Test_readTemplateSource(t *testing.T) {
 	})
 
 	t.Run("encrypted template is decrypted", func(t *testing.T) {
-		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+		t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 		env := testenv.New(t)
 		defer env.RemoveAll()
@@ -1378,7 +1378,7 @@ func Test_readTemplateSource(t *testing.T) {
 	})
 
 	t.Run("surrounding whitespace is tolerated", func(t *testing.T) {
-		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+		t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 		env := testenv.New(t)
 		defer env.RemoveAll()
@@ -1391,19 +1391,19 @@ func Test_readTemplateSource(t *testing.T) {
 	})
 
 	t.Run("incomplete envelope is an error", func(t *testing.T) {
-		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+		t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 		env := testenv.New(t)
 		defer env.RemoveAll()
 
-		env.WriteFile("app.conf.ww", "WWVAULT[v1:production:abc\n")
+		env.WriteFile("app.conf.ww", "WWENC[v1:production:abc\n")
 
 		_, err := readTemplateSource(env.GetPath("app.conf.ww"))
-		assert.ErrorIs(t, err, vault.ErrMalformedCiphertext)
+		assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
 	})
 
 	t.Run("nested whole-file encryption is rejected", func(t *testing.T) {
-		t.Setenv(vault.PasswordsEnvVar, `{"production": "`+password+`"}`)
+		t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
 
 		env := testenv.New(t)
 		defer env.RemoveAll()
@@ -1416,9 +1416,9 @@ func Test_readTemplateSource(t *testing.T) {
 	})
 
 	t.Run("missing password source", func(t *testing.T) {
-		t.Setenv(vault.PasswordsEnvVar, "")
-		t.Setenv(vault.PasswordFileEnvVar, "")
-		require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
+		t.Setenv(wwenc.PasswordsEnvVar, "")
+		t.Setenv(wwenc.PasswordFileEnvVar, "")
+		require.NoError(t, os.Unsetenv(wwenc.PasswordsEnvVar))
 
 		env := testenv.New(t)
 		defer env.RemoveAll()
@@ -1426,19 +1426,19 @@ func Test_readTemplateSource(t *testing.T) {
 		env.WriteFile("app.conf.ww", newCiphertext(t, "x")+"\n")
 
 		_, err := readTemplateSource(env.GetPath("app.conf.ww"))
-		assert.ErrorIs(t, err, vault.ErrPasswordSource)
-		assert.ErrorIs(t, err, vault.ErrNoPasswordSource)
-		assert.Contains(t, err.Error(), "vault password file",
+		assert.ErrorIs(t, err, wwenc.ErrPasswordSource)
+		assert.ErrorIs(t, err, wwenc.ErrNoPasswordSource)
+		assert.Contains(t, err.Error(), "encryption password file",
 			"the hint must name the configuration setting")
-		assert.Contains(t, err.Error(), vault.PasswordFileEnvVar)
+		assert.Contains(t, err.Error(), wwenc.PasswordFileEnvVar)
 	})
 }
 
-func Test_VaultPasswordFile(t *testing.T) {
+func Test_EncryptionPasswordFile(t *testing.T) {
 	const password = "correct horse battery staple"
 	const plaintext = "s3cret-v4lue"
 
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -1451,12 +1451,12 @@ func Test_VaultPasswordFile(t *testing.T) {
 	env.WriteFile("whole-file.ww", ciphertext+"\n")
 
 	conf := warewulfconf.Get()
-	old := conf.Warewulf.VaultPasswordFile
-	conf.Warewulf.VaultPasswordFile = env.GetPath("passwords.json")
-	t.Cleanup(func() { conf.Warewulf.VaultPasswordFile = old })
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = env.GetPath("passwords.json")
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
 
-	t.Setenv(vault.PasswordsEnvVar, "")
-	t.Setenv(vault.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
 
 	rendered, err := RenderTemplate(env.GetPath("with-function.ww"), TemplateStruct{})
 	require.NoError(t, err)
@@ -1471,7 +1471,7 @@ func Test_BuildOverlayIndir_EncryptedTemplate(t *testing.T) {
 	const password = "correct horse battery staple"
 	const plaintext = "DB_HOST=localhost\n"
 
-	ciphertext, err := vault.Encrypt("production", plaintext,
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
@@ -1488,10 +1488,10 @@ func Test_BuildOverlayIndir_EncryptedTemplate(t *testing.T) {
 		return env
 	}
 
-	t.Run("WW_VAULT_PASSWORD_FILE", func(t *testing.T) {
+	t.Run("WW_ENCRYPTION_PASSWORD_FILE", func(t *testing.T) {
 		env := setup(t)
-		t.Setenv(vault.PasswordFileEnvVar, env.GetPath("passwords.json"))
-		t.Setenv(vault.PasswordsEnvVar, "")
+		t.Setenv(wwenc.PasswordFileEnvVar, env.GetPath("passwords.json"))
+		t.Setenv(wwenc.PasswordsEnvVar, "")
 
 		require.NoError(t, BuildOverlayIndir(node.Node{}, nil, []string{"o1"}, env.GetPath("/image")))
 		assert.Equal(t, plaintext, env.ReadFile("/image/app.conf"))
@@ -1500,10 +1500,10 @@ func Test_BuildOverlayIndir_EncryptedTemplate(t *testing.T) {
 	t.Run("warewulf.conf", func(t *testing.T) {
 		env := setup(t)
 		env.WriteFile("etc/warewulf/warewulf.conf",
-			"warewulf:\n  vault password file: "+env.GetPath("passwords.json")+"\n")
+			"warewulf:\n  encryption password file: "+env.GetPath("passwords.json")+"\n")
 		env.Configure()
-		t.Setenv(vault.PasswordFileEnvVar, "")
-		t.Setenv(vault.PasswordsEnvVar, "")
+		t.Setenv(wwenc.PasswordFileEnvVar, "")
+		t.Setenv(wwenc.PasswordsEnvVar, "")
 
 		require.NoError(t, BuildOverlayIndir(node.Node{}, nil, []string{"o1"}, env.GetPath("/image")))
 		assert.Equal(t, plaintext, env.ReadFile("/image/app.conf"))
@@ -1527,26 +1527,26 @@ func Test_RenderTemplate_EncryptedTemplate(t *testing.T) {
 		"wrong password": {
 			source:  "NODE={{ .Id }}\n",
 			env:     `{"production": "the wrong password"}`,
-			wantErr: vault.ErrAuthentication,
+			wantErr: wwenc.ErrAuthentication,
 		},
 		"missing password source": {
 			source:  "NODE={{ .Id }}\n",
 			env:     "",
-			wantErr: vault.ErrPasswordSource,
+			wantErr: wwenc.ErrPasswordSource,
 		},
 	}
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(vault.PasswordsEnvVar, tt.env)
+			t.Setenv(wwenc.PasswordsEnvVar, tt.env)
 			if tt.env == "" {
-				require.NoError(t, os.Unsetenv(vault.PasswordsEnvVar))
+				require.NoError(t, os.Unsetenv(wwenc.PasswordsEnvVar))
 			}
 
 			env := testenv.New(t)
 			defer env.RemoveAll()
 
-			ciphertext, err := vault.Encrypt("production", tt.source,
+			ciphertext, err := wwenc.Encrypt("production", tt.source,
 				map[string]string{"production": password})
 			require.NoError(t, err)
 			env.WriteFile("app.conf.ww", ciphertext+"\n")
@@ -1560,7 +1560,7 @@ func Test_RenderTemplate_EncryptedTemplate(t *testing.T) {
 				assert.ErrorIs(t, err, tt.wantErr)
 				// Neither the ciphertext nor a source fragment may reach the
 				// error text, which ends up in logs.
-				assert.NotContains(t, err.Error(), "WWVAULT[")
+				assert.NotContains(t, err.Error(), "WWENC[")
 				assert.NotContains(t, err.Error(), "NODE=")
 				return
 			}
