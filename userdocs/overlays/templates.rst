@@ -160,10 +160,14 @@ zero.
 decrypt
 -------
 
-Decrypts a ``WWENC`` ciphertext using the password for the key ID embedded
-in that ciphertext. During rendering, passwords are read from a JSON file
-named by the ``WW_ENCRYPTION_PASSWORD_FILE`` environment variable or the
-``encryption password file`` setting in ``warewulf.conf``, falling back to the
+Decrypts a ``WWENC`` ciphertext using the password for the label embedded
+in that ciphertext. This is only needed for a ciphertext written literally into
+the template text; ciphertexts in node and profile data are decrypted
+automatically before rendering.
+
+During rendering, passwords are read from a JSON file named by the
+``WW_ENCRYPTION_PASSWORD_FILE`` environment variable or the ``encryption
+password file`` setting in ``warewulf.conf``, falling back to the
 ``WW_ENCRYPTION_PASSWORDS`` environment variable. The file must be a regular
 file and must not be accessible by group or others; use ``chmod 600``.
 
@@ -347,29 +351,32 @@ include these files with following template:
 
    {{ Include (printf "/srv/%s/%s" .Id "payload") }}
 
-Encrypting secrets for templates
---------------------------------
+.. _encrypting-secrets:
 
-Use ``wwctl encrypt`` to produce a ciphertext. The key ID selects
-which password encrypts the value; the same key ID must have a password
-configured wherever the template is rendered. A key ID may contain any
+Encrypting secrets for templates
+================================
+
+Use ``wwctl encrypt`` to produce a ciphertext. The label selects
+which password encrypts the value; the same label must have a password
+configured wherever the template is rendered. A label may contain any
 printable character except ``[``, ``]``, and ``:``.
 
 The workflow is inspired by `Ansible Vault
 <https://docs.ansible.com/ansible/latest/vault_guide/index.html>`_: a named
-key ID selects the password, and secrets are encrypted in place. The
+label selects the password, and secrets are encrypted in place. The
 ciphertext format is Warewulf's own, so values are not interchangeable
-with Ansible Vault.
+with Ansible Vault. The ``WWENC`` prefix stands for encryption, not encoding:
+the payload is authenticated ciphertext, and the format is unrelated to SOPS.
 
 Standard input holds a single line. Input beyond the first line is an error
 rather than being ignored, so a multi-line pipe is reported instead of
 encrypting only its first line. Use ``--file`` for multi-line values, or
-``--file -`` to read all of standard input, byte for byte. When standard input
-is a terminal, ``wwctl encrypt`` reads the plaintext without echo, since the
-value is a secret; piped input is unaffected.
+``--file -`` to read all of standard input, byte for byte. When reading the
+single line from a terminal, ``wwctl encrypt`` reads the plaintext without
+echo, since the value is a secret; piped input is unaffected.
 
 Passwords can be read from a JSON file. The file must be a regular file and
-must not be accessible by group or others. It maps key IDs to passwords:
+must not be accessible by group or others. It maps labels to passwords:
 
 .. code-block:: json
 
@@ -384,8 +391,7 @@ must not be accessible by group or others. It maps key IDs to passwords:
    wwctl encrypt --password-file \
        /etc/warewulf/encryption-passwords.json production
 
-Configure the file once for all commands and template rendering with an
-absolute path:
+Configure the file once for all commands and template rendering:
 
 .. code-block:: yaml
 
@@ -404,10 +410,11 @@ Alternatively, export the passwords as JSON:
 
 If none of these is configured, ``wwctl encrypt`` and ``wwctl decrypt`` prompt
 for the password without echo. Otherwise the command reports which source it
-used, and the key ID, on standard error, so the printed value stays clean on
+used, and the label, on standard error, so the printed value stays clean on
 standard output. The order is the flag, then
 ``WW_ENCRYPTION_PASSWORD_FILE``, then the ``warewulf.conf`` setting, then
-``WW_ENCRYPTION_PASSWORDS``, and finally the prompt.
+``WW_ENCRYPTION_PASSWORDS``, and finally the prompt. Template rendering
+applies the same order without the flag and the prompt.
 
 .. warning::
 
@@ -418,13 +425,106 @@ standard output. The order is the flag, then
    was typed.
 
 The ciphertext is printed to standard output, so it can be committed in place
-of the plaintext:
+of the plaintext. Use command substitution to set it directly; the plaintext is
+prompted without echo, and only the ciphertext reaches the shell command line:
+
+.. code-block::
+
+   wwctl node set node001 --tagadd db_password="$(wwctl encrypt production)"
+   wwctl node set node001 --ipmipass="$(wwctl encrypt production)"
+   wwctl profile set default --tagadd db_password="$(wwctl encrypt production)"
+
+Resources have no set flag. Encrypt the value, then paste the ciphertext into
+the resource with ``wwctl node edit`` or ``wwctl profile edit``.
+
+The result in node or profile data is a normal ciphertext value:
+
+.. code-block:: yaml
+
+   nodes:
+     node001:
+       tags:
+         db_password: 'WWENC[v1:production:BASE64_DATA]'
+
+.. code-block::
+
+   DB_PASSWORD={{ .Tags.db_password }}
+
+During rendering, Warewulf decrypts ciphertexts in the node's ``Tags``,
+``Resources``, and IPMI password before the template runs. The template sees
+plaintext, so conditions, comparisons and filters behave as they would with an
+unencrypted value:
+
+.. code-block::
+
+   {{- if eq .Tags.db_password "secret" -}}
+   ...
+   {{- end }}
+
+Automatic decryption covers the ``Tags`` map on the node or profile, the
+``Tags`` maps on network devices and IPMI, the IPMI password, and string
+values under ``Resources`` at any depth. Profile values are covered after the
+node expands them. A ciphertext must be the whole value: a ciphertext inside a
+longer string stays unchanged. Map keys are not decrypted, and neither are
+non-string fields.
+
+For node and profile data, store ciphertexts in tags, ``resources``, or the
+IPMI password; other built-in attributes are not supported storage locations.
+Warewulf reads the IPMI password for ``wwctl power``, ``wwctl node console``,
+``wwctl node sensors``, and the ``wwinit`` overlay, so those decrypt it before
+use. Other built-in attributes have fixed meanings to Warewulf: the image name
+and kernel version select what to boot, and kernel arguments are passed to the
+node.
+
+Migrating existing plaintext
+----------------------------
+
+To replace plaintext values already in ``nodes.conf``, select each value by its
+field name and the encryption label. ``--field-with-label`` is repeatable; the
+label follows the last colon:
+
+.. code-block::
+
+   wwctl node encrypt --field-with-label 'Tags[db_password]:production'
+   wwctl node encrypt --field-with-label 'Ipmi.Password:production'
+   wwctl profile encrypt --field-with-label 'Tags[db_password]:production'
+
+The field names are the ones printed by ``wwctl node list`` and
+``wwctl profile list``. Supported fields are the node or profile tags, IPMI
+tags, network device tags, the IPMI password, and string resources. A
+structured resource cannot be encrypted in place; use ``wwctl node edit`` or
+``wwctl profile edit``.
+
+Node migration only reads values set on the node itself. A value inherited from
+a profile is encrypted once on the profile. Already encrypted values are
+skipped, so the command can be run again. A malformed ciphertext is an error
+rather than a skipped value.
+
+The previous file is kept as ``<output-path>-old`` with mode ``0600``; an
+existing backup is not replaced, because it holds the first plaintext state.
+Use ``-i``/``--input-path`` and ``-o``/``--output-path`` to work on other files
+than the configured ``nodes.conf``.
+
+Because decryption happens before rendering, a missing or wrong password, or
+a corrupted ciphertext, fails the render of that node even if no template reads
+the value. The error names the node, and password failures name the label.
+
+A ciphertext written literally into template text is not data, so it is not
+decrypted automatically. Use the function for it:
 
 .. code-block::
 
    DB_PASSWORD={{ decrypt "WWENC[v1:production:BASE64_DATA]" }}
 
-To inspect a value, use ``wwctl decrypt``. The key ID is read from the
+The function also decrypts a string outside the automatic scope, such as a
+value from ``AllNodes``, a built-in attribute other than the IPMI password, a
+``warewulf.conf`` field, or a map key. It only accepts a complete ciphertext.
+If the value was already decrypted by the data walk, ``decrypt`` reports a
+malformed ciphertext, since it receives plaintext. Calling it does not make a
+built-in a supported storage location; the IPMI password is the only built-in
+that Warewulf decrypts on its own.
+
+To inspect a value, use ``wwctl decrypt``. The label is read from the
 ciphertext, so no argument is needed:
 
 .. code-block::
@@ -467,19 +567,19 @@ different ciphertext for each node.
          secrets:
            db_password: 'WWENC[v1:production:NODE_CIPHERTEXT]'
 
-The template can look up the resource and decrypt it. Guarding the lookup makes
-a missing resource produce a decryption error rather than an ``index of nil
-pointer`` template error.
+The value is decrypted with the rest of the node data, so the template prints
+it directly. Guard the lookup, because an absent resource still fails with
+``index of nil pointer`` rather than rendering as empty:
 
 .. code-block::
 
-   {{- $ciphertext := "" -}}
+   {{- $value := "" -}}
    {{- with .Resources -}}
    {{- with index . "secrets" -}}
-   {{- $ciphertext = index . "db_password" -}}
+   {{- $value = index . "db_password" -}}
    {{- end -}}
    {{- end -}}
-   DB_PASSWORD={{ decrypt $ciphertext }}
+   DB_PASSWORD={{ $value }}
 
 A template can also be encrypted as a whole. ``wwctl encrypt --file``
 reads a plaintext file and writes the ciphertext to standard output, leaving
@@ -497,3 +597,78 @@ parsed during rendering. To restore the plaintext:
 .. code-block::
 
    wwctl decrypt --file app.conf.ww > app.conf
+
+Rotating passwords and secrets
+------------------------------
+
+There is no automatic re-encryption. To change the password for a label,
+decrypt each ciphertext with the old password and encrypt the plaintext again
+with the new one. For one value:
+
+.. code-block::
+
+   printf '%s\n' "$CIPHERTEXT" | wwctl decrypt --password-file old.json |
+     wwctl encrypt --password-file new.json production-2026
+
+For a whole-file template:
+
+.. code-block::
+
+   wwctl decrypt --password-file old.json --file app.conf.ww |
+     wwctl encrypt --password-file new.json --file - production-2026 \
+     > app.conf.ww.new
+
+Changing the password for an existing label breaks every ciphertext that still
+carries it. To rotate without breaking rendering, add a new label with the new
+password, keep both entries in the password file used for rendering,
+re-encrypt existing values under the new label, and remove the old entry after
+no ciphertext uses it. The label is authenticated, so it cannot be edited in an
+existing ciphertext. Ciphertexts in git history remain readable to anyone who
+kept the old password.
+
+``wwctl node encrypt`` and ``wwctl profile encrypt`` migrate plaintext values.
+They skip existing ciphertexts and do not re-encrypt them.
+
+Rotating the secret itself does not invalidate the old ciphertext in git
+history. Encrypt the new plaintext under the same label, replace the stored
+ciphertext, and rotate the secret at its source. The old ciphertext remains
+readable to anyone who still has the label password.
+
+Compared with Ansible Vault
+---------------------------
+
+The workflow is modeled on Ansible Vault, and encrypted values behave the same
+way: they are decrypted before use, so templates and conditions see plaintext,
+and labels select the password. ``wwctl encrypt`` and ``wwctl decrypt``
+correspond to ``ansible-vault encrypt_string`` and ``ansible-vault decrypt``.
+Decrypting a whole template with ``--file`` corresponds to decrypting a
+vaulted file.
+
+The differences:
+
+* The format is Warewulf's own. Ciphertexts are not interchangeable with
+  Ansible Vault, and there is no ``!vault`` YAML tag. A ciphertext is a plain
+  YAML string.
+* Decryption is eager. Ansible decrypts a vaulted variable when a task
+  accesses it, so an unused broken value goes unnoticed. Warewulf decrypts
+  everything reachable from the rendered node up front, so a broken value
+  fails the render even when unused.
+* The scope is the data of the rendered node. Ansible applies vault decryption
+  to every variable from every source; Warewulf does not decrypt
+  ``warewulf.conf``, other nodes (``AllNodes``), or values produced inside the
+  template.
+* A whole-file encrypted template is decrypted when it is read for rendering,
+  not when it is loaded, so no password is needed until a render touches it.
+
+Trade-offs
+----------
+
+Transparent decryption gives simple templates. A secret is used like any other
+value, including in conditions, comparisons, and paths built from it, and
+ciphertexts can be committed as they are.
+
+The cost is an early failure. The passwords for every label present in the
+rendered node must be available to every render, whether the template uses
+those values or not, and a corrupted value blocks the build of that node. The
+decrypted plaintext also exists in memory during the render and in the rendered
+output, which is inherent to producing plaintext at all.

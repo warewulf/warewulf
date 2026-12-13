@@ -616,7 +616,8 @@ func TestOverlayInfoEncryptedTemplateWithSource(t *testing.T) {
 	conf.Warewulf.EncryptionPasswordFile = passwordFile
 	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
 
-	ciphertext, err := wwenc.Encrypt("production", "{{ .Id }}\n",
+	ciphertext, err := wwenc.Encrypt("production",
+		"{{/* .Id: The node identifier */}}\n{{ .Id }}\n",
 		map[string]string{"production": "password"})
 	assert.NoError(t, err)
 	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
@@ -624,6 +625,7 @@ func TestOverlayInfoEncryptedTemplateWithSource(t *testing.T) {
 	output, err := executeInfoCommand("test-overlay", "secret.ww")
 	assert.NoError(t, err)
 	assert.Contains(t, output, ".Id")
+	assert.Contains(t, output, "The node identifier")
 	assert.NotContains(t, output, "encrypted as a whole")
 }
 

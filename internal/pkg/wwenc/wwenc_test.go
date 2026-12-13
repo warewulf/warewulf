@@ -14,12 +14,12 @@ import (
 var testPasswords = map[string]string{
 	"production":  "correct horse battery staple",
 	"development": "dev password",
-	"42":          "numeric ID password",
-	"001":         "leading-zero ID password",
+	"42":          "numeric label password",
+	"001":         "leading-zero label password",
 	"empty":       "",
 }
 
-// samePassword maps two key IDs to the same password, so that a relabelled
+// samePassword maps two labels to the same password, so that a relabelled
 // ciphertext derives the same key. Any failure is then attributable to the
 // additional authenticated data alone rather than to a different password.
 var samePassword = map[string]string{
@@ -30,24 +30,24 @@ var samePassword = map[string]string{
 func TestEncryptDecrypt(t *testing.T) {
 	tests := []struct {
 		name      string
-		keyID     string
+		label     string
 		plaintext string
 	}{
-		{name: "production", keyID: "production", plaintext: "s3cret-v4lue"},
-		{name: "numeric ID", keyID: "42", plaintext: "numeric secret"},
-		{name: "leading zero ID", keyID: "001", plaintext: "another secret"},
-		{name: "empty plaintext", keyID: "production", plaintext: ""},
-		{name: "newlines", keyID: "production", plaintext: "line one\nline two\n"},
-		{name: "whitespaces", keyID: "production", plaintext: "a password with whitespace"},
-		{name: "unicode", keyID: "production", plaintext: "pässwörd-密码"},
-		{name: "long", keyID: "production", plaintext: strings.Repeat("a", 4096)},
+		{name: "production", label: "production", plaintext: "s3cret-v4lue"},
+		{name: "numeric label", label: "42", plaintext: "numeric secret"},
+		{name: "leading zero label", label: "001", plaintext: "another secret"},
+		{name: "empty plaintext", label: "production", plaintext: ""},
+		{name: "newlines", label: "production", plaintext: "line one\nline two\n"},
+		{name: "whitespaces", label: "production", plaintext: "a password with whitespace"},
+		{name: "unicode", label: "production", plaintext: "pässwörd-密码"},
+		{name: "long", label: "production", plaintext: strings.Repeat("a", 4096)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ciphertext, err := Encrypt(tt.keyID, tt.plaintext, testPasswords)
+			ciphertext, err := Encrypt(tt.label, tt.plaintext, testPasswords)
 			require.NoError(t, err)
-			assert.Contains(t, ciphertext, "v1:"+tt.keyID+":")
+			assert.Contains(t, ciphertext, "v1:"+tt.label+":")
 
 			plaintext, err := Decrypt(ciphertext, testPasswords)
 			require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestEncryptPayloadLayout(t *testing.T) {
 	env, err := parse(ciphertext)
 	require.NoError(t, err)
 	assert.Equal(t, "v1", env.version)
-	assert.Equal(t, "production", env.keyID)
+	assert.Equal(t, "production", env.label)
 
 	// 16-byte salt + 12-byte nonce + 16-byte GCM tag = 44 bytes overhead.
 	// Written literally: committed WWENC values depend on it staying fixed.
@@ -126,47 +126,47 @@ func TestEncryptUsesFreshSaltAndNonce(t *testing.T) {
 func TestEncryptErrors(t *testing.T) {
 	tests := []struct {
 		name    string
-		keyID   string
+		label   string
 		wantErr error
 	}{
-		{name: "unknown key ID", keyID: "staging", wantErr: ErrUnknownKeyID},
-		{name: "empty key ID", keyID: "", wantErr: ErrInvalidKeyID},
-		{name: "colon in key ID", keyID: "pro:duction", wantErr: ErrInvalidKeyID},
-		{name: "opening bracket in key ID", keyID: "pro[duction", wantErr: ErrInvalidKeyID},
-		{name: "closing bracket in key ID", keyID: "pro]duction", wantErr: ErrInvalidKeyID},
-		{name: "newline in key ID", keyID: "pro\nduction", wantErr: ErrInvalidKeyID},
-		{name: "tab in key ID", keyID: "pro\tduction", wantErr: ErrInvalidKeyID},
-		{name: "empty password", keyID: "empty", wantErr: ErrInvalidPassword},
+		{name: "unknown label", label: "staging", wantErr: ErrUnknownLabel},
+		{name: "empty label", label: "", wantErr: ErrInvalidLabel},
+		{name: "colon in label", label: "pro:duction", wantErr: ErrInvalidLabel},
+		{name: "opening bracket in label", label: "pro[duction", wantErr: ErrInvalidLabel},
+		{name: "closing bracket in label", label: "pro]duction", wantErr: ErrInvalidLabel},
+		{name: "newline in label", label: "pro\nduction", wantErr: ErrInvalidLabel},
+		{name: "tab in label", label: "pro\tduction", wantErr: ErrInvalidLabel},
+		{name: "empty password", label: "empty", wantErr: ErrInvalidPassword},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ciphertext, err := Encrypt(tt.keyID, "plaintext", testPasswords)
+			ciphertext, err := Encrypt(tt.label, "plaintext", testPasswords)
 			assert.Empty(t, ciphertext)
 			assert.ErrorIs(t, err, tt.wantErr)
-			if tt.wantErr == ErrUnknownKeyID || tt.wantErr == ErrInvalidPassword {
-				assert.Contains(t, err.Error(), "key ID \""+tt.keyID+"\"")
+			if tt.wantErr == ErrUnknownLabel || tt.wantErr == ErrInvalidPassword {
+				assert.Contains(t, err.Error(), "label \""+tt.label+"\"")
 			}
 		})
 	}
 }
 
-func TestUnknownKeyIDListsConfigured(t *testing.T) {
+func TestUnknownLabelListsConfigured(t *testing.T) {
 	_, err := Encrypt("staging", "plaintext", testPasswords)
-	require.ErrorIs(t, err, ErrUnknownKeyID)
-	assert.Contains(t, err.Error(), "configured key IDs:")
+	require.ErrorIs(t, err, ErrUnknownLabel)
+	assert.Contains(t, err.Error(), "configured labels:")
 	assert.Contains(t, err.Error(), "production")
 }
 
-func TestKeyID(t *testing.T) {
+func TestLabel(t *testing.T) {
 	ciphertext, err := Encrypt("production", "plaintext", testPasswords)
 	require.NoError(t, err)
 
-	keyID, err := KeyID(ciphertext)
+	label, err := Label(ciphertext)
 	require.NoError(t, err)
-	assert.Equal(t, "production", keyID)
+	assert.Equal(t, "production", label)
 
-	_, err = KeyID("not a ciphertext")
+	_, err = Label("not a ciphertext")
 	assert.ErrorIs(t, err, ErrMalformedCiphertext)
 }
 
@@ -214,9 +214,9 @@ func TestDecryptParseErrors(t *testing.T) {
 			wantErr:    ErrUnsupportedVersion,
 		},
 		{
-			name:       "empty key ID",
+			name:       "empty label",
 			ciphertext: "WWENC[v1::" + validPayload + "]",
-			wantErr:    ErrInvalidKeyID,
+			wantErr:    ErrInvalidLabel,
 		},
 		{
 			// 43 bytes is one byte short of the 44-byte minimum for
@@ -227,24 +227,24 @@ func TestDecryptParseErrors(t *testing.T) {
 			wantErr: ErrTruncatedCiphertext,
 		},
 		{
-			name:       "unknown key ID",
+			name:       "unknown label",
 			ciphertext: relabel(t, valid, "staging"),
-			wantErr:    ErrUnknownKeyID,
+			wantErr:    ErrUnknownLabel,
 		},
 		{
-			name:       "opening bracket in key ID",
+			name:       "opening bracket in label",
 			ciphertext: "WWENC[v1:pro[duction:" + validPayload + "]",
-			wantErr:    ErrInvalidKeyID,
+			wantErr:    ErrInvalidLabel,
 		},
 		{
-			name:       "closing bracket in key ID",
+			name:       "closing bracket in label",
 			ciphertext: "WWENC[v1:pro]duction:" + validPayload + "]",
-			wantErr:    ErrInvalidKeyID,
+			wantErr:    ErrInvalidLabel,
 		},
 		{
-			name:       "newline in key ID",
+			name:       "newline in label",
 			ciphertext: "WWENC[v1:pro\nduction:" + validPayload + "]",
-			wantErr:    ErrInvalidKeyID,
+			wantErr:    ErrInvalidLabel,
 		},
 	}
 
@@ -306,7 +306,7 @@ func TestDecryptAuthenticationFailures(t *testing.T) {
 			}),
 		},
 		{
-			name:       "key ID substituted",
+			name:       "label substituted",
 			ciphertext: relabel(t, ciphertext, "staging"),
 		},
 	}
@@ -321,7 +321,7 @@ func TestDecryptAuthenticationFailures(t *testing.T) {
 			plaintext, err := Decrypt(tt.ciphertext, passwords)
 			assert.Empty(t, plaintext)
 			assert.ErrorIs(t, err, ErrAuthentication)
-			assert.Contains(t, err.Error(), "for key ID \"")
+			assert.Contains(t, err.Error(), "for encryption label \"")
 		})
 	}
 }
@@ -367,7 +367,7 @@ func binaryPlaintext(size int) string {
 }
 
 // mutate decodes the payload, applies fn to a copy, and re-encodes the
-// ciphertext with the original version and key ID.
+// ciphertext with the original version and label.
 func mutate(t *testing.T, ciphertext string, fn func([]byte) []byte) string {
 	t.Helper()
 
@@ -375,17 +375,17 @@ func mutate(t *testing.T, ciphertext string, fn func([]byte) []byte) string {
 	require.NoError(t, err)
 
 	payload := fn(append([]byte(nil), env.payload...))
-	return formatPrefix + env.version + ":" + env.keyID + ":" +
+	return formatPrefix + env.version + ":" + env.label + ":" +
 		base64.StdEncoding.EncodeToString(payload) + formatSuffix
 }
 
-// relabel rewrites the key ID without changing the encrypted payload.
-func relabel(t *testing.T, ciphertext, keyID string) string {
+// relabel rewrites the label without changing the encrypted payload.
+func relabel(t *testing.T, ciphertext, label string) string {
 	t.Helper()
 
 	env, err := parse(ciphertext)
 	require.NoError(t, err)
 
-	return formatPrefix + env.version + ":" + keyID + ":" +
+	return formatPrefix + env.version + ":" + label + ":" +
 		base64.StdEncoding.EncodeToString(env.payload) + formatSuffix
 }

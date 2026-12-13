@@ -86,7 +86,7 @@ func TestPromptPassword(t *testing.T) {
 		{
 			name:      "empty password",
 			responses: []string{""},
-			wantErr:   `password for key "production" is empty`,
+			wantErr:   `password for encryption label "production" is empty`,
 		},
 	}
 

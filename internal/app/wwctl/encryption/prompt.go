@@ -30,16 +30,16 @@ var (
 	stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
 )
 
-// PromptPassword asks for the password of keyID without echoing it. With
+// PromptPassword asks for the password of label without echoing it. With
 // confirm, the password is requested twice and rematched up to
 // maxPasswordAttempts times, since a typo on encrypt cannot be detected later.
-func PromptPassword(keyID string, confirm bool) (string, error) {
+func PromptPassword(label string, confirm bool) (string, error) {
 	out, fd, closeTerminal, err := passwordTerminal()
 	if err != nil {
 		return "", err
 	}
 	defer closeTerminal()
-	return promptNoEcho(out, fd, keyID, confirm)
+	return promptNoEcho(out, fd, label, confirm)
 }
 
 // passwordTerminal prefers the controlling terminal so the prompt still works
@@ -58,10 +58,10 @@ func passwordTerminal() (io.Writer, int, func(), error) {
 }
 
 // promptNoEcho reads the password from fd and writes the prompts to out.
-func promptNoEcho(out io.Writer, fd int, keyID string, confirm bool) (string, error) {
+func promptNoEcho(out io.Writer, fd int, label string, confirm bool) (string, error) {
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
 		if attempt == 1 {
-			_, _ = fmt.Fprintf(out, "Key %q has no password configured. Enter password: ", keyID)
+			_, _ = fmt.Fprintf(out, "Encryption label %q has no password configured. Enter password: ", label)
 		} else {
 			_, _ = fmt.Fprint(out, "Enter password: ")
 		}
@@ -70,7 +70,7 @@ func promptNoEcho(out io.Writer, fd int, keyID string, confirm bool) (string, er
 			return "", err
 		}
 		if password == "" {
-			return "", fmt.Errorf("password for key %q is empty", keyID)
+			return "", fmt.Errorf("password for encryption label %q is empty", label)
 		}
 		if !confirm {
 			return password, nil

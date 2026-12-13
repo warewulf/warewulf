@@ -43,6 +43,18 @@ Typical options are 19.2, 38.4, and 115.2.
    wwctl profile set default \
      --ipmitagadd bit-rate=115.2
 
+The IPMI password may be stored as a ``WWENC`` ciphertext. Warewulf decrypts
+it for ``wwctl power``, ``wwctl node console``, ``wwctl node sensors``, and the
+``wwinit`` overlay, using the configured encryption password source. See
+:ref:`encrypting-secrets` for the format and the password sources.
+
+Set it with command substitution, so the plaintext is not visible in
+``argv``:
+
+.. code-block::
+
+   wwctl node set n1 --ipmipass="$(wwctl encrypt production)"
+
 ``wwctl node list`` has a specific overview for IPMI settings.
 
 .. code-block:: console

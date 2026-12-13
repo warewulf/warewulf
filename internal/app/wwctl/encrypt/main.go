@@ -12,11 +12,10 @@ import (
 
 	"github.com/warewulf/warewulf/internal/app/wwctl/encryption"
 	"github.com/warewulf/warewulf/internal/pkg/wwenc"
-	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 // passwordPrompt obtains an encryption password from the user.
-type passwordPrompt func(keyID string, confirm bool) (string, error)
+type passwordPrompt func(label string, confirm bool) (string, error)
 
 // Variables so that tests can supply a fake terminal.
 var (
@@ -26,22 +25,27 @@ var (
 
 func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		keyID := args[0]
+		label := args[0]
+
+		// Validate before prompting for a password or reading the plaintext.
+		if err := wwenc.ValidateLabel(label); err != nil {
+			return err
+		}
 
 		// A configured source wins. Prompt only when none is configured, so a
 		// source that is set but broken still fails hard.
 		passwords, source, err := encryption.LoadPasswords(vars.passwordFile)
 		switch {
 		case errors.Is(err, wwenc.ErrNoPasswordSource):
-			password, promptErr := prompt(keyID, true)
+			password, promptErr := prompt(label, true)
 			if promptErr != nil {
 				return promptErr
 			}
-			passwords = map[string]string{keyID: password}
+			passwords = map[string]string{label: password}
 		case err != nil:
 			return err
 		default:
-			encryption.ReportSource(cmd.ErrOrStderr(), keyID, source)
+			encryption.ReportSource(cmd.ErrOrStderr(), label, source)
 		}
 
 		plaintext, err := readPlaintext(vars, cmd)
@@ -49,13 +53,15 @@ func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, 
 			return err
 		}
 
-		ciphertext, err := wwenc.Encrypt(keyID, plaintext, passwords)
+		ciphertext, err := wwenc.Encrypt(label, plaintext, passwords)
 		if err != nil {
-			return fmt.Errorf("encrypting for key %q: %w", keyID, err)
+			return fmt.Errorf("encrypting: %w", err)
 		}
 
-		wwlog.Output("%s", ciphertext)
-		return nil
+		// Write the payload directly: wwlog adds a level prefix when verbose
+		// logging is enabled, which would corrupt the ciphertext.
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), ciphertext)
+		return err
 	}
 }
 

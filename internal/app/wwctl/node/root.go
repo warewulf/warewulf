@@ -6,6 +6,7 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/console"
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/delete"
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/edit"
+	"github.com/warewulf/warewulf/internal/app/wwctl/node/encrypt"
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/export"
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/imprt"
 	"github.com/warewulf/warewulf/internal/app/wwctl/node/list"
@@ -39,6 +40,7 @@ func init() {
 	baseCmd.AddCommand(console.GetCommand())
 	baseCmd.AddCommand(nodestatus.GetCommand())
 	baseCmd.AddCommand(edit.GetCommand())
+	baseCmd.AddCommand(encrypt.GetCommand())
 	baseCmd.AddCommand(imprt.GetCommand())
 	baseCmd.AddCommand(export.GetCommand())
 	baseCmd.AddCommand(tpm.GetCommand())

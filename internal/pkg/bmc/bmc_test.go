@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 )
 
 func Test_Ipmitool(t *testing.T) {
@@ -104,4 +106,33 @@ func Test_Ipmitool(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_IpmitoolDecryptsPassword(t *testing.T) {
+	const password = "correct horse battery staple"
+
+	ciphertext, err := wwenc.Encrypt("production", password,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.ImportFile("usr/share/warewulf/bmc/ipmitool.tmpl", "../../../lib/warewulf/bmc/ipmitool.tmpl")
+
+	bmc := TemplateStruct{
+		Cmd: "PowerStatus",
+		IpmiConf: node.IpmiConf{
+			Template: "ipmitool.tmpl",
+			Ipaddr:   net.IP{192, 168, 1, 100},
+			UserName: "root",
+			Password: ciphertext,
+		},
+	}
+
+	cmdStr, err := bmc.getCommand()
+	require.NoError(t, err)
+	assert.Equal(t, `ipmitool -H 192.168.1.100 -U "root" -P "correct horse battery staple" chassis power status`, cmdStr)
 }

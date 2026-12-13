@@ -39,15 +39,6 @@ func runCommand(t *testing.T, cmd *cobra.Command, args []string, stdin string) (
 
 	var stdout, stderr bytes.Buffer
 
-	// wwlog binds its writers at package init, so redirect the writers rather
-	// than os.Stdout, keeping stdout and stderr separate.
-	wwlog.SetLogWriterInfo(&stdout)
-	wwlog.SetLogWriterErr(&stderr)
-	t.Cleanup(func() {
-		wwlog.SetLogWriterInfo(os.Stdout)
-		wwlog.SetLogWriterErr(os.Stderr)
-	})
-
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
 	cmd.SetOut(&stdout)
@@ -102,11 +93,11 @@ func TestEncryptCommand(t *testing.T) {
 			wantErrText: "input has multiple lines",
 		},
 		{
-			name:    "unknown key ID",
+			name:    "unknown label",
 			args:    []string{"staging"},
 			stdin:   "s3cret-v4lue\n",
 			env:     `{"production": "` + password + `"}`,
-			wantErr: wwenc.ErrUnknownKeyID,
+			wantErr: wwenc.ErrUnknownLabel,
 		},
 		{
 			name:     "missing environment variable prompts",
@@ -157,10 +148,10 @@ func TestEncryptCommand(t *testing.T) {
 			assert.Contains(t, stderr, "Enter plaintext:")
 			assert.NotContains(t, stdout, "Enter plaintext:")
 			assert.Contains(t, stderr,
-				`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
-			assert.NotContains(t, stdout, "Using the password for key")
+				`Using the password for encryption label "production" from WW_ENCRYPTION_PASSWORDS`)
+			assert.NotContains(t, stdout, "Using the password for encryption label")
 
-			// Exactly one line of output: the ciphertext, with wwlog's newline.
+			// Exactly one line of output: the ciphertext and one newline.
 			assert.Equal(t, 1, strings.Count(stdout, "\n"))
 
 			// The ciphertext is random, so prove the printed value decrypts to
@@ -189,7 +180,7 @@ func TestEncryptCommandFile(t *testing.T) {
 
 	assert.NotContains(t, stderr, "Enter plaintext:", "no prompt when reading a file")
 	assert.Contains(t, stderr,
-		`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`,
+		`Using the password for encryption label "production" from WW_ENCRYPTION_PASSWORDS`,
 		"the password source is reported even when reading a file")
 
 	decrypted, err := wwenc.Decrypt(strings.TrimSuffix(stdout, "\n"),
@@ -270,7 +261,7 @@ func TestEncryptCommandPasswordFile(t *testing.T) {
 	stdout, stderr, err := run(t, []string{"--password-file", path, "production"}, "s3cret-v4lue\n")
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "Enter plaintext:")
-	assert.Contains(t, stderr, "Using the password for key \"production\" from --password-file "+path)
+	assert.Contains(t, stderr, "Using the password for encryption label \"production\" from --password-file "+path)
 
 	plaintext, err := wwenc.Decrypt(strings.TrimSuffix(stdout, "\n"),
 		map[string]string{"production": password})
@@ -287,7 +278,7 @@ func TestEncryptCommandArity(t *testing.T) {
 			// ExactArgs(1) must reject the call before RunE runs, so this must
 			// not be one of our own errors.
 			require.Error(t, err)
-			assert.NotErrorIs(t, err, wwenc.ErrUnknownKeyID)
+			assert.NotErrorIs(t, err, wwenc.ErrUnknownLabel)
 			assert.NotErrorIs(t, err, wwenc.ErrPasswordSource)
 			assert.Empty(t, stdout)
 			assert.NotContains(t, stdout, "Usage:")
@@ -311,18 +302,18 @@ func clearPasswordSources(t *testing.T) {
 func TestEncryptCommandPrompt(t *testing.T) {
 	clearPasswordSources(t)
 
-	var gotKeyID string
+	var gotLabel string
 	var gotConfirm bool
-	stdout, stderr, err := runWithPrompt(t, func(keyID string, confirm bool) (string, error) {
-		gotKeyID, gotConfirm = keyID, confirm
+	stdout, stderr, err := runWithPrompt(t, func(label string, confirm bool) (string, error) {
+		gotLabel, gotConfirm = label, confirm
 		return "prompt password", nil
 	}, []string{"production"}, "s3cret\n")
 	require.NoError(t, err)
 
-	assert.Equal(t, "production", gotKeyID)
+	assert.Equal(t, "production", gotLabel)
 	assert.True(t, gotConfirm, "encrypt must confirm the password")
 	assert.Contains(t, stderr, "Enter plaintext:")
-	assert.NotContains(t, stderr, "Using the password for key",
+	assert.NotContains(t, stderr, "Using the password for encryption label",
 		"the prompt is not a configured source")
 
 	plaintext, err := wwenc.Decrypt(strings.TrimSuffix(stdout, "\n"),
@@ -340,6 +331,37 @@ func TestEncryptCommandPromptError(t *testing.T) {
 	}, []string{"production"}, "s3cret\n")
 	require.ErrorIs(t, err, sentinel)
 	assert.Empty(t, stdout)
+}
+
+func TestEncryptCommandRejectsInvalidLabelBeforePrompt(t *testing.T) {
+	clearPasswordSources(t)
+
+	var prompted bool
+	stdout, _, err := runWithPrompt(t, func(string, bool) (string, error) {
+		prompted = true
+		return "prompt password", nil
+	}, []string{"bad[label]"}, "s3cret\n")
+	require.ErrorIs(t, err, wwenc.ErrInvalidLabel)
+	assert.False(t, prompted, "an invalid label must fail before the password prompt")
+	assert.Empty(t, stdout)
+}
+
+func TestEncryptCommandVerboseKeepsPayloadClean(t *testing.T) {
+	const password = "correct horse battery staple"
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	oldLevel := wwlog.GetLogLevel()
+	wwlog.SetLogLevel(wwlog.VERBOSE)
+	t.Cleanup(func() { wwlog.SetLogLevel(oldLevel) })
+
+	stdout, stderr, err := run(t, []string{"production"}, "s3cret\n")
+	require.NoError(t, err)
+
+	assert.True(t, strings.HasPrefix(stdout, wwenc.Prefix),
+		"stdout must carry only the ciphertext, got %q", stdout)
+	assert.NotContains(t, stdout, "OUT    : ", "verbose logging must not prefix the ciphertext")
+	assert.Equal(t, 1, strings.Count(stdout, "\n"))
+	assert.Contains(t, stderr, "Using the password for encryption label")
 }
 
 func TestReadPlaintextLineTerminal(t *testing.T) {

@@ -76,7 +76,7 @@ func (v1Codec) Decode(password string, payload, additional []byte) (string, erro
 
 	plaintext, err := aead.Open(nil, nonce, sealed, additional)
 	if err != nil {
-		// Decrypt adds the key ID to the error.
+		// Decrypt adds the label to the error.
 		return "", ErrAuthentication
 	}
 	return string(plaintext), nil

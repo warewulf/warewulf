@@ -42,15 +42,6 @@ func runCommand(t *testing.T, cmd *cobra.Command, args []string, stdin string) (
 
 	var stdout, stderr bytes.Buffer
 
-	// wwlog holds the original *os.File, so swapping os.Stdout after package
-	// init has no effect. Redirect the writers, and restore them explicitly.
-	wwlog.SetLogWriterInfo(&stdout)
-	wwlog.SetLogWriterErr(&stderr)
-	t.Cleanup(func() {
-		wwlog.SetLogWriterInfo(os.Stdout)
-		wwlog.SetLogWriterErr(os.Stderr)
-	})
-
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
 	cmd.SetOut(&stdout)
@@ -58,7 +49,6 @@ func runCommand(t *testing.T, cmd *cobra.Command, args []string, stdin string) (
 	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SetArgs(args)
 
-	// Both wwlog.Output and cobra write to the same buffer.
 	err := cmd.Execute()
 	return stdout.String(), stderr.String(), err
 }
@@ -117,10 +107,10 @@ func TestDecryptCommand(t *testing.T) {
 			wantErr: wwenc.ErrAuthentication,
 		},
 		{
-			name:    "key ID not in environment",
+			name:    "label not in environment",
 			stdin:   ciphertext + "\n",
 			env:     `{"staging": "different password"}`,
-			wantErr: wwenc.ErrUnknownKeyID,
+			wantErr: wwenc.ErrUnknownLabel,
 		},
 		{
 			name:     "missing environment variable prompts",
@@ -166,12 +156,31 @@ func TestDecryptCommand(t *testing.T) {
 			assert.Contains(t, stderr, "Enter ciphertext:")
 			assert.NotContains(t, stdout, "Enter ciphertext:")
 			assert.Contains(t, stderr,
-				`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
-			assert.NotContains(t, stdout, "Using the password for key")
+				`Using the password for encryption label "production" from WW_ENCRYPTION_PASSWORDS`)
+			assert.NotContains(t, stdout, "Using the password for encryption label")
 			assert.Equal(t, 1, strings.Count(stdout, "\n"))
 			assert.Equal(t, tt.want, strings.TrimSuffix(stdout, "\n"))
 		})
 	}
+}
+
+func TestDecryptCommandVerboseKeepsPayloadClean(t *testing.T) {
+	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
+		map[string]string{"production": password})
+	require.NoError(t, err)
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	oldLevel := wwlog.GetLogLevel()
+	wwlog.SetLogLevel(wwlog.VERBOSE)
+	t.Cleanup(func() { wwlog.SetLogLevel(oldLevel) })
+
+	stdout, stderr, err := run(t, nil, ciphertext+"\n")
+	require.NoError(t, err)
+
+	assert.Equal(t, "s3cret-v4lue\n", stdout,
+		"stdout must carry only the plaintext")
+	assert.NotContains(t, stdout, "OUT    : ", "verbose logging must not prefix the plaintext")
+	assert.Contains(t, stderr, "Using the password for encryption label")
 }
 
 func TestDecryptCommandFile(t *testing.T) {
@@ -193,8 +202,32 @@ func TestDecryptCommandFile(t *testing.T) {
 	// No ciphertext prompt, but the password source is reported.
 	assert.NotContains(t, stderr, "Enter ciphertext:", "no prompt when reading a file")
 	assert.Contains(t, stderr,
-		`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
+		`Using the password for encryption label "production" from WW_ENCRYPTION_PASSWORDS`)
 	assert.Equal(t, plaintext, stdout, "plaintext must be restored byte for byte")
+}
+
+func TestDecryptCommandFileWhitespace(t *testing.T) {
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	const plaintext = "s3cret-v4lue"
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	tests := map[string]string{
+		"leading and trailing spaces": "  " + ciphertext + "  ",
+		"tabs and newlines":           "\n\t" + ciphertext + "\t\n\n",
+	}
+	for name, content := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "secret.ww")
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+			stdout, _, err := run(t, []string{"--file", path}, "")
+			require.NoError(t, err)
+			assert.Equal(t, plaintext, stdout)
+		})
+	}
 }
 
 func TestDecryptCommandFileBinary(t *testing.T) {
@@ -236,7 +269,7 @@ func TestDecryptCommandFileEmpty(t *testing.T) {
 
 	assert.NotContains(t, stderr, "Enter ciphertext:", "no prompt when reading a file")
 	assert.Contains(t, stderr,
-		`Using the password for key "production" from WW_ENCRYPTION_PASSWORDS`)
+		`Using the password for encryption label "production" from WW_ENCRYPTION_PASSWORDS`)
 	assert.Empty(t, stdout, "empty plaintext must decrypt to empty output")
 }
 
@@ -302,7 +335,7 @@ func TestDecryptCommandPasswordFile(t *testing.T) {
 	stdout, stderr, err := run(t, []string{"--password-file", path}, ciphertext+"\n")
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "Enter ciphertext:")
-	assert.Contains(t, stderr, "Using the password for key \"production\" from --password-file "+path)
+	assert.Contains(t, stderr, "Using the password for encryption label \"production\" from --password-file "+path)
 	assert.Equal(t, "s3cret-v4lue", strings.TrimSuffix(stdout, "\n"))
 }
 
@@ -314,7 +347,7 @@ func TestDecryptCommandArity(t *testing.T) {
 
 	stdout, _, err := run(t, []string{"production"}, ciphertext+"\n")
 	require.Error(t, err, "NoArgs must reject an unexpected argument")
-	assert.NotErrorIs(t, err, wwenc.ErrUnknownKeyID)
+	assert.NotErrorIs(t, err, wwenc.ErrUnknownLabel)
 	assert.NotErrorIs(t, err, wwenc.ErrPasswordSource)
 	assert.Empty(t, stdout)
 	assert.NotContains(t, stdout, "Usage:")
@@ -336,22 +369,22 @@ func clearPasswordSources(t *testing.T) {
 func TestDecryptCommandPrompt(t *testing.T) {
 	clearPasswordSources(t)
 
-	var gotKeyID string
+	var gotLabel string
 	var gotConfirm bool
 	ciphertext, err := wwenc.Encrypt("production", "s3cret-v4lue",
 		map[string]string{"production": "prompt password"})
 	require.NoError(t, err)
 
-	stdout, stderr, err := runWithPrompt(t, func(keyID string, confirm bool) (string, error) {
-		gotKeyID, gotConfirm = keyID, confirm
+	stdout, stderr, err := runWithPrompt(t, func(label string, confirm bool) (string, error) {
+		gotLabel, gotConfirm = label, confirm
 		return "prompt password", nil
 	}, nil, ciphertext+"\n")
 	require.NoError(t, err)
 
-	assert.Equal(t, "production", gotKeyID)
+	assert.Equal(t, "production", gotLabel)
 	assert.False(t, gotConfirm, "decrypt must not ask for confirmation")
 	assert.Contains(t, stderr, "Enter ciphertext:")
-	assert.NotContains(t, stderr, "Using the password for key",
+	assert.NotContains(t, stderr, "Using the password for encryption label",
 		"the prompt is not a configured source")
 	assert.Equal(t, "s3cret-v4lue", strings.TrimSuffix(stdout, "\n"))
 }

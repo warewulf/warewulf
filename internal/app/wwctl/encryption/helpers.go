@@ -1,4 +1,4 @@
-// Package encryption holds helpers shared by the encrypt and decrypt commands.
+// Package encryption holds helpers shared by the encryption commands.
 package encryption
 
 import (
@@ -34,8 +34,8 @@ func LoadPasswords(flagPasswordFile string) (map[string]string, wwenc.Source, er
 // ReportSource tells the user which password source won. It writes to w rather
 // than through wwlog because Info goes to stdout, which belongs to the value
 // being encrypted or decrypted.
-func ReportSource(w io.Writer, keyID string, source wwenc.Source) {
-	_, _ = fmt.Fprintf(w, "Using the password for key %q from %s\n", keyID, source)
+func ReportSource(w io.Writer, label string, source wwenc.Source) {
+	_, _ = fmt.Fprintf(w, "Using the password for encryption label %q from %s\n", label, source)
 }
 
 // ReadLine reads one line and strips the line ending.

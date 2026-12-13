@@ -61,24 +61,28 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if noPassword && Render {
-		return fmt.Errorf("could not render %s: no encryption password source configured; %s", filePath, overlay.PasswordSourceHint)
+		return fmt.Errorf("could not render %s: no encryption password source configured; %s", filePath, wwenc.PasswordSourceHint)
 	}
 	if noPassword {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
 			"%s is encrypted as a whole, so its variables cannot be listed without an encryption password; %s, or run wwctl decrypt --file.\n",
-			filePath, overlay.PasswordSourceHint)
+			filePath, wwenc.PasswordSourceHint)
 	}
 
 	// An encrypted template cannot be parsed without its password. Without a
 	// source there is nothing to list, so continue with no variables rather
 	// than let ParseVarFields report a decryption failure.
-	var varFields map[string]overlay.FieldInfo
-	if noPassword {
-		varFields = map[string]overlay.FieldInfo{}
-	} else if varFields = ov.ParseVarFields(filePath); varFields == nil {
-		return fmt.Errorf("could not parse variables for %s in overlay %s", filePath, overlayName)
+	varFields := map[string]overlay.FieldInfo{}
+	if !noPassword {
+		varFields = ov.ParseVarFields(filePath)
+		if varFields == nil {
+			return fmt.Errorf("could not parse variables for %s in overlay %s", filePath, overlayName)
+		}
 	}
-	commentMap := ov.ParseCommentVars(filePath)
+	var commentMap map[string]string
+	if !noPassword {
+		commentMap = ov.ParseCommentVars(filePath)
+	}
 
 	if strings.TrimSpace(NodeName) != "" {
 		return runNodeInfo(cmd, ov, overlayName, filePath, varFields, commentMap, format)

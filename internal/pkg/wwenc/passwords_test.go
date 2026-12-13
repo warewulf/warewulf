@@ -28,7 +28,7 @@ func TestPasswordsFromEnv(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name: "multiple keys",
+			name: "multiple labels",
 			env: `{"default": "password1", "production": "password2", ` +
 				`"development": "password3"}`,
 			want: map[string]string{
@@ -51,12 +51,12 @@ func TestPasswordsFromEnv(t *testing.T) {
 			},
 		},
 		{
-			name: "single key",
+			name: "single label",
 			env:  `{"production": "password2"}`,
 			want: map[string]string{"production": "password2"},
 		},
 		{
-			name: "numeric key ID keeps leading zeros",
+			name: "numeric label keeps leading zeros",
 			env:  `{"001": "numeric password"}`,
 			want: map[string]string{"001": "numeric password"},
 		},
@@ -121,14 +121,14 @@ func TestPasswordsFromEnv(t *testing.T) {
 			wantErr: ErrPasswordSource,
 		},
 		{
-			name:    "colon in key ID",
+			name:    "colon in label",
 			env:     `{"pro:duction": "password2"}`,
-			wantErr: ErrInvalidKeyID,
+			wantErr: ErrInvalidLabel,
 		},
 		{
-			name:    "bracket in key ID",
+			name:    "bracket in label",
 			env:     `{"pro[duction": "password2"}`,
-			wantErr: ErrInvalidKeyID,
+			wantErr: ErrInvalidLabel,
 		},
 	}
 
@@ -213,7 +213,7 @@ func TestPasswordsFromFileErrors(t *testing.T) {
 		{"malformed JSON", `{"production":`, ErrPasswordSource},
 		{"empty object", `{}`, ErrPasswordSource},
 		{"null object", `null`, ErrPasswordSource},
-		{"invalid key ID", `{"pro:duction": "password"}`, ErrInvalidKeyID},
+		{"invalid label", `{"pro:duction": "password"}`, ErrInvalidLabel},
 		{"empty password", `{"production": ""}`, ErrInvalidPassword},
 	}
 
@@ -225,7 +225,7 @@ func TestPasswordsFromFileErrors(t *testing.T) {
 			assert.ErrorIs(t, err, tt.wantErr)
 			assert.ErrorIs(t, err, ErrPasswordSource)
 			if tt.wantErr == ErrInvalidPassword {
-				assert.Contains(t, err.Error(), "for key ID \"production\"")
+				assert.Contains(t, err.Error(), "for encryption label \"production\"")
 			}
 		})
 	}

@@ -16,7 +16,7 @@ import (
 )
 
 // PasswordsEnvVar names the environment variable from which encryption
-// passwords are read. Its value is a JSON object mapping key ID to password:
+// passwords are read. Its value is a JSON object mapping label to password:
 //
 //	export WW_ENCRYPTION_PASSWORDS='{"default": "password1", "production": "password2"}'
 const PasswordsEnvVar = "WW_ENCRYPTION_PASSWORDS"
@@ -26,7 +26,7 @@ const PasswordsEnvVar = "WW_ENCRYPTION_PASSWORDS"
 const PasswordFileEnvVar = "WW_ENCRYPTION_PASSWORD_FILE"
 
 // ErrPasswordSource reports a problem with the password source itself: it is
-// unset, is not a JSON object of key ID to password, or contains an entry
+// unset, is not a JSON object of label to password, or contains an entry
 // that could never be used.
 var ErrPasswordSource = errors.New("reading encryption passwords")
 
@@ -43,14 +43,14 @@ const maxPasswordFileSize = 1 << 20
 // environment variable or file path in errors. Entries are sorted so the
 // reported entry is deterministic.
 func validatePasswords(source string, passwords map[string]string) error {
-	for _, keyID := range slices.Sorted(maps.Keys(passwords)) {
-		if !validKeyID(keyID) {
+	for _, label := range slices.Sorted(maps.Keys(passwords)) {
+		if !validLabel(label) {
 			return fmt.Errorf("%w: %s: %w: %q",
-				ErrPasswordSource, source, ErrInvalidKeyID, keyID)
+				ErrPasswordSource, source, ErrInvalidLabel, label)
 		}
-		if passwords[keyID] == "" {
-			return fmt.Errorf("%w: %s: %w for key ID %q",
-				ErrPasswordSource, source, ErrInvalidPassword, keyID)
+		if passwords[label] == "" {
+			return fmt.Errorf("%w: %s: %w for encryption label %q",
+				ErrPasswordSource, source, ErrInvalidPassword, label)
 		}
 	}
 	return nil
@@ -102,7 +102,7 @@ func parsePasswords(source string, raw []byte) (map[string]string, error) {
 		return nil, fmt.Errorf("%w: parsing %s: %w", ErrPasswordSource, source, err)
 	}
 	if len(passwords) == 0 {
-		return nil, fmt.Errorf("%w: %s contains no key IDs", ErrPasswordSource, source)
+		return nil, fmt.Errorf("%w: %s contains no encryption labels", ErrPasswordSource, source)
 	}
 	if err := validatePasswords(source, passwords); err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func parsePasswords(source string, raw []byte) (map[string]string, error) {
 func PasswordsFromEnv() (map[string]string, error) {
 	raw, ok := os.LookupEnv(PasswordsEnvVar)
 	if !ok || strings.TrimSpace(raw) == "" {
-		return nil, fmt.Errorf("%w: %w: %s is not set; expected a JSON object mapping key ID to password",
+		return nil, fmt.Errorf("%w: %w: %s is not set; expected a JSON object mapping encryption label to password",
 			ErrPasswordSource, ErrNoPasswordSource, PasswordsEnvVar)
 	}
 	return parsePasswords(PasswordsEnvVar, []byte(raw))

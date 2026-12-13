@@ -22,9 +22,9 @@ func getCommand(prompt passwordPrompt) *cobra.Command {
 
 	baseCmd := &cobra.Command{
 		DisableFlagsInUseLine: true,
-		Use:                   "encrypt KEYID",
+		Use:                   "encrypt ENCRYPTION_LABEL",
 		Short:                 "Encrypt a value or file",
-		Long: `Encrypt a value using the password configured for the given key ID.
+		Long: `Encrypt a value using the password configured for the given encryption label.
 
 The plaintext is read from standard input and terminated by Enter or from a
 file. The ciphertext is written to standard output and the prompt to standard
@@ -37,13 +37,14 @@ multi-line plaintext, or --file - to read all of standard input.
 Encryption passwords are read from a JSON file named by --password-file,
 WW_ENCRYPTION_PASSWORD_FILE, or the "encryption password file" setting in
 warewulf.conf, falling back to the WW_ENCRYPTION_PASSWORDS environment
-variable. The JSON object maps key ID to password. The file must be a regular
-file with no group or other access.
+variable. The JSON object maps encryption label to password. The file must be a
+regular file with no group or other access.
 
 If none of those is set, the password is requested without echo. Otherwise the
-source in use, and the key ID, are reported on standard error.
+source in use, and the encryption label, are reported on standard error.
 
-A key ID may contain any printable character except '[', ']', and ':'.
+An encryption label may contain any printable character except '[', ']', and
+':'.
 
 A fresh salt and nonce are generated on every invocation, so encrypting the
 same plaintext twice produces different ciphertexts.`,

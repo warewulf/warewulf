@@ -13,6 +13,7 @@ import (
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -32,9 +33,31 @@ func (tstruct *TemplateStruct) Result() (string, error) {
 	return tstruct.result.out, tstruct.result.err
 }
 
+// decryptPassword replaces an encrypted IPMI password with its plaintext before
+// the password is rendered into the BMC command. An empty or plaintext password
+// is left alone.
+func (tstruct *TemplateStruct) decryptPassword() error {
+	if !wwenc.IsCiphertext(tstruct.Password) {
+		return nil
+	}
+	passwords, err := wwenc.LoadConfiguredPasswords()
+	if err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
+	}
+	plaintext, err := wwenc.Decrypt(tstruct.Password, passwords)
+	if err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
+	}
+	tstruct.Password = plaintext
+	return nil
+}
+
 func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 	if tstruct.Template == "" {
 		return "", fmt.Errorf("no bmc template specified")
+	}
+	if err := tstruct.decryptPassword(); err != nil {
+		return "", err
 	}
 	if !strings.HasPrefix(tstruct.Template, "/") {
 		conf := warewulfconf.Get()

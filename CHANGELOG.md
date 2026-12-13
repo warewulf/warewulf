@@ -59,22 +59,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   decryption are supported as well, and `--file -` reads all of standard
   input, byte for byte. Standard input otherwise holds a single line: input
   beyond the first line is an error rather than being silently truncated.
+- `wwctl encrypt ENCRYPTION_LABEL` encrypts a value under the password for the
+  given encryption label, producing a `WWENC[v1:ENCRYPTION_LABEL:BASE64]`
+  ciphertext suitable for committing in place of a plaintext secret.
+  `wwctl decrypt` inverts it, selecting the password from the label the
+  ciphertext carries. Whole-file encryption and decryption are supported as
+  well, and `--file -` reads all of standard input rather than one line.
+  Standard input otherwise holds a single line: input beyond the first line is
+  an error rather than being silently truncated.
 - Overlay templates gain a `decrypt` function that decrypts a `WWENC`
   ciphertext during rendering, so secrets can be committed to version control
   in encrypted form. Passwords are read from the `WW_ENCRYPTION_PASSWORDS`
-  environment variable, a JSON object mapping key ID to password. Derived keys
+  environment variable, a JSON object mapping label to password. Derived keys
   are cached per process, so a ciphertext shared by many nodes is derived once.
+- Ciphertexts in node and profile tags, resources, and the IPMI password are
+  decrypted before a template renders, so templates use secrets as ordinary
+  values: conditions, comparisons and filters see plaintext, without a
+  `decrypt` call. The IPMI password is also decrypted for `wwctl power`,
+  `wwctl node console`, and `wwctl node sensors`. Decryption is eager, so a
+  missing password or a corrupted ciphertext fails the render of that node even
+  when no template reads the value.
 - Passwords can also be read from a JSON file named by `--password-file`,
   `WW_ENCRYPTION_PASSWORD_FILE`, or the `warewulf:encryption password file`
   setting. The file must be regular and must not be accessible by group or
   others.
 - `wwctl encrypt` and `wwctl decrypt` prompt for the password without echo when
   no password source is configured. Interactive plaintext input to `encrypt` is
-  also read without echo. They report the source and key ID in use on standard
-  error, and name the configured key IDs when the requested one is missing.
+  also read without echo. They report the source and encryption label in use
+  on standard error, and name the configured labels when the requested one is
+  missing.
+- `wwctl node encrypt` and `wwctl profile encrypt` replace existing plaintext
+  values in `nodes.conf` with `WWENC` ciphertexts. Each value is selected by its
+  `wwctl node list` or `wwctl profile list` field name and an encryption label.
+  The previous file is kept as `<output>-old` with mode 0600, because it still
+  contains the plaintext.
 - `wwctl overlay info` reports that a whole-file encrypted template cannot be
   listed without a password instead of failing to parse it. `--render` fails
-  with a hint naming the sources that apply to rendering.
+  with a hint naming the sources that apply to rendering. With a password, it
+  also lists the template's variable documentation comments.
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are
@@ -192,6 +214,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   no longer makes private parent directories. #2400
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64.
+- Overlay templates now see node, disk, and filesystem IDs and the primary
+  network device flag, which the previous copy dropped.
+
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
 

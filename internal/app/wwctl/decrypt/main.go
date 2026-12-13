@@ -10,11 +10,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/app/wwctl/encryption"
 	"github.com/warewulf/warewulf/internal/pkg/wwenc"
-	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 // passwordPrompt obtains an encryption password from the user.
-type passwordPrompt func(keyID string, confirm bool) (string, error)
+type passwordPrompt func(label string, confirm bool) (string, error)
 
 func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, args []string) error {
 	return func(cmd *cobra.Command, args []string) error {
@@ -30,43 +29,47 @@ func CobraRunE(vars *variables, prompt passwordPrompt) func(cmd *cobra.Command, 
 			return err
 		}
 
-		// The key ID is in the ciphertext, so the prompt and the source
+		// The label is in the ciphertext, so the prompt and the source
 		// report can name it.
-		keyID, err := wwenc.KeyID(ciphertext)
+		label, err := wwenc.Label(ciphertext)
 		if err != nil {
 			return err
 		}
 		if promptForPassword {
-			password, promptErr := prompt(keyID, false)
+			password, promptErr := prompt(label, false)
 			if promptErr != nil {
 				return promptErr
 			}
-			passwords = map[string]string{keyID: password}
+			passwords = map[string]string{label: password}
 		} else {
-			encryption.ReportSource(cmd.ErrOrStderr(), keyID, source)
+			encryption.ReportSource(cmd.ErrOrStderr(), label, source)
 		}
 
-		// No extra context: the error already carries the key ID.
+		// No extra context: the error already carries the label.
 		plaintext, err := wwenc.Decrypt(ciphertext, passwords)
 		if err != nil {
 			return err
 		}
 
 		if vars.file != "" {
-			// Raw bytes, no trailing newline: wwlog.Output appends one, which
-			// would corrupt a restored template by exactly one byte.
+			// Raw bytes, no trailing newline: a restored template must match
+			// byte for byte.
 			_, err = io.WriteString(cmd.OutOrStdout(), plaintext)
 			return err
 		}
 
-		wwlog.Output("%s", plaintext)
-		return nil
+		// Write the payload directly: wwlog adds a level prefix when verbose
+		// logging is enabled, which would corrupt the plaintext.
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), plaintext)
+		return err
 	}
 }
 
 // readCiphertext returns the ciphertext to decrypt from --file, --file -, or
 // one line of standard input. File content is trimmed of surrounding
-// whitespace.
+// whitespace, since a ciphertext file normally ends with a newline. Standard
+// input is one line and is left as read, so accidental whitespace is reported
+// as malformed rather than silently accepted.
 func readCiphertext(vars *variables, cmd *cobra.Command) (string, error) {
 	if vars.file == "-" {
 		raw, err := io.ReadAll(cmd.InOrStdin())

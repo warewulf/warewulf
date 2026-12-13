@@ -1,9 +1,10 @@
 // Package wwenc implements the password-based encryption format used to store
-// secrets in Warewulf overlay templates. The workflow is inspired by Ansible
-// Vault; the format is Warewulf's own and is not interoperable with it.
+// secrets in Warewulf configuration and overlay templates. The workflow is
+// inspired by Ansible Vault; the format is Warewulf's own and is not
+// interoperable with it.
 //
-// A ciphertext has the form WWENC[<version>:<key ID>:<base64 payload>].
-// The payload layout is version-specific, and the version and key ID are
+// A ciphertext has the form WWENC[<version>:<encryption label>:<base64 payload>].
+// The payload layout is version-specific, and the version and label are
 // authenticated as additional data.
 package wwenc
 
@@ -40,6 +41,13 @@ func IsCiphertext(s string) bool {
 	return strings.HasPrefix(s, formatPrefix) && strings.HasSuffix(s, formatSuffix)
 }
 
+// ValidateCiphertext reports whether s is a well-formed ciphertext. It checks
+// the envelope, version, label, and base64 payload without decrypting.
+func ValidateCiphertext(s string) error {
+	_, err := parse(s)
+	return err
+}
+
 var (
 	// ErrMalformedCiphertext reports a ciphertext that does not match the
 	// WWENC[...] syntax or that carries invalid base64.
@@ -48,12 +56,12 @@ var (
 	// ErrUnsupportedVersion reports a format version this build cannot read.
 	ErrUnsupportedVersion = errors.New("unsupported format version")
 
-	// ErrInvalidKeyID reports a key ID that is empty or contains a
+	// ErrInvalidLabel reports a label that is empty or contains a
 	// delimiter used by the ciphertext format.
-	ErrInvalidKeyID = errors.New("invalid key ID")
+	ErrInvalidLabel = errors.New("invalid encryption label")
 
-	// ErrUnknownKeyID reports a key ID for which no password is configured.
-	ErrUnknownKeyID = errors.New("no password for key ID")
+	// ErrUnknownLabel reports a label for which no password is configured.
+	ErrUnknownLabel = errors.New("no password for encryption label")
 
 	// ErrInvalidPassword reports a configured but empty password.
 	ErrInvalidPassword = errors.New("empty password")
@@ -71,7 +79,7 @@ var (
 // envelope is a parsed ciphertext string.
 type envelope struct {
 	version string
-	keyID   string
+	label   string
 	payload []byte // version-specific; for v1, salt || nonce || sealed
 }
 
@@ -94,22 +102,31 @@ var versions = map[string]payloadCodec{
 	versionV1: v1Codec{},
 }
 
-// Encrypt encrypts plaintext under the password configured for keyID and
+// ValidateLabel reports whether label can be used in a ciphertext. A label is
+// non-empty, printable, and free of the delimiters used by the format.
+func ValidateLabel(label string) error {
+	if !validLabel(label) {
+		return fmt.Errorf("%w: %q must be non-empty, printable, and free of '[', ':', and ']'",
+			ErrInvalidLabel, label)
+	}
+	return nil
+}
+
+// Encrypt encrypts plaintext under the password configured for label and
 // returns a ciphertext in the current default format version. A fresh salt and
 // nonce are generated on every call, so encrypting the same plaintext twice
 // produces different ciphertexts.
-func Encrypt(keyID, plaintext string, passwords map[string]string) (string, error) {
-	if !validKeyID(keyID) {
-		return "", fmt.Errorf("%w: %q must be non-empty, printable, and free of '[', ':', and ']'",
-			ErrInvalidKeyID, keyID)
+func Encrypt(label, plaintext string, passwords map[string]string) (string, error) {
+	if err := ValidateLabel(label); err != nil {
+		return "", err
 	}
 
-	password, ok := passwords[keyID]
+	password, ok := passwords[label]
 	if !ok {
-		return "", unknownKeyID(keyID, passwords)
+		return "", unknownLabel(label, passwords)
 	}
 	if password == "" {
-		return "", fmt.Errorf("%w for key ID %q", ErrInvalidPassword, keyID)
+		return "", fmt.Errorf("%w for encryption label %q", ErrInvalidPassword, label)
 	}
 
 	// The default version must have a registered codec.
@@ -118,16 +135,16 @@ func Encrypt(keyID, plaintext string, passwords map[string]string) (string, erro
 		return "", fmt.Errorf("encrypting: %w: %q", ErrUnsupportedVersion, defaultVersion)
 	}
 
-	payload, err := codec.Encode(password, plaintext, aad(defaultVersion, keyID))
+	payload, err := codec.Encode(password, plaintext, aad(defaultVersion, label))
 	if err != nil {
 		return "", err
 	}
 
-	return formatPrefix + defaultVersion + ":" + keyID + ":" +
+	return formatPrefix + defaultVersion + ":" + label + ":" +
 		base64.StdEncoding.EncodeToString(payload) + formatSuffix, nil
 }
 
-// Decrypt parses ciphertext, looks up the password for the key ID it carries,
+// Decrypt parses ciphertext, looks up the password for the label it carries,
 // and delegates to the codec for its format version.
 func Decrypt(ciphertext string, passwords map[string]string) (string, error) {
 	env, err := parse(ciphertext)
@@ -135,61 +152,61 @@ func Decrypt(ciphertext string, passwords map[string]string) (string, error) {
 		return "", err
 	}
 
-	password, ok := passwords[env.keyID]
+	password, ok := passwords[env.label]
 	if !ok {
-		return "", unknownKeyID(env.keyID, passwords)
+		return "", unknownLabel(env.label, passwords)
 	}
 	if password == "" {
-		return "", fmt.Errorf("%w for key ID %q", ErrInvalidPassword, env.keyID)
+		return "", fmt.Errorf("%w for encryption label %q", ErrInvalidPassword, env.label)
 	}
 
 	// parse guarantees the version is registered, so the lookup cannot fail.
 	codec := versions[env.version]
 
-	plaintext, err := codec.Decode(password, env.payload, aad(env.version, env.keyID))
+	plaintext, err := codec.Decode(password, env.payload, aad(env.version, env.label))
 	if err != nil {
 		if errors.Is(err, ErrAuthentication) {
-			return "", fmt.Errorf("%w for key ID %q", ErrAuthentication, env.keyID)
+			return "", fmt.Errorf("%w for encryption label %q", ErrAuthentication, env.label)
 		}
 		return "", err
 	}
 	return plaintext, nil
 }
 
-// KeyID returns the key ID carried by ciphertext without decrypting it.
-func KeyID(ciphertext string) (string, error) {
+// Label returns the label carried by ciphertext without decrypting it.
+func Label(ciphertext string) (string, error) {
 	env, err := parse(ciphertext)
 	if err != nil {
 		return "", err
 	}
-	return env.keyID, nil
+	return env.label, nil
 }
 
-// unknownKeyID names a missing password and the configured IDs, which are
+// unknownLabel names a missing password and the configured labels, which are
 // already visible in every ciphertext.
-func unknownKeyID(keyID string, passwords map[string]string) error {
+func unknownLabel(label string, passwords map[string]string) error {
 	if len(passwords) == 0 {
-		return fmt.Errorf("%w %q", ErrUnknownKeyID, keyID)
+		return fmt.Errorf("%w %q", ErrUnknownLabel, label)
 	}
-	return fmt.Errorf("%w %q; configured key IDs: %s",
-		ErrUnknownKeyID, keyID, strings.Join(slices.Sorted(maps.Keys(passwords)), ", "))
+	return fmt.Errorf("%w %q; configured labels: %s",
+		ErrUnknownLabel, label, strings.Join(slices.Sorted(maps.Keys(passwords)), ", "))
 }
 
 // parse splits and validates a ciphertext without deriving a key.
 func parse(ciphertext string) (envelope, error) {
 	s := ciphertext
 	if !strings.HasPrefix(s, formatPrefix) || !strings.HasSuffix(s, formatSuffix) {
-		return envelope{}, fmt.Errorf("%w: expected %s<version>:<key ID>:<base64>%s",
+		return envelope{}, fmt.Errorf("%w: expected %s<version>:<encryption label>:<base64>%s",
 			ErrMalformedCiphertext, formatPrefix, formatSuffix)
 	}
 
 	inner := s[len(formatPrefix) : len(s)-len(formatSuffix)]
 	parts := strings.SplitN(inner, ":", 3)
 	if len(parts) != 3 {
-		return envelope{}, fmt.Errorf("%w: expected <version>:<key ID>:<base64> in %q",
+		return envelope{}, fmt.Errorf("%w: expected <version>:<encryption label>:<base64> in %q",
 			ErrMalformedCiphertext, inner)
 	}
-	version, keyID, encoded := parts[0], parts[1], parts[2]
+	version, label, encoded := parts[0], parts[1], parts[2]
 
 	// Checked before decoding: a version this build cannot read may use a
 	// different payload layout, so its bytes must not be interpreted with any
@@ -199,8 +216,8 @@ func parse(ciphertext string) (envelope, error) {
 			ErrUnsupportedVersion, version,
 			strings.Join(slices.Sorted(maps.Keys(versions)), ", "))
 	}
-	if !validKeyID(keyID) {
-		return envelope{}, fmt.Errorf("%w: %q", ErrInvalidKeyID, keyID)
+	if !validLabel(label) {
+		return envelope{}, fmt.Errorf("%w: %q", ErrInvalidLabel, label)
 	}
 
 	payload, err := base64.StdEncoding.DecodeString(encoded)
@@ -208,22 +225,22 @@ func parse(ciphertext string) (envelope, error) {
 		return envelope{}, fmt.Errorf("%w: base64: %w", ErrMalformedCiphertext, err)
 	}
 
-	return envelope{version: version, keyID: keyID, payload: payload}, nil
+	return envelope{version: version, label: label, payload: payload}, nil
 }
 
-// aad binds the version and key ID to the ciphertext, so neither can be
+// aad binds the version and label to the ciphertext, so neither can be
 // altered without detection.
-func aad(version, keyID string) []byte {
-	return []byte(formatPrefix + version + ":" + keyID + formatSuffix)
+func aad(version, label string) []byte {
+	return []byte(formatPrefix + version + ":" + label + formatSuffix)
 }
 
-// validKeyID reports whether keyID is non-empty, printable, and contains
+// validLabel reports whether label is non-empty, printable, and contains
 // none of the delimiters used by the ciphertext format.
-func validKeyID(keyID string) bool {
-	if keyID == "" || strings.ContainsAny(keyID, "[]:") {
+func validLabel(label string) bool {
+	if label == "" || strings.ContainsAny(label, "[]:") {
 		return false
 	}
-	for _, r := range keyID {
+	for _, r := range label {
 		if !unicode.IsPrint(r) {
 			return false
 		}

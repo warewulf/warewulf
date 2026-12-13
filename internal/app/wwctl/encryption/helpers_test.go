@@ -37,7 +37,7 @@ func TestReportSource(t *testing.T) {
 	ReportSource(&buf, "production", wwenc.Source{Kind: wwenc.SourceFileEnv, Path: "/etc/pw.json"})
 
 	assert.Equal(t,
-		"Using the password for key \"production\" from WW_ENCRYPTION_PASSWORD_FILE (/etc/pw.json)\n",
+		"Using the password for encryption label \"production\" from WW_ENCRYPTION_PASSWORD_FILE (/etc/pw.json)\n",
 		buf.String())
 }
 

@@ -1171,7 +1171,7 @@ func readCpio(name string) (headers map[string]*cpio.Header, err error) {
 	}
 }
 
-func Test_RenderTemplate_DecryptResources(t *testing.T) {
+func Test_InitStruct_DecryptValues(t *testing.T) {
 	const password = "correct horse battery staple"
 	const plaintext = "s3cret-v4lue"
 
@@ -1183,15 +1183,15 @@ func Test_RenderTemplate_DecryptResources(t *testing.T) {
 		map[string]string{"production": password})
 	require.NoError(t, err)
 
-	// Guarded lookups, as documented: a missing resource must become a
-	// decryption error rather than an "index of nil pointer" template error.
+	// Guarded lookups, as documented: a missing resource must render as an
+	// empty password rather than an "index of nil pointer" template error.
 	const resourceTemplate = `{{- $ciphertext := "" -}}
 {{- with .Resources -}}
 {{- with index . "secrets" -}}
 {{- $ciphertext = index . "db_password" -}}
 {{- end -}}
 {{- end -}}
-DB_PASSWORD={{ decrypt $ciphertext }}`
+DB_PASSWORD={{ $ciphertext }}`
 
 	tests := []struct {
 		name      string
@@ -1273,7 +1273,7 @@ nodes:
 			want:     "DB_PASSWORD=" + plaintext,
 		},
 		{
-			name: "node without resources fails decryption",
+			name: "node without resources renders empty",
 			nodesConf: `
 nodeprofiles: {}
 nodes:
@@ -1281,7 +1281,7 @@ nodes:
 `,
 			node:     "node001",
 			template: resourceTemplate,
-			wantErr:  wwenc.ErrMalformedCiphertext,
+			want:     "DB_PASSWORD=",
 		},
 		{
 			name: "wrong password propagates as an error",
@@ -1322,22 +1322,151 @@ nodes:
 			require.NoError(t, err)
 
 			tstruct, err := InitStruct("test-overlay", nodeData, allNodes)
+
+			if tt.wantErr != nil {
+				require.Error(t, err)
+				assert.ErrorIs(t, err, tt.wantErr)
+				return
+			}
 			require.NoError(t, err)
 
 			env.WriteFile("test.ww", tt.template)
 			rt, err := RenderTemplate(env.GetPath("test.ww"), tstruct)
-
-			if tt.wantErr != nil {
-				require.Error(t, err)
-				assert.Nil(t, rt)
-				assert.ErrorIs(t, err, tt.wantErr)
-				return
-			}
-
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, rt.Files[0].Buffer.String())
 		})
 	}
+}
+
+func Test_InitStruct_DecryptTags(t *testing.T) {
+	const password = "correct horse battery staple"
+	const plaintext = "s3cret-v4lue"
+
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+
+	env.WriteFile("etc/warewulf/nodes.conf", fmt.Sprintf(`
+nodeprofiles:
+  p1:
+    tags:
+      profile_secret: '%[1]s'
+nodes:
+  node001:
+    profiles:
+      - p1
+    tags:
+      secret: '%[1]s'
+    network devices:
+      default:
+        device: eth0
+        tags:
+          net_secret: '%[1]s'
+    ipmi:
+      password: '%[1]s'
+      tags:
+        ipmi_secret: '%[1]s'
+    filesystems:
+      rootfs:
+        path: /
+        format: ext4
+`, ciphertext))
+
+	nodeDB, err := node.New()
+	require.NoError(t, err)
+
+	nodeData, err := nodeDB.GetNode("node001")
+	require.NoError(t, err)
+
+	allNodes, err := nodeDB.FindAllNodes()
+	require.NoError(t, err)
+
+	tstruct, err := InitStruct("test-overlay", nodeData, allNodes)
+	require.NoError(t, err)
+
+	assert.Equal(t, plaintext, tstruct.Tags["secret"])
+	assert.Equal(t, plaintext, tstruct.Tags["profile_secret"])
+	assert.Equal(t, plaintext, tstruct.ThisNode.Tags["secret"])
+	assert.Equal(t, plaintext, tstruct.ThisNode.Tags["profile_secret"])
+	assert.Equal(t, plaintext, tstruct.NetDevs["default"].Tags["net_secret"])
+	assert.Equal(t, plaintext, tstruct.ThisNode.NetDevs["default"].Tags["net_secret"])
+	require.NotNil(t, tstruct.Ipmi)
+	assert.Equal(t, plaintext, tstruct.Ipmi.Password)
+	assert.Equal(t, plaintext, tstruct.Ipmi.Tags["ipmi_secret"])
+	assert.Equal(t, plaintext, tstruct.ThisNode.Ipmi.Password)
+	assert.Equal(t, plaintext, tstruct.ThisNode.Ipmi.Tags["ipmi_secret"])
+
+	// The private copy carries the unexported IDs that gob does not encode.
+	assert.Equal(t, "node001", tstruct.ThisNode.Id())
+	require.Len(t, tstruct.ThisNode.FileSystemList(), 1)
+	assert.Equal(t, "rootfs", tstruct.ThisNode.FileSystemList()[0].Id())
+
+	// It also carries the per-netdev primary flag.
+	assert.True(t, tstruct.NetDevs["default"].Primary())
+	assert.True(t, tstruct.ThisNode.NetDevs["default"].Primary())
+
+	// Decrypted values must not reach the caller's maps.
+	assert.Equal(t, ciphertext, nodeData.Tags["secret"])
+	assert.Equal(t, ciphertext, nodeData.Tags["profile_secret"])
+	assert.Equal(t, ciphertext, nodeData.NetDevs["default"].Tags["net_secret"])
+	assert.Equal(t, ciphertext, nodeData.Ipmi.Password)
+	assert.Equal(t, ciphertext, nodeData.Ipmi.Tags["ipmi_secret"])
+
+	env.WriteFile("test.ww", "{{ .Tags.secret }} {{ .Tags.profile_secret }} {{ .NetDevs.default.Tags.net_secret }} {{ .Ipmi.Tags.ipmi_secret }} {{ .Ipmi.Password }}")
+	rt, err := RenderTemplate(env.GetPath("test.ww"), tstruct)
+	require.NoError(t, err)
+	assert.Equal(t, plaintext+" "+plaintext+" "+plaintext+" "+plaintext+" "+plaintext, rt.Files[0].Buffer.String())
+}
+
+func Test_InitStruct_DoesNotDecryptBuiltins(t *testing.T) {
+	const password = "correct horse battery staple"
+	const plaintext = "s3cret-v4lue"
+
+	ciphertext, err := wwenc.Encrypt("production", plaintext,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+
+	env.WriteFile("etc/warewulf/nodes.conf", fmt.Sprintf(`
+nodeprofiles: {}
+nodes:
+  node001:
+    comment: '%s'
+    kernel:
+      args:
+        - '%s'
+`, ciphertext, ciphertext))
+
+	nodeDB, err := node.New()
+	require.NoError(t, err)
+
+	nodeData, err := nodeDB.GetNode("node001")
+	require.NoError(t, err)
+
+	allNodes, err := nodeDB.FindAllNodes()
+	require.NoError(t, err)
+
+	tstruct, err := InitStruct("test-overlay", nodeData, allNodes)
+	require.NoError(t, err)
+
+	require.NotNil(t, tstruct.Kernel)
+	assert.Equal(t, ciphertext, tstruct.Comment)
+	assert.Equal(t, ciphertext, tstruct.ThisNode.Comment)
+	assert.Equal(t, []string{ciphertext}, tstruct.Kernel.Args)
+	assert.Equal(t, []string{ciphertext}, tstruct.ThisNode.Kernel.Args)
+
+	// The original node is untouched.
+	assert.Equal(t, ciphertext, nodeData.Comment)
+	assert.Equal(t, []string{ciphertext}, nodeData.Kernel.Args)
 }
 
 func Test_readTemplateSource(t *testing.T) {
@@ -1431,6 +1560,7 @@ func Test_readTemplateSource(t *testing.T) {
 		assert.Contains(t, err.Error(), "encryption password file",
 			"the hint must name the configuration setting")
 		assert.Contains(t, err.Error(), wwenc.PasswordFileEnvVar)
+		assert.Contains(t, err.Error(), wwenc.PasswordsEnvVar)
 	})
 }
 

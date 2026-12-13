@@ -5,6 +5,7 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/add"
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/delete"
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/edit"
+	"github.com/warewulf/warewulf/internal/app/wwctl/profile/encrypt"
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/list"
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/set"
 	"github.com/warewulf/warewulf/internal/app/wwctl/profile/unset"
@@ -26,6 +27,7 @@ func init() {
 	baseCmd.AddCommand(add.GetCommand())
 	baseCmd.AddCommand(delete.GetCommand())
 	baseCmd.AddCommand(edit.GetCommand())
+	baseCmd.AddCommand(encrypt.GetCommand())
 	baseCmd.AddCommand(unset.GetCommand())
 }
 

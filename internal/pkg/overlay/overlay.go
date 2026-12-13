@@ -304,8 +304,8 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 	renderWriter := &multiFileWriter{current: &renderState.Files[0].Buffer}
 	funcMap := buildTemplateFuncMap(fullPath, TemplateStruct{}, renderState, renderWriter)
 
-	// Report an encrypted template that cannot be read, but still list it
-	// without its fields.
+	// Report an encrypted template that cannot be read and return nil; the
+	// caller decides whether to fail.
 	source, err := readTemplateSource(fullPath)
 	if err != nil {
 		wwlog.Error("Could not read template file %s: %s", fullPath, err)
@@ -346,14 +346,14 @@ func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) 
 		return nil
 	}
 
-	content, err := os.ReadFile(fullPath)
+	content, err := readTemplateSource(fullPath)
 	if err != nil {
 		wwlog.Error("Could not read template file %s: %s", fullPath, err)
 		return nil
 	}
 
 	re := regexp.MustCompile(`{{-?\s*/\*\s*(.*?):\s*(.*?)\s*\*/\s*-?}}`)
-	matches := re.FindAllStringSubmatch(string(content), -1)
+	matches := re.FindAllStringSubmatch(content, -1)
 	if len(matches) > 0 {
 		wwlog.Debug("matches: %v len(%d:%d)", matches, len(matches), len(matches[0]))
 	} else {
@@ -1317,25 +1317,9 @@ func (w *multiFileWriter) Write(p []byte) (n int, err error) {
 	return w.current.Write(p)
 }
 
-// PasswordSourceHint describes how to configure encryption passwords for
-// template rendering, which cannot prompt or take a flag.
-const PasswordSourceHint = `set "encryption password file" in the Warewulf configuration or ` + wwenc.PasswordFileEnvVar
-
 // encryptionPasswords resolves the password source for template rendering.
 func encryptionPasswords() (map[string]string, error) {
-	var configFile string
-	if conf := config.Get(); conf.Warewulf != nil {
-		configFile = conf.Warewulf.EncryptionPasswordFile
-	}
-	passwords, err := wwenc.LoadPasswords("", configFile)
-	if errors.Is(err, wwenc.ErrNoPasswordSource) {
-		// Rendering cannot prompt or take a flag, so name the sources that
-		// apply here instead of the environment variable the resolver tried
-		// last.
-		return nil, fmt.Errorf("%w: %w; %s",
-			wwenc.ErrPasswordSource, wwenc.ErrNoPasswordSource, PasswordSourceHint)
-	}
-	return passwords, err
+	return wwenc.LoadConfiguredPasswords()
 }
 
 // buildTemplateFuncMap constructs the template FuncMap for a .ww template.
