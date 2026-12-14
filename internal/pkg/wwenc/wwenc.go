@@ -35,10 +35,17 @@ const (
 // recognise an encrypted template without duplicating the format.
 const Prefix = formatPrefix
 
+// HasCiphertextPrefix reports whether s begins with the WWENC prefix. Such a
+// value is either a ciphertext or a truncated one; callers must not treat it
+// as plaintext. IsCiphertext additionally requires the closing bracket.
+func HasCiphertextPrefix(s string) bool {
+	return strings.HasPrefix(s, formatPrefix)
+}
+
 // IsCiphertext reports whether s has the WWENC prefix and suffix. It does not
 // validate the payload; Decrypt does that.
 func IsCiphertext(s string) bool {
-	return strings.HasPrefix(s, formatPrefix) && strings.HasSuffix(s, formatSuffix)
+	return HasCiphertextPrefix(s) && strings.HasSuffix(s, formatSuffix)
 }
 
 // ValidateCiphertext reports whether s is a well-formed ciphertext. It checks

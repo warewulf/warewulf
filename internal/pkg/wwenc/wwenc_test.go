@@ -27,6 +27,32 @@ var samePassword = map[string]string{
 	"staging":    "shared password",
 }
 
+func TestHasCiphertextPrefix(t *testing.T) {
+	ciphertext, err := Encrypt("production", "s3cret", testPasswords)
+	require.NoError(t, err)
+	truncated := strings.TrimSuffix(ciphertext, "]")
+
+	tests := []struct {
+		name  string
+		value string
+		want  bool
+	}{
+		{name: "plaintext", value: "s3cret"},
+		{name: "empty", value: ""},
+		{name: "ciphertext", value: ciphertext, want: true},
+		{name: "truncated", value: truncated, want: true},
+		{name: "prefix only", value: Prefix, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, HasCiphertextPrefix(tt.value))
+		})
+	}
+
+	assert.False(t, IsCiphertext(truncated))
+}
+
 func TestEncryptDecrypt(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -130,16 +130,21 @@ var stringType = reflect.TypeOf("")
 // are decrypted at the node/profile, network device, and IPMI level. Resources
 // are decrypted with a reflection walk because they hold arbitrary nested
 // maps. The node must be a private copy: decrypted values must not reach maps
-// shared with the node store. Passwords are loaded on the first ciphertext, so
-// a node without secrets needs no password source.
+// shared with the node store. A value that begins with the WWENC prefix is
+// always treated as a ciphertext; a truncated or invalid one is an error.
+// Passwords are loaded on the first ciphertext, so a node without secrets
+// needs no password source.
 func decryptNodeValues(n *node.Node) (bool, error) {
 	var (
 		passwords map[string]string
 		loaded    bool
 	)
 	decrypt := func(s string) (string, bool, error) {
-		if !wwenc.IsCiphertext(s) {
+		if !wwenc.HasCiphertextPrefix(s) {
 			return s, false, nil
+		}
+		if err := wwenc.ValidateCiphertext(s); err != nil {
+			return "", false, err
 		}
 		if !loaded {
 			var err error

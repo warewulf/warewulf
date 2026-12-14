@@ -78,7 +78,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `decrypt` call. The IPMI password is also decrypted for `wwctl power`,
   `wwctl node console`, and `wwctl node sensors`. Decryption is eager, so a
   missing password or a corrupted ciphertext fails the render of that node even
-  when no template reads the value.
+  when no template reads the value. A value that begins with the `WWENC` prefix
+  but is not a complete ciphertext is an error rather than a literal value or a
+  re-encrypted plaintext.
 - Passwords can also be read from a JSON file named by `--password-file`,
   `WW_ENCRYPTION_PASSWORD_FILE`, or the `warewulf:encryption password file`
   setting. The file must be regular and must not be accessible by group or

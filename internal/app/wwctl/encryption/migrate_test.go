@@ -237,33 +237,45 @@ nodes:
 	assert.True(t, errors.Is(statErr, os.ErrNotExist))
 }
 
-func TestMigrateNodesRejectsMalformedCiphertext(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nodes.conf")
-	original := []byte(`
+func TestMigrateNodesRejectsInvalidCiphertext(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+	}{
+		{name: "malformed", value: "WWENC[broken]"},
+		{name: "truncated", value: "WWENC[v1:production:AAAA"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "nodes.conf")
+			original := []byte(`
 nodeprofiles: {}
 nodes:
   n1:
     tags:
-      secret: 'WWENC[broken]'
+      secret: '` + tt.value + `'
 `)
-	require.NoError(t, os.WriteFile(path, original, 0o644))
+			require.NoError(t, os.WriteFile(path, original, 0o644))
 
-	err := MigrateNodes(MigrateOptions{
-		InputPath:      path,
-		OutputPath:     path,
-		PasswordFile:   writePasswords(t, map[string]string{"production": testPassword}),
-		FieldWithLabel: []string{"Tags[secret]:production"},
-		ErrOut:         io.Discard,
-	})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
-	assert.Contains(t, err.Error(), "Tags[secret]")
+			err := MigrateNodes(MigrateOptions{
+				InputPath:      path,
+				OutputPath:     path,
+				PasswordFile:   writePasswords(t, map[string]string{"production": testPassword}),
+				FieldWithLabel: []string{"Tags[secret]:production"},
+				ErrOut:         io.Discard,
+			})
+			require.Error(t, err)
+			assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+			assert.Contains(t, err.Error(), "Tags[secret]")
 
-	current, readErr := os.ReadFile(path)
-	require.NoError(t, readErr)
-	assert.Equal(t, original, current)
-	_, statErr := os.Stat(path + "-old")
-	assert.True(t, errors.Is(statErr, os.ErrNotExist))
+			current, readErr := os.ReadFile(path)
+			require.NoError(t, readErr)
+			assert.Equal(t, original, current)
+			_, statErr := os.Stat(path + "-old")
+			assert.True(t, errors.Is(statErr, os.ErrNotExist))
+		})
+	}
 }
 
 func TestMigrateNodesRejectsStandardOutput(t *testing.T) {

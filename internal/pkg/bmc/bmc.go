@@ -35,10 +35,14 @@ func (tstruct *TemplateStruct) Result() (string, error) {
 
 // decryptPassword replaces an encrypted IPMI password with its plaintext before
 // the password is rendered into the BMC command. An empty or plaintext password
-// is left alone.
+// is left alone; a value that begins with the WWENC prefix but is not a
+// complete valid ciphertext is an error.
 func (tstruct *TemplateStruct) decryptPassword() error {
-	if !wwenc.IsCiphertext(tstruct.Password) {
+	if !wwenc.HasCiphertextPrefix(tstruct.Password) {
 		return nil
+	}
+	if err := wwenc.ValidateCiphertext(tstruct.Password); err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
 	}
 	passwords, err := wwenc.LoadConfiguredPasswords()
 	if err != nil {

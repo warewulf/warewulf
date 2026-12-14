@@ -136,3 +136,23 @@ func Test_IpmitoolDecryptsPassword(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `ipmitool -H 192.168.1.100 -U "root" -P "correct horse battery staple" chassis power status`, cmdStr)
 }
+
+func Test_IpmitoolRejectsTruncatedPassword(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.ImportFile("usr/share/warewulf/bmc/ipmitool.tmpl", "../../../lib/warewulf/bmc/ipmitool.tmpl")
+
+	bmc := TemplateStruct{
+		Cmd: "PowerStatus",
+		IpmiConf: node.IpmiConf{
+			Template: "ipmitool.tmpl",
+			Ipaddr:   net.IP{192, 168, 1, 100},
+			UserName: "root",
+			Password: "WWENC[v1:production:AAAA",
+		},
+	}
+
+	_, err := bmc.getCommand()
+	require.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+	assert.Contains(t, err.Error(), "IPMI password")
+}

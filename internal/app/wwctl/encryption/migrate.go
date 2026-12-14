@@ -116,7 +116,7 @@ func migrate(opts MigrateOptions, kind string, targetsFor func(*node.NodesYaml) 
 			switch {
 			case value == "":
 				wwlog.Warn("%s %q field %q is empty, skipping", kind, target.name, selector.field)
-			case wwenc.IsCiphertext(value):
+			case wwenc.HasCiphertextPrefix(value):
 				if err := wwenc.ValidateCiphertext(value); err != nil {
 					return fmt.Errorf("%s %q field %q: %w",
 						kind, target.name, selector.field, err)

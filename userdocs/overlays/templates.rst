@@ -464,9 +464,12 @@ unencrypted value:
 Automatic decryption covers the ``Tags`` map on the node or profile, the
 ``Tags`` maps on network devices and IPMI, the IPMI password, and string
 values under ``Resources`` at any depth. Profile values are covered after the
-node expands them. A ciphertext must be the whole value: a ciphertext inside a
-longer string stays unchanged. Map keys are not decrypted, and neither are
-non-string fields.
+node expands them. Decryption applies to a value that is exactly one
+ciphertext. A ciphertext embedded in a longer string stays unchanged, unless
+the value begins with ``WWENC[``: a value with that prefix is always treated
+as a ciphertext, so a truncated or otherwise malformed one fails the render
+instead of passing through literally. Map keys are not decrypted, and neither
+are non-string fields.
 
 For node and profile data, store ciphertexts in tags, ``resources``, or the
 IPMI password; other built-in attributes are not supported storage locations.
@@ -498,7 +501,9 @@ structured resource cannot be encrypted in place; use ``wwctl node edit`` or
 Node migration only reads values set on the node itself. A value inherited from
 a profile is encrypted once on the profile. Already encrypted values are
 skipped, so the command can be run again. A malformed ciphertext is an error
-rather than a skipped value.
+rather than a skipped value. A value that begins with ``WWENC[`` counts as a
+ciphertext even when it is truncated, so a lost closing bracket is an error
+rather than a value to encrypt again.
 
 The previous file is kept as ``<output-path>-old`` with mode ``0600``; an
 existing backup is not replaced, because it holds the first plaintext state.
