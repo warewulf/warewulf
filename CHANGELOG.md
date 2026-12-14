@@ -207,6 +207,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (such as `--partsize 20G`), instead of only a debug message that no disks are
   present. A partition's start is now read from `start_mib` rather than
   `size_mib`. #2022
+- `wwctl overlay edit` creates a new overlay file with the default permissions
+  (honouring the umask) instead of mode 0600. #1416
 
 ### Dependencies
 
