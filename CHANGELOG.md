@@ -265,7 +265,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   overlay updates but not the boot itself. #2417
 - A network device's `hwaddr` is now a validated hardware address, stored and
   rendered in lower-case, colon-separated form. `wwctl node set` and the REST
-  API reject other values. GHSA-4ffv-4hfj-8f87
+  API reject other values. Invalid values in `nodes.conf` are ignored and
+  dropped when it is next saved. GHSA-4ffv-4hfj-8f87
 
 ### Fixed
 
