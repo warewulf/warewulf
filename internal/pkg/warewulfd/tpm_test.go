@@ -54,6 +54,10 @@ func setupTPM(t *testing.T) (secrets *[][]byte) {
 	nonces = newNonceStore()
 
 	conf := warewulfconf.Get()
+	// The routes are exercised over plain HTTP as well as with a TLS state;
+	// keep warewulf:tls off so that the plain-HTTP cases test the TPM checks.
+	tlsOff := false
+	conf.Warewulf.TLSEnabledP = &tlsOff
 	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
 	for _, n := range []string{"n1", "n2"} {
 		dir := path.Join(conf.Paths.OverlayProvisiondir(), n)

@@ -41,7 +41,8 @@ func Test_Check(t *testing.T) {
 	out, err = run()
 	assert.Error(t, err, "an error fails the command")
 	assert.Contains(t, out, "ERROR  TPM attestation requires TLS")
-	assert.Contains(t, out, "1 error(s), 1 warning(s)\n")
+	assert.Contains(t, out, "WARN   TLS is disabled")
+	assert.Contains(t, out, "1 error(s), 2 warning(s)\n")
 }
 
 func Test_Check_InvalidRA(t *testing.T) {

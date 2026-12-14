@@ -89,8 +89,10 @@ func (conf WarewulfConf) SecureFiles() bool {
 	return conf.SecureP.Has(SecureRouteFiles)
 }
 
+// TLSEnabled reports whether warewulfd serves HTTPS and wwclient uses it.
+// TLS is enabled unless warewulf:tls is set to false.
 func (conf WarewulfConf) TLSEnabled() bool {
-	return util.BoolP(conf.TLSEnabledP)
+	return conf.TLSEnabledP == nil || *conf.TLSEnabledP
 }
 
 func (conf WarewulfConf) AutobuildOverlays() bool {

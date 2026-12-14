@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
@@ -1115,6 +1116,8 @@ func Test_Node_Set_TPMWarnings(t *testing.T) {
 	defer env.RemoveAll()
 	env.WriteFile("etc/warewulf/nodes.conf", `nodes:
   n01: {}`)
+	tlsOff := false
+	warewulfconf.Get().Warewulf.TLSEnabledP = &tlsOff
 	warewulfd.SetNoDaemon()
 	logs := new(bytes.Buffer)
 	wwlog.SetLogWriter(logs)

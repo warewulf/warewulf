@@ -42,12 +42,13 @@ nodes:
 
 	conf.Warewulf.TLSEnabledP, conf.Warewulf.GrubBootP = &no, &no
 	findings := Run(conf, tpmNodes)
-	require.Len(t, findings, 2)
+	require.Len(t, findings, 3)
 	assert.Equal(t, Error, findings[0].Severity)
 	assert.Contains(t, findings[0].Message, "requires TLS")
 	assert.Equal(t, []string{"n1", "n2"}, findings[0].Nodes, "TPM set on a profile counts; nodes without TPM don't")
 	assert.Equal(t, Warning, findings[1].Severity)
 	assert.Contains(t, findings[1].Message, "requires GRUB boot")
+	assert.Equal(t, warewulfconf.TLSDisabledWarning, findings[2].Message, "tlsCheck also reports TLS being off")
 
 	conf.Warewulf.TLSEnabledP, conf.Warewulf.GrubBootP = &yes, &yes
 	assert.Empty(t, Run(conf, tpmNodes))
@@ -86,5 +87,25 @@ func TestRACheck(t *testing.T) {
 	assert.Equal(t, Error, findings[0].Severity)
 	assert.Contains(t, findings[0].Message, `unknown dhcp:ra value "upsteam"`)
 	assert.Contains(t, findings[0].Message, `treated as "warewulf"`)
+	assert.Empty(t, findings[0].Nodes)
+}
+
+func TestTLSCheck(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf := warewulfconf.Get()
+	yes, no := true, false
+
+	conf.Warewulf.TLSEnabledP = nil
+	assert.Empty(t, tlsCheck(conf, nil), "TLS is on by default")
+
+	conf.Warewulf.TLSEnabledP = &yes
+	assert.Empty(t, tlsCheck(conf, nil))
+
+	conf.Warewulf.TLSEnabledP = &no
+	findings := tlsCheck(conf, nil)
+	require.Len(t, findings, 1)
+	assert.Equal(t, Warning, findings[0].Severity)
+	assert.Equal(t, warewulfconf.TLSDisabledWarning, findings[0].Message)
 	assert.Empty(t, findings[0].Nodes)
 }
