@@ -156,3 +156,10 @@ func Test_IpmitoolRejectsTruncatedPassword(t *testing.T) {
 	require.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
 	assert.Contains(t, err.Error(), "IPMI password")
 }
+
+func TestRedactPassword(t *testing.T) {
+	assert.Equal(t, `ipmitool -P "[redacted]" chassis status`,
+		redactPassword(`ipmitool -P "s3cret" chassis status`, "s3cret"))
+	assert.Equal(t, `ipmitool chassis status`,
+		redactPassword(`ipmitool chassis status`, ""))
+}

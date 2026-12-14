@@ -56,6 +56,15 @@ func (tstruct *TemplateStruct) decryptPassword() error {
 	return nil
 }
 
+// redactPassword removes the plaintext password from a command before it is
+// logged. The command is still executed with the password.
+func redactPassword(command, password string) string {
+	if password == "" {
+		return command
+	}
+	return strings.ReplaceAll(command, password, "[redacted]")
+}
+
 func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 	if tstruct.Template == "" {
 		return "", fmt.Errorf("no bmc template specified")
@@ -81,7 +90,7 @@ func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 		return "", err
 	}
 	cmdStr = strings.TrimSpace(tbuffer.String())
-	wwlog.Debug("bmc command: %s", cmdStr)
+	wwlog.Debug("bmc command: %s", redactPassword(cmdStr, tstruct.Password))
 	// ipmitool uses the local bmc, that of the warewulf server itself, when given
 	// neither a target host (-H) nor an explicit interface (-I)
 	if fields := strings.Fields(cmdStr); len(fields) > 0 && fields[0] == "ipmitool" &&
