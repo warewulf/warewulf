@@ -53,6 +53,36 @@ func TestHasCiphertextPrefix(t *testing.T) {
 	assert.False(t, IsCiphertext(truncated))
 }
 
+func TestValidateCiphertext(t *testing.T) {
+	valid, err := Encrypt("production", "s3cret", testPasswords)
+	require.NoError(t, err)
+	require.NoError(t, ValidateCiphertext(valid))
+
+	tests := []struct {
+		name       string
+		ciphertext string
+		wantErr    error
+	}{
+		{name: "malformed", ciphertext: "WWENC[broken]", wantErr: ErrMalformedCiphertext},
+		{
+			name:       "truncated payload",
+			ciphertext: "WWENC[v1:production:" + base64.StdEncoding.EncodeToString(make([]byte, 43)) + "]",
+			wantErr:    ErrTruncatedCiphertext,
+		},
+		{
+			name:       "empty payload",
+			ciphertext: "WWENC[v1:production:]",
+			wantErr:    ErrTruncatedCiphertext,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.ErrorIs(t, ValidateCiphertext(tt.ciphertext), tt.wantErr)
+		})
+	}
+}
+
 func TestEncryptDecrypt(t *testing.T) {
 	tests := []struct {
 		name      string

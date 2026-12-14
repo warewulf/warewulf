@@ -239,11 +239,13 @@ nodes:
 
 func TestMigrateNodesRejectsInvalidCiphertext(t *testing.T) {
 	tests := []struct {
-		name  string
-		value string
+		name    string
+		value   string
+		wantErr error
 	}{
-		{name: "malformed", value: "WWENC[broken]"},
-		{name: "truncated", value: "WWENC[v1:production:AAAA"},
+		{name: "malformed", value: "WWENC[broken]", wantErr: wwenc.ErrMalformedCiphertext},
+		{name: "truncated envelope", value: "WWENC[v1:production:AAAA", wantErr: wwenc.ErrMalformedCiphertext},
+		{name: "truncated payload", value: "WWENC[v1:production:AAAA]", wantErr: wwenc.ErrTruncatedCiphertext},
 	}
 
 	for _, tt := range tests {
@@ -266,7 +268,7 @@ nodes:
 				ErrOut:         io.Discard,
 			})
 			require.Error(t, err)
-			assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+			assert.ErrorIs(t, err, tt.wantErr)
 			assert.Contains(t, err.Error(), "Tags[secret]")
 
 			current, readErr := os.ReadFile(path)

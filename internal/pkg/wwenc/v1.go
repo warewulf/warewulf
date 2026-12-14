@@ -54,15 +54,28 @@ func (v1Codec) Encode(password, plaintext string, additional []byte) ([]byte, er
 	return payload, nil
 }
 
+// Validate reports whether payload is long enough for the v1 layout.
+func (v1Codec) Validate(payload []byte) error {
+	return validateV1Payload(payload)
+}
+
+// validateV1Payload shares the length check between Validate and Decode.
+func validateV1Payload(payload []byte) error {
+	minimum := v1SaltSize + v1NonceSize + v1TagSize
+	if len(payload) < minimum {
+		return fmt.Errorf("%w: decoded payload is %d bytes, want at least %d",
+			ErrTruncatedCiphertext, len(payload), minimum)
+	}
+	return nil
+}
+
 // Decode opens a v1 payload, returning ErrAuthentication if the tag check
 // fails. A payload too short to hold the fixed-size fields is reported as
 // truncated rather than as an authentication failure, because no key
 // derivation is attempted.
 func (v1Codec) Decode(password string, payload, additional []byte) (string, error) {
-	minimum := v1SaltSize + v1NonceSize + v1TagSize
-	if len(payload) < minimum {
-		return "", fmt.Errorf("%w: decoded payload is %d bytes, want at least %d",
-			ErrTruncatedCiphertext, len(payload), minimum)
+	if err := validateV1Payload(payload); err != nil {
+		return "", err
 	}
 
 	salt := payload[:v1SaltSize]

@@ -49,10 +49,14 @@ func IsCiphertext(s string) bool {
 }
 
 // ValidateCiphertext reports whether s is a well-formed ciphertext. It checks
-// the envelope, version, label, and base64 payload without decrypting.
+// the envelope, version, label, base64 payload, and the version-specific
+// minimum payload length without decrypting.
 func ValidateCiphertext(s string) error {
-	_, err := parse(s)
-	return err
+	env, err := parse(s)
+	if err != nil {
+		return err
+	}
+	return versions[env.version].Validate(env.payload)
 }
 
 var (
@@ -101,6 +105,10 @@ type payloadCodec interface {
 	// Decrypt relies on that distinction to attach context to one and not the
 	// other.
 	Decode(password string, payload, additional []byte) (string, error)
+
+	// Validate reports whether payload is structurally valid for this version.
+	// It does not derive a key or authenticate the payload.
+	Validate(payload []byte) error
 }
 
 // versions holds the payload codecs this build can read, keyed by the version
@@ -199,7 +207,8 @@ func unknownLabel(label string, passwords map[string]string) error {
 		ErrUnknownLabel, label, strings.Join(slices.Sorted(maps.Keys(passwords)), ", "))
 }
 
-// parse splits and validates a ciphertext without deriving a key.
+// parse splits and validates the envelope of a ciphertext without deriving a
+// key or checking the payload length.
 func parse(ciphertext string) (envelope, error) {
 	s := ciphertext
 	if !strings.HasPrefix(s, formatPrefix) || !strings.HasSuffix(s, formatSuffix) {
