@@ -629,6 +629,36 @@ func TestOverlayInfoEncryptedTemplateWithSource(t *testing.T) {
 	assert.NotContains(t, output, "encrypted as a whole")
 }
 
+func TestOverlayInfoEncryptedTemplateWrongPassword(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+
+	passwordFile := filepath.Join(t.TempDir(), "encryption-passwords.json")
+	assert.NoError(t, os.WriteFile(passwordFile, []byte(`{"production": "wrong password"}`), 0o600))
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = passwordFile
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	for _, args := range [][]string{
+		{"test-overlay", "secret.ww"},
+		{"--node", "node1", "--render", "test-overlay", "secret.ww"},
+	} {
+		_, err := executeInfoCommand(args...)
+		assert.ErrorIs(t, err, wwenc.ErrAuthentication)
+		assert.ErrorContains(t, err, "authentication failed")
+		assert.ErrorContains(t, err, `"production"`)
+	}
+}
+
 func TestOverlayInfoInlineCiphertextWithoutSource(t *testing.T) {
 	env := testenv.New(t)
 	defer env.RemoveAll()

@@ -70,18 +70,21 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	// An encrypted template cannot be parsed without its password. Without a
-	// source there is nothing to list, so continue with no variables rather
-	// than let ParseVarFields report a decryption failure.
+	// source there is nothing to list, so continue with no variables instead
+	// of parsing it.
 	varFields := map[string]overlay.FieldInfo{}
 	if !noPassword {
-		varFields = ov.ParseVarFields(filePath)
-		if varFields == nil {
-			return fmt.Errorf("could not parse variables for %s in overlay %s", filePath, overlayName)
+		varFields, err = ov.ParseVarFields(filePath)
+		if err != nil {
+			return fmt.Errorf("could not parse variables for %s in overlay %s: %w", filePath, overlayName, err)
 		}
 	}
 	var commentMap map[string]string
 	if !noPassword {
-		commentMap = ov.ParseCommentVars(filePath)
+		commentMap, err = ov.ParseCommentVars(filePath)
+		if err != nil {
+			return fmt.Errorf("could not parse comments for %s in overlay %s: %w", filePath, overlayName, err)
+		}
 	}
 
 	if strings.TrimSpace(NodeName) != "" {

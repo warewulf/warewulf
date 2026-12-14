@@ -284,16 +284,17 @@ type FieldInfo struct {
 	VarName    string              // Original variable name from template
 }
 
-// ParseVarFields returns detailed type information for each variable in the template
-// by using reflection to resolve the actual struct fields being referenced.
-func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
+// ParseVarFields returns detailed type information for each variable in the
+// template by using reflection to resolve the actual struct fields being
+// referenced. It returns an error when the template cannot be read or parsed,
+// including a decryption failure.
+func (overlay Overlay) ParseVarFields(file string) (map[string]FieldInfo, error) {
 	if !strings.HasSuffix(file, ".ww") {
-		return nil
+		return nil, fmt.Errorf("%s is not a template file (expected .ww)", file)
 	}
 	fullPath := overlay.File(file)
 	if !util.IsFile(fullPath) {
-		wwlog.Error("Template file does not exist in overlay %s: %s", overlay.Name(), file)
-		return nil
+		return nil, fmt.Errorf("template file does not exist in overlay %s: %s", overlay.Name(), file)
 	}
 
 	renderState := &RenderedTemplate{
@@ -304,18 +305,14 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 	renderWriter := &multiFileWriter{current: &renderState.Files[0].Buffer}
 	funcMap := buildTemplateFuncMap(fullPath, TemplateStruct{}, renderState, renderWriter)
 
-	// Report an encrypted template that cannot be read and return nil; the
-	// caller decides whether to fail.
 	source, err := readTemplateSource(fullPath)
 	if err != nil {
-		wwlog.Error("Could not read template file %s: %s", fullPath, err)
-		return nil
+		return nil, err
 	}
 
 	tmpl, err := template.New(path.Base(fullPath)).Option("missingkey=default").Funcs(funcMap).Parse(source)
 	if err != nil {
-		wwlog.Error("Could not parse template file %s: %s", fullPath, err)
-		return nil
+		return nil, fmt.Errorf("could not parse template %s: %w", fullPath, err)
 	}
 
 	result := make(map[string]FieldInfo)
@@ -330,26 +327,25 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 		walkParseTree(tmpl.Root, rootType, "", rangeVars, result)
 	}
 
-	return result
+	return result, nil
 }
 
 // ParseCommentVars parses a template file for comments that contain variable documentations.
 // The comments must be in the format `{{/* key: value */}}`. The content is parsed as YAML.
-func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) {
-	retMap = make(map[string]string)
+// It returns an error when the template cannot be read.
+func (overlay Overlay) ParseCommentVars(file string) (map[string]string, error) {
+	retMap := make(map[string]string)
 	if !strings.HasSuffix(file, ".ww") {
-		return nil
+		return nil, fmt.Errorf("%s is not a template file (expected .ww)", file)
 	}
 	fullPath := overlay.File(file)
 	if !util.IsFile(fullPath) {
-		wwlog.Error("Template file does not exist in overlay %s: %s", overlay.Name(), file)
-		return nil
+		return nil, fmt.Errorf("template file does not exist in overlay %s: %s", overlay.Name(), file)
 	}
 
 	content, err := readTemplateSource(fullPath)
 	if err != nil {
-		wwlog.Error("Could not read template file %s: %s", fullPath, err)
-		return nil
+		return nil, err
 	}
 
 	re := regexp.MustCompile(`{{-?\s*/\*\s*(.*?):\s*(.*?)\s*\*/\s*-?}}`)
@@ -364,7 +360,7 @@ func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) 
 			retMap[matches[i][1]] = matches[i][2]
 		}
 	}
-	return
+	return retMap, nil
 }
 
 // walkParseTree recursively traverses the template's parse tree and resolves
