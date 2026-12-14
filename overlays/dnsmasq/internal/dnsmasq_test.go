@@ -44,7 +44,7 @@ func Test_dnsmasqOverlay(t *testing.T) {
 			conf:     "warewulf.conf",
 			args:     []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
 			grubBoot: true,
-			log: `# for http boot always use shim/grub
+			log: `# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"warewulf/shim.efi"
 dhcp-boot=tag:aarch64,tag:!efi-http,"warewulf/aarch64/shim.efi"
@@ -226,7 +226,9 @@ dhcp-match=set:iPXE,77,"iPXE"
 dhcp-userclass=set:iPXE,iPXE
 dhcp-vendorclass=set:efi-http,HTTPClient
 dhcp-option-force=tag:efi-http,60,HTTPClient
-` + dnsmasq_bios_boot + `# for http boot always use shim/grub
+dhcp-match=set:efi-http-x64,option:client-arch,16
+dhcp-match=set:efi-http-a64,option:client-arch,19
+` + dnsmasq_bios_boot + `# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"
@@ -272,7 +274,9 @@ dhcp-match=set:iPXE,77,"iPXE"
 dhcp-userclass=set:iPXE,iPXE
 dhcp-vendorclass=set:efi-http,HTTPClient
 dhcp-option-force=tag:efi-http,60,HTTPClient
-` + dnsmasq_bios_boot + `# for http boot always use shim/grub
+dhcp-match=set:efi-http-x64,option:client-arch,16
+dhcp-match=set:efi-http-a64,option:client-arch,19
+` + dnsmasq_bios_boot + `# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"
@@ -315,7 +319,9 @@ dhcp-match=set:iPXE,77,"iPXE"
 dhcp-userclass=set:iPXE,iPXE
 dhcp-vendorclass=set:efi-http,HTTPClient
 dhcp-option-force=tag:efi-http,60,HTTPClient
-` + dnsmasq_bios_boot + `# for http boot always use shim/grub
+dhcp-match=set:efi-http-x64,option:client-arch,16
+dhcp-match=set:efi-http-a64,option:client-arch,19
+` + dnsmasq_bios_boot + `# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
 dhcp-boot=tag:efi-http,"http://192.168.0.1:9873/efiboot/shim.efi"
 dhcp-boot=tag:x86PC,"/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-boot=tag:aarch64,"/warewulf/snponly.efi"
