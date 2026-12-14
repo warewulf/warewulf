@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"net"
 	"strings"
+
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
+
+	"gopkg.in/yaml.v3"
 )
 
 // HardwareAddr is a network hardware (MAC) address. It parses any notation
 // that net.ParseMAC accepts and always formats as lower-case hexadecimal
 // octets separated by colons, so a stored or rendered value is always a valid
 // address in canonical form. It marshals to and from YAML and JSON as text.
+// An invalid value is an error, except when read from YAML; see UnmarshalYAML.
 type HardwareAddr net.HardwareAddr
 
 // InvalidHardwareAddrError reports a value that is not a hardware address.
@@ -60,6 +65,21 @@ func (a *HardwareAddr) UnmarshalText(text []byte) error {
 	parsed, err := ParseHardwareAddr(string(text))
 	if err != nil {
 		return err
+	}
+	*a = parsed
+	return nil
+}
+
+// UnmarshalYAML parses a hardware address read from YAML, such as nodes.conf.
+// Unlike UnmarshalText, it does not fail on an invalid value: it logs it and
+// leaves the address unset, so that one bad value does not stop the whole
+// file from loading. The value is dropped the next time the file is saved.
+func (a *HardwareAddr) UnmarshalYAML(value *yaml.Node) error {
+	parsed, err := ParseHardwareAddr(value.Value)
+	if err != nil {
+		wwlog.Warn("line %d: ignoring %v: set a valid address with 'wwctl node set <node> --netname=<name> --hwaddr=<address>'", value.Line, err)
+		*a = nil
+		return nil
 	}
 	*a = parsed
 	return nil

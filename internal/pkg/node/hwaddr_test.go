@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,16 +60,47 @@ func TestHardwareAddrText(t *testing.T) {
 }
 
 func TestParseInvalidHardwareAddr(t *testing.T) {
-	_, err := Parse([]byte(`
+	nodes, err := Parse([]byte(`
+nodeprofiles:
+  p1:
+    network devices:
+      default:
+        hwaddr: TBD
+        device: eth0
 nodes:
   n1:
     network devices:
       default:
         hwaddr: "00:00:00:00:00:01;\n}"
+        device: eth1
+      ib:
+        hwaddr: 00:11:22
+  n2:
+    profiles: [p1]
+    network devices:
+      default:
+        hwaddr: 0200.00ff.ee07
 `))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `invalid hardware address: "00:00:00:00:00:01;\n}"`)
-	assert.Contains(t, err.Error(), "wwctl upgrade nodes")
+	require.NoError(t, err, "an invalid hwaddr does not stop nodes.conf from loading")
+
+	n1 := nodes.Nodes["n1"]
+	require.NotNil(t, n1)
+	assert.Nil(t, n1.NetDevs["default"].HwaddrP, "an invalid hwaddr is left unset")
+	assert.Equal(t, "eth1", n1.NetDevs["default"].Device, "the rest of the network device loads")
+	assert.Nil(t, n1.NetDevs["ib"].HwaddrP)
+	assert.Nil(t, nodes.NodeProfiles["p1"].NetDevs["default"].HwaddrP)
+	assert.Equal(t, "eth0", nodes.NodeProfiles["p1"].NetDevs["default"].Device)
+	assert.Equal(t, "02:00:00:ff:ee:07", nodes.Nodes["n2"].NetDevs["default"].Hwaddr(),
+		"a valid hwaddr in another notation loads in canonical form")
+
+	out, err := yaml.Marshal(nodes)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(out), "hwaddr:"), "invalid hwaddrs are dropped when saved")
+	assert.Contains(t, string(out), "hwaddr: 02:00:00:ff:ee:07")
+
+	var netdev NetDev
+	err = json.Unmarshal([]byte(`{"hwaddr": "TBD"}`), &netdev)
+	assert.Error(t, err, "JSON, used by the REST API, still rejects an invalid hwaddr")
 }
 
 func TestHardwareAddrFlag(t *testing.T) {
