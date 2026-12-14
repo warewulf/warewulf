@@ -24,12 +24,14 @@ configuration files.
 Hardware addresses
 ==================
 
-Warewulf v4.8.0 requires every ``hwaddr`` in ``nodes.conf`` to be a valid MAC
-address. If ``nodes.conf`` contains any other value, ``wwctl`` and
-``warewulfd`` fail to load it and report the invalid value. ``wwctl upgrade
-nodes`` removes each invalid ``hwaddr``, logging the node or profile, network
-device, and value it removed, and rewrites valid addresses in lower-case,
-colon-separated form:
+Starting with Warewulf v4.7.3, every ``hwaddr`` in ``nodes.conf`` must be a
+valid MAC address. Valid addresses in any notation are read and rendered in
+lower-case, colon-separated form. When ``wwctl`` or ``warewulfd`` reads any
+other value, it logs a warning with its line number and treats the network
+device as having no hardware address; the value is dropped the next time
+``nodes.conf`` is saved. ``wwctl upgrade nodes`` removes each invalid
+``hwaddr``, logging the node or profile, network device, and value it removed,
+and rewrites valid addresses in canonical form:
 
 .. code-block:: console
 

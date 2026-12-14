@@ -32,11 +32,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   enable TLS (`warewulf:tls: true`). #2417
 - A network device's `hwaddr` is now a hardware address type rather than free
   text. Any notation that `net.ParseMAC` accepts is stored and rendered in
-  lower-case, colon-separated form, and any other value is rejected by `wwctl`,
-  the REST API, and `nodes.conf` parsing. `wwctl upgrade nodes` removes invalid
-  values from an existing `nodes.conf`, and `--hwaddr=UNDEF` still removes an
-  address. Templates still see `.Hwaddr` as a string, now always in canonical
-  form, and the REST API still reads and writes it as a string.
+  lower-case, colon-separated form. Any other value is rejected by `wwctl node
+  set` and the REST API; in `nodes.conf`, or in YAML given to `wwctl node edit`
+  or `wwctl node import`, it is logged, ignored, and dropped when the file is
+  next saved. `wwctl upgrade nodes` removes invalid values from an existing
+  `nodes.conf`, and `--hwaddr=UNDEF` still removes an address. Templates still
+  see `.Hwaddr` as a string, now always in canonical form, and the REST API
+  still reads and writes it as a string.
 
 ### Fixed
 
