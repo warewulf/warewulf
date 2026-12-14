@@ -580,6 +580,29 @@ func TestOverlayInfoEncryptedTemplateNoSource(t *testing.T) {
 	assert.Contains(t, stdout.String(), "VARIABLE")
 }
 
+func TestOverlayInfoMalformedEncryptedTemplate(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/broken.ww", "WWENC[broken]\n")
+
+	for _, args := range [][]string{
+		{"test-overlay", "broken.ww"},
+		{"--node", "node1", "--render", "test-overlay", "broken.ww"},
+	} {
+		_, err := executeInfoCommand(args...)
+		assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+		assert.ErrorContains(t, err, "invalid ciphertext")
+	}
+}
+
 func TestOverlayInfoEncryptedTemplateNoSourceRender(t *testing.T) {
 	env := testenv.New(t)
 	defer env.RemoveAll()

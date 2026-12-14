@@ -99,14 +99,19 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 
 // encryptedTemplateWithoutSource reports whether the template content is a
 // complete whole-file ciphertext and no encryption password source is
-// configured. A source that is configured but broken is returned as an error.
+// configured. It reports malformed ciphertexts as errors. A source that is
+// configured but broken is returned as an error.
 func encryptedTemplateWithoutSource(path string) (bool, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return false, nil // ParseVarFields reports unreadable files
 	}
-	if !wwenc.IsCiphertext(strings.TrimSpace(string(content))) {
+	trimmed := strings.TrimSpace(string(content))
+	if !wwenc.HasCiphertextPrefix(trimmed) {
 		return false, nil
+	}
+	if err := wwenc.ValidateCiphertext(trimmed); err != nil {
+		return false, fmt.Errorf("invalid ciphertext in %s: %w", path, err)
 	}
 
 	var configFile string
