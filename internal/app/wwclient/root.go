@@ -558,14 +558,8 @@ func copyFile(src, dst string, srcInfo os.FileInfo) (err error) {
 		return err
 	}
 
-	// Explicitly set the permissions to match the source
-	wwlog.Debug("updating permissions for file: %s", dst)
-	err = os.Chmod(dst, srcInfo.Mode())
-	if err != nil {
-		wwlog.Warn("failed to update permissions for file %s: %s", dst, err)
-	}
-
-	// Preserve timestamps and ownership if possible
+	// Set ownership before permissions: changing the owner clears the setuid
+	// and setgid bits, so they are only kept if the mode is set afterwards.
 	if stat, ok := srcInfo.Sys().(*syscall.Stat_t); ok {
 		wwlog.Debug("updating ownership for file: %s", dst)
 		err = os.Chown(dst, int(stat.Uid), int(stat.Gid))
@@ -573,6 +567,14 @@ func copyFile(src, dst string, srcInfo os.FileInfo) (err error) {
 			wwlog.Warn("failed to update ownership for file %s: %s", dst, err)
 		}
 	}
+
+	// Explicitly set the permissions to match the source
+	wwlog.Debug("updating permissions for file: %s", dst)
+	err = os.Chmod(dst, srcInfo.Mode())
+	if err != nil {
+		wwlog.Warn("failed to update permissions for file %s: %s", dst, err)
+	}
+
 	wwlog.Debug("updating mtime for file: %s", dst)
 	err = os.Chtimes(dst, time.Time{}, srcInfo.ModTime())
 	if err != nil {
