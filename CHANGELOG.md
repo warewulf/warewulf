@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
   Rebuild the initramfs with the updated `warewulf-dracut` package. #2333,
   #2423
+- `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
+  copies them into place, by setting their owner before their mode. #2420
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64. #2306
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
