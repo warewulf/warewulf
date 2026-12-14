@@ -41,7 +41,7 @@ type Finding struct {
 // A check inspects the configuration for one kind of problem.
 type check func(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding
 
-var checks = []check{tpmCheck, raCheck, wwclientArchCheck, secureSystemCheck}
+var checks = []check{tpmCheck, raCheck, wwclientArchCheck, secureSystemCheck, tlsCheck}
 
 // Run returns the problems all checks find.
 func Run(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
@@ -107,4 +107,13 @@ func raCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
 		Message: fmt.Sprintf("unknown dhcp:ra value %q in warewulf.conf (one of %s); it is treated as %q",
 			ra, strings.Join(warewulfconf.RAValues, ", "), warewulfconf.RADefault),
 	}}
+}
+
+// tlsCheck warns when warewulf:tls is disabled, which leaves nodes unable to
+// verify that the runtime overlay comes from the Warewulf server.
+func tlsCheck(conf *warewulfconf.WarewulfYaml, nodes []node.Node) []Finding {
+	if conf.Warewulf == nil || conf.Warewulf.TLSEnabled() {
+		return nil
+	}
+	return []Finding{{Severity: Warning, Message: warewulfconf.TLSDisabledWarning}}
 }

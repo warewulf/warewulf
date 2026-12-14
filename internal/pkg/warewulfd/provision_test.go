@@ -141,6 +141,8 @@ nodes:
 	assert.NoError(t, dbErr)
 
 	conf := warewulfconf.Get()
+	tlsOff := false
+	conf.Warewulf.TLSEnabledP = &tlsOff // these requests are plain HTTP
 	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
 	conf.Ipaddr = "10.10.0.1"
 	conf.Ipaddr6 = "fd00:10::1"

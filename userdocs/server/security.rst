@@ -66,10 +66,11 @@ There are multiple ways to secure the Warewulf provisioning process:
   This means that the nodes only boot the kernel which is provided by the
   distributor and also custom complied modules can't be loaded.
 
-* TLS (transport layer security) can be enabled for the Warewulf server. When
-  enabled, ``wwclient`` fetches the runtime overlay over HTTPS and verifies the
-  server's certificate before applying any overlays. The kernel, image, and
-  system overlay are *always* transferred over plain HTTP. See `TLS / HTTPS`_.
+* TLS (transport layer security) is enabled by default from Warewulf v4.8.0,
+  and can be enabled on v4.7.0 and later. When enabled, ``wwclient`` fetches
+  the runtime overlay over HTTPS and verifies the server's certificate before
+  applying any overlays. The kernel, image, and system overlay are *always*
+  transferred over plain HTTP. See `TLS / HTTPS`_.
 
 SELinux
 =======
@@ -117,8 +118,8 @@ with the Warewulf server.
 TLS / HTTPS
 ===========
 
-TLS can be enabled by setting ``tls: true`` in the Warewulf server
-configuration.
+From Warewulf v4.8.0, TLS is enabled unless ``tls: false`` is set in the
+Warewulf server configuration. On v4.7.x, enable it by setting ``tls: true``.
 
 .. code-block:: yaml
 
@@ -126,8 +127,17 @@ configuration.
      tls: true
      tls port: 9874
 
-This enables an HTTPS server on the TLS port (default: ``9874``). A key and
-self-signed certificate can be created with ``wwctl configure tls``.
+This enables an HTTPS server on the TLS port (default: ``9874``). If no key and
+certificate exist, ``warewulfd`` creates a key and self-signed certificate when
+it starts (from v4.8.0), as does ``wwctl configure tls``. If only one of the two
+files exists, neither replaces it: they report the missing file and stop, and
+``wwctl configure tls --force`` regenerates both. Nodes receive the certificate
+in the system overlay, so rebuild overlays with ``wwctl overlay build`` after
+creating or importing keys, and reboot nodes to pick it up.
+
+Disabling TLS (``tls: false``) leaves nodes unable to verify the server.
+``warewulfd``, ``wwctl configure``, and ``wwctl check`` warn when TLS is
+disabled.
 
 By default, the key and certificate are stored in ``/etc/warewulf/tls/``.
 
