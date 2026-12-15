@@ -228,6 +228,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
   reads `warewulf.conf`. #2228
 
+### Changed
+
+- `/files/` follows only relative symbolic links that stay inside the files
+  directory. An absolute symbolic link is no longer followed, even when it
+  points inside the files directory, and a link that leads outside it returns
+  `404 Not Found`, both for raw files and with `?render`. Replace absolute links
+  with relative ones. Reported by WATARU KOKUBO.
+
 ### Fixed
 
 - The `warewulf` firewalld service now opens the default TLS port (9874), so
