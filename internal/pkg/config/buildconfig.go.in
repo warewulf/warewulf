@@ -44,16 +44,17 @@ func (conf TFTPConf) Enabled() bool {
 // WarewulfConf adds additional Warewulf-specific configuration to
 // BaseConf.
 type WarewulfConf struct {
-	Port               int           `yaml:"port,omitempty" default:"9873"`
-	TLSPort            int           `yaml:"tls port,omitempty" default:"9874"`
-	SecureP            *SecureRoutes `yaml:"secure,omitempty" default:"true"`
-	SecureFilesP       *bool         `yaml:"secure files,omitempty"`
-	TLSEnabledP        *bool         `yaml:"tls,omitempty"`
-	UpdateInterval     int           `yaml:"update interval,omitempty" default:"60"`
-	AutobuildOverlaysP *bool         `yaml:"autobuild overlays,omitempty" default:"true"`
-	EnableHostOverlayP *bool         `yaml:"host overlay,omitempty" default:"true"`
-	GrubBootP          *bool         `yaml:"grubboot,omitempty" default:"false"`
-	SystemdName        string        `yaml:"systemd name,omitempty"`
+	Port                   int           `yaml:"port,omitempty" default:"9873"`
+	TLSPort                int           `yaml:"tls port,omitempty" default:"9874"`
+	SecureP                *SecureRoutes `yaml:"secure,omitempty" default:"true"`
+	SecureFilesP           *bool         `yaml:"secure files,omitempty"`
+	TLSEnabledP            *bool         `yaml:"tls,omitempty"`
+	UpdateInterval         int           `yaml:"update interval,omitempty" default:"60"`
+	AutobuildOverlaysP     *bool         `yaml:"autobuild overlays,omitempty" default:"true"`
+	EnableHostOverlayP     *bool         `yaml:"host overlay,omitempty" default:"true"`
+	GrubBootP              *bool         `yaml:"grubboot,omitempty" default:"false"`
+	SystemdName            string        `yaml:"systemd name,omitempty"`
+	EncryptionPasswordFile string        `yaml:"encryption password file,omitempty"`
 }
 
 // Secure is an alias for SecureRuntime.

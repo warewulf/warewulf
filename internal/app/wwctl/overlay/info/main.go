@@ -2,15 +2,19 @@ package info
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/app/wwctl/table"
+	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/overlay"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 	"golang.org/x/exp/maps"
 )
@@ -51,11 +55,37 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	varFields := ov.ParseVarFields(filePath)
-	if varFields == nil {
-		return fmt.Errorf("could not parse variables for %s in overlay %s", filePath, overlayName)
+	overlayFile := ov.File(filePath)
+	noPassword, err := encryptedTemplateWithoutSource(overlayFile)
+	if err != nil {
+		return err
 	}
-	commentMap := ov.ParseCommentVars(filePath)
+	if noPassword && Render {
+		return fmt.Errorf("could not render %s: no encryption password source configured; %s", filePath, wwenc.PasswordSourceHint)
+	}
+	if noPassword {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
+			"%s is encrypted as a whole, so its variables cannot be listed without an encryption password; %s, or run wwctl decrypt --file.\n",
+			filePath, wwenc.PasswordSourceHint)
+	}
+
+	// An encrypted template cannot be parsed without its password. Without a
+	// source there is nothing to list, so continue with no variables instead
+	// of parsing it.
+	varFields := map[string]overlay.FieldInfo{}
+	if !noPassword {
+		varFields, err = ov.ParseVarFields(filePath)
+		if err != nil {
+			return fmt.Errorf("could not parse variables for %s in overlay %s: %w", filePath, overlayName, err)
+		}
+	}
+	var commentMap map[string]string
+	if !noPassword {
+		commentMap, err = ov.ParseCommentVars(filePath)
+		if err != nil {
+			return fmt.Errorf("could not parse comments for %s in overlay %s: %w", filePath, overlayName, err)
+		}
+	}
 
 	if strings.TrimSpace(NodeName) != "" {
 		return runNodeInfo(cmd, ov, overlayName, filePath, varFields, commentMap, format)
@@ -65,6 +95,36 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	return printStaticTable(cmd, varFields, commentMap)
+}
+
+// encryptedTemplateWithoutSource reports whether the template content is a
+// complete whole-file ciphertext and no encryption password source is
+// configured. It reports malformed ciphertexts as errors. A source that is
+// configured but broken is returned as an error.
+func encryptedTemplateWithoutSource(path string) (bool, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false, nil // ParseVarFields reports unreadable files
+	}
+	trimmed := strings.TrimSpace(string(content))
+	if !wwenc.HasCiphertextPrefix(trimmed) {
+		return false, nil
+	}
+	if err := wwenc.ValidateCiphertext(trimmed); err != nil {
+		return false, fmt.Errorf("invalid ciphertext in %s: %w", path, err)
+	}
+
+	var configFile string
+	if conf := config.Get(); conf.Warewulf != nil {
+		configFile = conf.Warewulf.EncryptionPasswordFile
+	}
+	if _, err := wwenc.LoadPasswords("", configFile); err != nil {
+		if errors.Is(err, wwenc.ErrNoPasswordSource) {
+			return true, nil
+		}
+		return false, fmt.Errorf("reading encryption passwords for %s: %w", path, err)
+	}
+	return false, nil
 }
 
 func printStaticTable(cmd *cobra.Command, varFields map[string]overlay.FieldInfo, commentMap map[string]string) error {

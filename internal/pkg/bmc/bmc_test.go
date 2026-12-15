@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 )
 
 func Test_Ipmitool(t *testing.T) {
@@ -104,4 +106,60 @@ func Test_Ipmitool(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_IpmitoolDecryptsPassword(t *testing.T) {
+	const password = "correct horse battery staple"
+
+	ciphertext, err := wwenc.Encrypt("production", password,
+		map[string]string{"production": password})
+	require.NoError(t, err)
+
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	t.Setenv(wwenc.PasswordsEnvVar, `{"production": "`+password+`"}`)
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.ImportFile("usr/share/warewulf/bmc/ipmitool.tmpl", "../../../lib/warewulf/bmc/ipmitool.tmpl")
+
+	bmc := TemplateStruct{
+		Cmd: "PowerStatus",
+		IpmiConf: node.IpmiConf{
+			Template: "ipmitool.tmpl",
+			Ipaddr:   net.IP{192, 168, 1, 100},
+			UserName: "root",
+			Password: ciphertext,
+		},
+	}
+
+	cmdStr, err := bmc.getCommand()
+	require.NoError(t, err)
+	assert.Equal(t, `ipmitool -H 192.168.1.100 -U "root" -P "correct horse battery staple" chassis power status`, cmdStr)
+}
+
+func Test_IpmitoolRejectsTruncatedPassword(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.ImportFile("usr/share/warewulf/bmc/ipmitool.tmpl", "../../../lib/warewulf/bmc/ipmitool.tmpl")
+
+	bmc := TemplateStruct{
+		Cmd: "PowerStatus",
+		IpmiConf: node.IpmiConf{
+			Template: "ipmitool.tmpl",
+			Ipaddr:   net.IP{192, 168, 1, 100},
+			UserName: "root",
+			Password: "WWENC[v1:production:AAAA",
+		},
+	}
+
+	_, err := bmc.getCommand()
+	require.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+	assert.Contains(t, err.Error(), "IPMI password")
+}
+
+func TestRedactPassword(t *testing.T) {
+	assert.Equal(t, `ipmitool -P "[redacted]" chassis status`,
+		redactPassword(`ipmitool -P "s3cret" chassis status`, "s3cret"))
+	assert.Equal(t, `ipmitool chassis status`,
+		redactPassword(`ipmitool chassis status`, ""))
 }

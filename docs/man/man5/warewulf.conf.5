@@ -107,6 +107,20 @@ Default: true
 .IP
 
 .TP
+\fBencryption password file\fP
+
+Path to a JSON file mapping labels to passwords for overlay template
+decryption. The file must be a regular file and must not be
+accessible by group or others; use \fBchmod 600\fP.
+
+This setting overrides the \fBWW_ENCRYPTION_PASSWORDS\fP environment variable.
+The \fBWW_ENCRYPTION_PASSWORD_FILE\fP environment variable overrides this
+setting for template rendering and for \fBwwctl encrypt\fP and
+\fBwwctl decrypt\fP. The \fB--password-file\fP option overrides it for those
+commands only.
+.IP
+
+.TP
 \fBdatastore\fP
 
 The location where Warewulf caches and stores OCI data.

@@ -1,7 +1,9 @@
 package node
 
 import (
+	"bytes"
 	"encoding/gob"
+	"fmt"
 	"net"
 
 	"github.com/warewulf/warewulf/internal/pkg/util"
@@ -35,6 +37,33 @@ type Node struct {
 	Discoverable wwtype.WWbool     `yaml:"discoverable,omitempty" json:"discoverable,omitempty" lopt:"discoverable" sopt:"e" comment:"discoverable in given network (true/false)"`
 	AssetKey     string            `yaml:"asset key,omitempty"    json:"asset key,omitempty"    lopt:"asset"                 comment:"the node's Asset tag (key)"`
 	Profile      `yaml:"-,inline"` // include all values set in the profile, but inline them in yaml output if these are part of Node
+}
+
+// DeepCopy returns a copy of n that shares no maps or slices with it. Gob does
+// not encode unexported fields, so the node, profile, disk, partition, and
+// filesystem IDs are restored, the per-netdev primary flag is copied, and the
+// valid flag is copied.
+func (n *Node) DeepCopy() (*Node, error) {
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(n); err != nil {
+		return nil, fmt.Errorf("deep copy: encode: %w", err)
+	}
+	copied := Node{}
+	if err := gob.NewDecoder(&buf).Decode(&copied); err != nil {
+		return nil, fmt.Errorf("deep copy: decode: %w", err)
+	}
+	copied.setIds(n.id)
+	copied.Profile.id = n.Profile.id
+	copied.valid = n.valid
+	for name, netdev := range n.NetDevs {
+		if netdev == nil {
+			continue
+		}
+		if copiedNetdev := copied.NetDevs[name]; copiedNetdev != nil {
+			copiedNetdev.primary = netdev.primary
+		}
+	}
+	return &copied, nil
 }
 
 /*

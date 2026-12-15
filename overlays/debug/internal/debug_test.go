@@ -189,7 +189,7 @@ node methods in addition to its fields.
   - IpCIDR6: 
   - Gateway6: <nil>
   - MTU: 
-  - Primary: false
+  - Primary: true
   - Tags:
 - NetDevs[secondary]:
   - Type: 

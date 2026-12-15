@@ -192,6 +192,13 @@ warewulf
   bootloader for PXE boot. UEFI HTTP boot always uses shim and GRUB, whatever
   this setting. (See :ref:`HTTP boot`.)
 
+* ``warewulf:encryption password file``: Path to a JSON file mapping labels
+  to passwords for overlay template decryption. The file must be a regular
+  file and must not be accessible by group or others (``chmod 600``). It
+  overrides ``WW_ENCRYPTION_PASSWORDS``. ``WW_ENCRYPTION_PASSWORD_FILE``
+  overrides this setting for template rendering and for ``wwctl encrypt`` and
+  ``wwctl decrypt``. ``--password-file`` overrides it for those commands.
+
 dhcp
 ====
 

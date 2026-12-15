@@ -22,6 +22,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -283,16 +284,17 @@ type FieldInfo struct {
 	VarName    string              // Original variable name from template
 }
 
-// ParseVarFields returns detailed type information for each variable in the template
-// by using reflection to resolve the actual struct fields being referenced.
-func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
+// ParseVarFields returns detailed type information for each variable in the
+// template by using reflection to resolve the actual struct fields being
+// referenced. It returns an error when the template cannot be read or parsed,
+// including a decryption failure.
+func (overlay Overlay) ParseVarFields(file string) (map[string]FieldInfo, error) {
 	if !strings.HasSuffix(file, ".ww") {
-		return nil
+		return nil, fmt.Errorf("%s is not a template file (expected .ww)", file)
 	}
 	fullPath := overlay.File(file)
 	if !util.IsFile(fullPath) {
-		wwlog.Error("Template file does not exist in overlay %s: %s", overlay.Name(), file)
-		return nil
+		return nil, fmt.Errorf("template file does not exist in overlay %s: %s", overlay.Name(), file)
 	}
 
 	renderState := &RenderedTemplate{
@@ -302,10 +304,15 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 	}
 	renderWriter := &multiFileWriter{current: &renderState.Files[0].Buffer}
 	funcMap := buildTemplateFuncMap(fullPath, TemplateStruct{}, renderState, renderWriter)
-	tmpl, err := template.New(path.Base(fullPath)).Option("missingkey=default").Funcs(funcMap).ParseFiles(fullPath)
+
+	source, err := readTemplateSource(fullPath)
 	if err != nil {
-		wwlog.Error("Could not parse template file %s: %s", fullPath, err)
-		return nil
+		return nil, err
+	}
+
+	tmpl, err := template.New(path.Base(fullPath)).Option("missingkey=default").Funcs(funcMap).Parse(source)
+	if err != nil {
+		return nil, fmt.Errorf("could not parse template %s: %w", fullPath, err)
 	}
 
 	result := make(map[string]FieldInfo)
@@ -320,30 +327,29 @@ func (overlay Overlay) ParseVarFields(file string) map[string]FieldInfo {
 		walkParseTree(tmpl.Root, rootType, "", rangeVars, result)
 	}
 
-	return result
+	return result, nil
 }
 
 // ParseCommentVars parses a template file for comments that contain variable documentations.
 // The comments must be in the format `{{/* key: value */}}`. The content is parsed as YAML.
-func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) {
-	retMap = make(map[string]string)
+// It returns an error when the template cannot be read.
+func (overlay Overlay) ParseCommentVars(file string) (map[string]string, error) {
+	retMap := make(map[string]string)
 	if !strings.HasSuffix(file, ".ww") {
-		return nil
+		return nil, fmt.Errorf("%s is not a template file (expected .ww)", file)
 	}
 	fullPath := overlay.File(file)
 	if !util.IsFile(fullPath) {
-		wwlog.Error("Template file does not exist in overlay %s: %s", overlay.Name(), file)
-		return nil
+		return nil, fmt.Errorf("template file does not exist in overlay %s: %s", overlay.Name(), file)
 	}
 
-	content, err := os.ReadFile(fullPath)
+	content, err := readTemplateSource(fullPath)
 	if err != nil {
-		wwlog.Error("Could not read template file %s: %s", fullPath, err)
-		return nil
+		return nil, err
 	}
 
 	re := regexp.MustCompile(`{{-?\s*/\*\s*(.*?):\s*(.*?)\s*\*/\s*-?}}`)
-	matches := re.FindAllStringSubmatch(string(content), -1)
+	matches := re.FindAllStringSubmatch(content, -1)
 	if len(matches) > 0 {
 		wwlog.Debug("matches: %v len(%d:%d)", matches, len(matches), len(matches[0]))
 	} else {
@@ -354,7 +360,7 @@ func (overlay Overlay) ParseCommentVars(file string) (retMap map[string]string) 
 			retMap[matches[i][1]] = matches[i][2]
 		}
 	}
-	return
+	return retMap, nil
 }
 
 // walkParseTree recursively traverses the template's parse tree and resolves
@@ -1307,6 +1313,11 @@ func (w *multiFileWriter) Write(p []byte) (n int, err error) {
 	return w.current.Write(p)
 }
 
+// encryptionPasswords resolves the password source for template rendering.
+func encryptionPasswords() (map[string]string, error) {
+	return wwenc.LoadConfiguredPasswords()
+}
+
 // buildTemplateFuncMap constructs the template FuncMap for a .ww template.
 // result and writer are the shared mutable state closed over by the stateful
 // template functions (file, softlink, ImportLink, abort, nobackup). They must
@@ -1341,6 +1352,23 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 
 	incFn := func(i int) int { return i + 1 }
 	decFn := func(i int) int { return i - 1 }
+
+	// Load the password source once per render rather than once per decrypt
+	// call, so a template with many secrets reads and parses the file once.
+	var (
+		passwordsOnce sync.Once
+		passwords     map[string]string
+		passwordsErr  error
+	)
+	decryptFn := func(ciphertext string) (string, error) {
+		passwordsOnce.Do(func() {
+			passwords, passwordsErr = encryptionPasswords()
+		})
+		if passwordsErr != nil {
+			return "", passwordsErr
+		}
+		return wwenc.Decrypt(ciphertext, passwords)
+	}
 
 	ignitionFn := func() string {
 		return createIgnitionJson(data.ThisNode)
@@ -1379,6 +1407,10 @@ func buildTemplateFuncMap(fileName string, data TemplateStruct, result *Rendered
 	for key, value := range sprig.TxtFuncMap() {
 		funcMap[key] = value
 	}
+
+	// Register after Sprig so a Sprig addition cannot shadow it.
+	funcMap["decrypt"] = decryptFn
+
 	return funcMap
 }
 
@@ -1395,7 +1427,15 @@ func RenderTemplate(fileName string, data TemplateStruct) (*RenderedTemplate, er
 	writer := &multiFileWriter{current: &result.Files[0].Buffer}
 	funcMap := buildTemplateFuncMap(fileName, data, result, writer)
 
-	tmpl, err := template.New(path.Base(fileName)).Option("missingkey=default").Funcs(funcMap).ParseFiles(fileName)
+	// Read first: the file may be encrypted, and Parse needs the source rather
+	// than the bytes on disk. Parse avoids ParseGlob's interpretation of
+	// metacharacters in the file name.
+	source, err := readTemplateSource(fileName)
+	if err != nil {
+		return nil, fmt.Errorf("could not read template %s: %w", fileName, err)
+	}
+
+	tmpl, err := template.New(path.Base(fileName)).Option("missingkey=default").Funcs(funcMap).Parse(source)
 	if err != nil {
 		return nil, fmt.Errorf("could not parse template %s: %w", fileName, err)
 	}
@@ -1411,6 +1451,48 @@ func RenderTemplate(fileName string, data TemplateStruct) (*RenderedTemplate, er
 	}
 
 	return result, nil
+}
+
+// readTemplateSource reads a template, decrypting it first if its whole content
+// is a WWENC ciphertext. Unencrypted content is returned unchanged.
+func readTemplateSource(fileName string) (string, error) {
+	content, err := os.ReadFile(fileName)
+	if err != nil {
+		return "", err
+	}
+
+	source := string(content)
+	ciphertext := strings.TrimSpace(source)
+
+	// A plaintext template that only mentions a ciphertext must keep working.
+	if !strings.HasPrefix(ciphertext, wwenc.Prefix) {
+		return source, nil
+	}
+
+	// A truncated envelope must fail here, not render as a blob.
+	if !wwenc.IsCiphertext(ciphertext) {
+		return "", fmt.Errorf("%w: %s begins with %s but is not a complete ciphertext",
+			wwenc.ErrMalformedCiphertext, fileName, wwenc.Prefix)
+	}
+
+	passwords, err := encryptionPasswords()
+	if err != nil {
+		return "", fmt.Errorf("reading encrypted template %s: %w", fileName, err)
+	}
+
+	plaintext, err := wwenc.Decrypt(ciphertext, passwords)
+	if err != nil {
+		return "", fmt.Errorf("decrypting template %s: %w", fileName, err)
+	}
+
+	// Nested whole-file encryption is ambiguous, so reject it.
+	if wwenc.IsCiphertext(strings.TrimSpace(plaintext)) {
+		return "", fmt.Errorf(
+			"%s decrypts to another ciphertext; nested whole-file encryption is not supported, decrypt one layer first",
+			fileName)
+	}
+
+	return plaintext, nil
 }
 
 // RenderTemplateFile is a wrapper around RenderTemplate for callers that only

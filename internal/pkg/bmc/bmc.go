@@ -13,6 +13,7 @@ import (
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -32,9 +33,44 @@ func (tstruct *TemplateStruct) Result() (string, error) {
 	return tstruct.result.out, tstruct.result.err
 }
 
+// decryptPassword replaces an encrypted IPMI password with its plaintext before
+// the password is rendered into the BMC command. An empty or plaintext password
+// is left alone; a value that begins with the WWENC prefix but is not a
+// complete valid ciphertext is an error.
+func (tstruct *TemplateStruct) decryptPassword() error {
+	if !wwenc.HasCiphertextPrefix(tstruct.Password) {
+		return nil
+	}
+	if err := wwenc.ValidateCiphertext(tstruct.Password); err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
+	}
+	passwords, err := wwenc.LoadConfiguredPasswords()
+	if err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
+	}
+	plaintext, err := wwenc.Decrypt(tstruct.Password, passwords)
+	if err != nil {
+		return fmt.Errorf("decrypting IPMI password for %s: %w", tstruct.Ipaddr, err)
+	}
+	tstruct.Password = plaintext
+	return nil
+}
+
+// redactPassword removes the plaintext password from a command before it is
+// logged. The command is still executed with the password.
+func redactPassword(command, password string) string {
+	if password == "" {
+		return command
+	}
+	return strings.ReplaceAll(command, password, "[redacted]")
+}
+
 func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 	if tstruct.Template == "" {
 		return "", fmt.Errorf("no bmc template specified")
+	}
+	if err := tstruct.decryptPassword(); err != nil {
+		return "", err
 	}
 	if !strings.HasPrefix(tstruct.Template, "/") {
 		conf := warewulfconf.Get()
@@ -54,7 +90,7 @@ func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 		return "", err
 	}
 	cmdStr = strings.TrimSpace(tbuffer.String())
-	wwlog.Debug("bmc command: %s", cmdStr)
+	wwlog.Debug("bmc command: %s", redactPassword(cmdStr, tstruct.Password))
 	// ipmitool uses the local bmc, that of the warewulf server itself, when given
 	// neither a target host (-H) nor an explicit interface (-I)
 	if fields := strings.Fields(cmdStr); len(fields) > 0 && fields[0] == "ipmitool" &&

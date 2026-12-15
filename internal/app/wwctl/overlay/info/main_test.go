@@ -3,12 +3,16 @@ package info
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
+	"github.com/warewulf/warewulf/internal/pkg/wwenc"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -541,6 +545,164 @@ func TestOverlayInfoMissingNode(t *testing.T) {
 
 	_, err := executeInfoCommand("--node", "missing", "test-overlay", "test.ww")
 	assert.ErrorContains(t, err, "could not get node missing")
+}
+
+func TestOverlayInfoEncryptedTemplateNoSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	cmd := GetCommand()
+	stdout := new(bytes.Buffer)
+	stderr := new(bytes.Buffer)
+	cmd.SetOut(stdout)
+	cmd.SetErr(stderr)
+	wwlog.SetLogWriter(stderr)
+	cmd.SetArgs([]string{"test-overlay", "secret.ww"})
+
+	err = cmd.Execute()
+	assert.NoError(t, err)
+	assert.Contains(t, stderr.String(), "encrypted as a whole")
+	assert.Contains(t, stderr.String(), "encryption password file")
+	assert.Contains(t, stderr.String(), "wwctl decrypt --file")
+	assert.NotContains(t, stderr.String(), "Could not read template file")
+	assert.Contains(t, stdout.String(), "VARIABLE")
+}
+
+func TestOverlayInfoMalformedEncryptedTemplate(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/broken.ww", "WWENC[broken]\n")
+
+	for _, args := range [][]string{
+		{"test-overlay", "broken.ww"},
+		{"--node", "node1", "--render", "test-overlay", "broken.ww"},
+	} {
+		_, err := executeInfoCommand(args...)
+		assert.ErrorIs(t, err, wwenc.ErrMalformedCiphertext)
+		assert.ErrorContains(t, err, "invalid ciphertext")
+	}
+}
+
+func TestOverlayInfoEncryptedTemplateNoSourceRender(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	_, err = executeInfoCommand("--node", "node1", "--render", "test-overlay", "secret.ww")
+	assert.ErrorContains(t, err, "no encryption password source configured")
+	assert.ErrorContains(t, err, "encryption password file")
+	assert.NotContains(t, err.Error(), "could not parse variables")
+}
+
+func TestOverlayInfoEncryptedTemplateWithSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+
+	passwordFile := filepath.Join(t.TempDir(), "encryption-passwords.json")
+	assert.NoError(t, os.WriteFile(passwordFile, []byte(`{"production": "password"}`), 0o600))
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = passwordFile
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production",
+		"{{/* .Id: The node identifier */}}\n{{ .Id }}\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	output, err := executeInfoCommand("test-overlay", "secret.ww")
+	assert.NoError(t, err)
+	assert.Contains(t, output, ".Id")
+	assert.Contains(t, output, "The node identifier")
+	assert.NotContains(t, output, "encrypted as a whole")
+}
+
+func TestOverlayInfoEncryptedTemplateWrongPassword(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+
+	passwordFile := filepath.Join(t.TempDir(), "encryption-passwords.json")
+	assert.NoError(t, os.WriteFile(passwordFile, []byte(`{"production": "wrong password"}`), 0o600))
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = passwordFile
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production", "DB_PASSWORD=hunter2\n",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/secret.ww", ciphertext+"\n")
+
+	for _, args := range [][]string{
+		{"test-overlay", "secret.ww"},
+		{"--node", "node1", "--render", "test-overlay", "secret.ww"},
+	} {
+		_, err := executeInfoCommand(args...)
+		assert.ErrorIs(t, err, wwenc.ErrAuthentication)
+		assert.ErrorContains(t, err, "authentication failed")
+		assert.ErrorContains(t, err, `"production"`)
+	}
+}
+
+func TestOverlayInfoInlineCiphertextWithoutSource(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	warewulfd.SetNoDaemon()
+	t.Setenv(wwenc.PasswordsEnvVar, "")
+	t.Setenv(wwenc.PasswordFileEnvVar, "")
+	conf := config.Get()
+	old := conf.Warewulf.EncryptionPasswordFile
+	conf.Warewulf.EncryptionPasswordFile = ""
+	t.Cleanup(func() { conf.Warewulf.EncryptionPasswordFile = old })
+
+	ciphertext, err := wwenc.Encrypt("production", "hunter2",
+		map[string]string{"production": "password"})
+	assert.NoError(t, err)
+	env.WriteFile("var/lib/warewulf/overlays/test-overlay/inline.ww",
+		`{{/* .Id: node */}}`+"\n{{ .Id }}\n{{ decrypt \""+ciphertext+"\" }}\n")
+
+	output, err := executeInfoCommand("test-overlay", "inline.ww")
+	assert.NoError(t, err)
+	assert.Contains(t, output, ".Id")
+	assert.NotContains(t, output, "encrypted as a whole")
 }
 
 func executeInfoCommand(args ...string) (string, error) {
