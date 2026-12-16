@@ -21,6 +21,16 @@ Both upgrade commands support specifying ``--output-path=-`` to print the
 upgraded configuration file to standard out for inspection before replacing the
 configuration files.
 
+Two-stage boot images
+=====================
+
+Images that use two-stage boot carry Warewulf's dracut module, from the
+``warewulf-dracut`` package, in their initramfs. Keep that package at the same
+version as the Warewulf server: after upgrading the server, install the matching
+``warewulf-dracut`` in each such image and rebuild its initramfs, as described
+in :ref:`booting with dracut`. Rebuilding overlays does not update the
+initramfs.
+
 Per-service host overlays
 =========================
 

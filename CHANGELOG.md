@@ -174,6 +174,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   disabled. After upgrading, rebuild overlays and reboot nodes so that they
   receive the certificate; until then they cannot fetch runtime overlay
   updates. Set `tls: false` to keep plain HTTP. GHSA-jv3w-32mw-2mcp
+- When TLS is enabled, the dracut `wwinit` module no longer falls back to plain
+  HTTP for the runtime overlay if the system overlay has no server certificate.
+  It skips the runtime overlay with a warning, as `wwclient` does.
+  GHSA-jv3w-32mw-2mcp
 
 ### Fixed
 
