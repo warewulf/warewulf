@@ -182,28 +182,28 @@ option PXE.mtftp-delay code 5 = unsigned integer 8;
 
 option architecture-type   code 93  = unsigned integer 16;
 if exists user-class and option user-class = "iPXE" {
-    filename "http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}";
+  filename "http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}";
 } elsif substring (option vendor-class-identifier, 0, 10) = "HTTPClient" {
-    option vendor-class-identifier "HTTPClient";
-    if option architecture-type = 00:10 {
-        filename "http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi";
-    }
-    if option architecture-type = 00:13 {
-        filename "http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi";
-    }
+  option vendor-class-identifier "HTTPClient";
+  if option architecture-type = 00:10 {
+    filename "http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi";
+  }
+  if option architecture-type = 00:13 {
+    filename "http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi";
+  }
 } else {
-    if option architecture-type = 00:00 {
-        filename "/warewulf/undionly.kpxe";
-    }
-    if option architecture-type = 00:07 {
-        filename "/warewulf/ipxe-snponly-x86_64.efi";
-    }
-    if option architecture-type = 00:09 {
-        filename "/warewulf/ipxe-snponly-x86_64.efi";
-    }
-    if option architecture-type = 00:0B {
-        filename "/warewulf/snponly.efi";
-    }
+  if option architecture-type = 00:00 {
+    filename "/warewulf/undionly.kpxe";
+  }
+  if option architecture-type = 00:07 {
+    filename "/warewulf/ipxe-snponly-x86_64.efi";
+  }
+  if option architecture-type = 00:09 {
+    filename "/warewulf/ipxe-snponly-x86_64.efi";
+  }
+  if option architecture-type = 00:0B {
+    filename "/warewulf/snponly.efi";
+  }
 }
 subnet 192.168.0.0 netmask 255.255.255.0 {
     max-lease-time 120;
