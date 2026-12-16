@@ -132,6 +132,24 @@ dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}
 			args: []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
 			log:  dnsmasq_hosts_httpboot_ipxe,
 		},
+		{
+			// HTTP boot clients get iPXE; PXE clients still get shim over
+			// TFTP. The iPXE rule must stay last: dnsmasq uses the last
+			// matching dhcp-boot.
+			name:     "dnsmasq:ww4-hosts.conf(grubboot-httpboot-ipxe)",
+			conf:     "warewulf.conf.httpboot-ipxe",
+			args:     []string{"--render-host", "dnsmasq", "etc/dnsmasq.d/ww4-hosts.conf.ww"},
+			grubBoot: true,
+			log: `dhcp-match=set:efi-http-a64,option:client-arch,19
+# http boot chooses what UEFI HTTP boot clients start: shim/grub (default) or iPXE
+dhcp-boot=tag:efi-http,tag:efi-http-x64,tag:!iPXE,"http://192.168.0.1:9873/efiboot/ipxe-snponly-x86_64.efi"
+dhcp-boot=tag:efi-http,tag:efi-http-a64,tag:!iPXE,"http://192.168.0.1:9873/efiboot/arm64-efi/snponly.efi"
+dhcp-boot=tag:x86PC,"warewulf/shim.efi"
+dhcp-boot=tag:aarch64,tag:!efi-http,"warewulf/aarch64/shim.efi"
+# iPXE binary will get the following configuration file
+dhcp-boot=tag:iPXE,"http://192.168.0.1:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}"
+dhcp-no-override`,
+		},
 	}
 
 	for _, tt := range tests {
