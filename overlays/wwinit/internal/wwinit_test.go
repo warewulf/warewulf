@@ -238,6 +238,7 @@ writeFile: true
 Filename: warewulf/mounts
 
 /dev/sda1 ext4 /mnt/foo
+/dev/sda4 ext4 /mnt/sync sync,noatime
 `
 
 const wwinit_mounts_ignition string = `backupFile: true
@@ -245,4 +246,5 @@ writeFile: true
 Filename: warewulf/mounts
 
 /dev/sdb1 ext4 /mnt/bar
+/dev/sdb4 ext4 /mnt/sync sync,noatime
 `

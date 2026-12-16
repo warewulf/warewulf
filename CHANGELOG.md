@@ -214,6 +214,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   every device as formatted, and skip a device that doesn't exist instead of
   failing. Include `blkid` instead of `wipefs` in the Dracut image. #2422
 - Removed an invalid `continue` from the `mkswap` overlay. #2422
+- A two-stage boot mounts non-root file systems with their `mount_options`. #2423
 
 ### Dependencies
 
