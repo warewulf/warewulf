@@ -158,6 +158,9 @@ nodes:
               format: btrfs
               path: /scratch
               wipeFilesystem: true
+              mountOptions:
+                - noatime
+                - sync
             - device: /dev/disk/by-partlabel/swap
               format: swap
               path: swap`,
@@ -176,6 +179,7 @@ After=ww-ignition.service
 Where=/scratch
 What=/dev/disk/by-partlabel/scratch
 Type=btrfs
+Options=noatime,sync
 [Install]
 RequiredBy=local-fs.target
 `,
@@ -243,6 +247,7 @@ nodes:
         format: btrfs
         path: /scratch
         wipe_filesystem: true
+        mount_options: "noatime, sync"
       /dev/disk/by-partlabel/swap:
         format: swap
         path: swap`,
@@ -272,6 +277,10 @@ nodes:
       {
         "device": "/dev/disk/by-partlabel/scratch",
         "format": "btrfs",
+        "mountOptions": [
+          "noatime",
+          "sync"
+        ],
         "path": "/scratch",
         "wipeFilesystem": true
       },

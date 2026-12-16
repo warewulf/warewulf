@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 
 	types_3_4 "github.com/coreos/ignition/v2/config/v3_2/types"
 	"github.com/coreos/vcontext/path"
@@ -105,8 +106,10 @@ func (node *Node) GetIgnitionStorage() (stor types_3_4.Storage, rep string, err 
 	var fileSystems []types_3_4.Filesystem
 	for fsdevice, fs := range node.FileSystems {
 		var mountOptions []types_3_4.MountOption
-		for _, opt := range fs.MountOptions {
-			mountOptions = append(mountOptions, types_3_4.MountOption(opt))
+		for _, opt := range strings.Split(fs.MountOptions, ",") {
+			if opt = strings.TrimSpace(opt); opt != "" {
+				mountOptions = append(mountOptions, types_3_4.MountOption(opt))
+			}
 		}
 		var fsOption []types_3_4.FilesystemOption
 		for _, opt := range fs.Options {
@@ -126,7 +129,7 @@ func (node *Node) GetIgnitionStorage() (stor types_3_4.Storage, rep string, err 
 		if fs.Label != "" {
 			myFs.Label = &fs.Label
 		}
-		if fs.MountOptions != "" {
+		if len(mountOptions) != 0 {
 			myFs.MountOptions = mountOptions
 		}
 		if len(fs.Options) != 0 {

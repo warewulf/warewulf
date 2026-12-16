@@ -215,6 +215,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   failing. Include `blkid` instead of `wipefs` in the Dracut image. #2422
 - Removed an invalid `continue` from the `mkswap` overlay. #2422
 - A two-stage boot mounts non-root file systems with their `mount_options`. #2423
+- The `ignition` overlay passes a file system's comma-separated `mount_options`
+  to Ignition as separate options instead of one per character, and joins
+  `mountOptions` from the `ignition` resource with commas in mount units. #2424
 
 ### Dependencies
 

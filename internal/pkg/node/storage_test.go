@@ -50,3 +50,40 @@ func Test_GetIgnitionStorage(t *testing.T) {
 		})
 	}
 }
+
+func Test_GetIgnitionStorage_MountOptions(t *testing.T) {
+	tests := map[string]struct {
+		mountOptions string
+		expected     []types_3_4.MountOption
+	}{
+		"none": {
+			mountOptions: "",
+			expected:     nil,
+		},
+		"single": {
+			mountOptions: "sync",
+			expected:     []types_3_4.MountOption{"sync"},
+		},
+		"multiple": {
+			mountOptions: "sync,noatime",
+			expected:     []types_3_4.MountOption{"sync", "noatime"},
+		},
+		"spaces and empty entries": {
+			mountOptions: " sync, ,noatime,",
+			expected:     []types_3_4.MountOption{"sync", "noatime"},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			n := NewNode("n1")
+			n.FileSystems = map[string]*FileSystem{
+				"/dev/vda1": {Format: "ext4", Path: "/scratch", MountOptions: tt.mountOptions},
+			}
+			stor, _, err := n.GetIgnitionStorage()
+			assert.NoError(t, err)
+			assert.Len(t, stor.Filesystems, 1)
+			assert.Equal(t, tt.expected, stor.Filesystems[0].MountOptions)
+		})
+	}
+}
