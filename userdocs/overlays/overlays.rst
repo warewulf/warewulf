@@ -632,12 +632,12 @@ If any filesystem configuration is provided for a node with explicit arguments
 to ``wwctl <node|profile> set``, the ``mkfs`` resource is ignored.
 
 To use the mkfs overlay, include mkfs and any necessary file-system-specific
-sub-commands in the Dracut image. Optionally also include wipefs to detect
-existing file systems.
+sub-commands in the Dracut image. Also include blkid, which detects existing
+file systems: without it, a device is formatted only when ``overwrite`` is set.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkfs --install mkfs.ext4 --install wipefs --regenerate-all
+   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkfs --install mkfs.ext4 --install blkid --regenerate-all
 
 For more information, see the :ref:`provision to disk` section.
 
@@ -657,12 +657,13 @@ provided using native filesystem fields or via a ``mkswap`` resource.
 If any filesystem configuration is provided for a node with explicit arguments
 to ``wwctl <node|profile> set``, the ``mkswap`` resource is ignored.
 
-To use the mkswap overlay, include mkswap in the Dracut image. Optionally also
-include wipefs to detect existing file systems.
+To use the mkswap overlay, include mkswap and blkid in the Dracut image. blkid
+detects existing swap signatures: without it, a device is formatted only when
+``overwrite`` is set.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkswap --regenerate-all
+   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkswap --install blkid --regenerate-all
 
 For a complete walkthrough of configuring swap to free memory consumed by the
 in-memory image, including which root filesystem types support swap reclamation,

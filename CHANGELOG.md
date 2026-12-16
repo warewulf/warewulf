@@ -209,6 +209,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `size_mib`. #2022
 - `wwctl overlay edit` creates a new overlay file with the default permissions
   (honouring the umask) instead of mode 0600. #1416
+- The `mkfs` and `mkswap` overlays now format a blank device. They detect
+  existing file systems with `blkid -p` instead of `wipefs -n`, which reported
+  every device as formatted, and skip a device that doesn't exist instead of
+  failing. Include `blkid` instead of `wipefs` in the Dracut image. #2422
+- Removed an invalid `continue` from the `mkswap` overlay. #2422
 
 ### Dependencies
 

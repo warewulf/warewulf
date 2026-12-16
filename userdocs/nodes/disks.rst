@@ -450,7 +450,7 @@ functionality is used:
 
   - **mkfs.ext4**, **mkfs.btrfs**, etc: used by mkfs to format specific file systems
 
-  - **wipefs:** used to determine if a file system already exists
+  - **blkid:** used to determine if a file system already exists
 
 .. code-block:: shell
 
@@ -461,7 +461,7 @@ functionality is used:
      --install udevadm \
      --install mkfs \
      --install mkfs.ext4 \
-     --install wipefs \
+     --install blkid \
      --regenerate-all
 
 Configuring the root device
