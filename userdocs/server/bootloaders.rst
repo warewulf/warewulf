@@ -317,24 +317,17 @@ HTTP boot
 =========
 
 Warewulf also supports directly booting over HTTP from a modern EFI system.
+HTTP boot starts either shim and GRUB (the default) or iPXE, chosen by the
+``warewulf:http boot`` setting:
 
-.. note::
+.. code-block:: yaml
 
-   Warewulf HTTP boot always uses shim and GRUB regardless of the
-   ``warewulf:grubboot`` setting, so both must be installed in the node's image
-   (see `Booting with GRUB`_).
+   warewulf:
+     http boot: ipxe
 
-The node firmware fetches ``shim.efi`` over HTTP instead of TFTP, and the rest
-of the chain proceeds as it does for a TFTP-booted GRUB node. Warewulf also
-serves the configured iPXE EFI binaries over HTTP at ``/efiboot/<path>``,
-where ``<path>`` is the ``tftp.ipxe`` value (e.g.
-``/efiboot/arm64-efi/snponly.efi``), from the iPXE source directory and
-without node identification or asset key; a DHCP rule
-that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
-GRUB. Each binary must be a regular file under ``paths.ipxesource``, or a
-symlink that resolves within it.
-
-The flow diagram is the following:
+With the default ``grub``, the node firmware fetches ``shim.efi`` over HTTP
+instead of TFTP, and the rest of the chain proceeds as it does for a
+TFTP-booted GRUB node. The boot flow is:
 
 .. graphviz::
 
@@ -354,14 +347,36 @@ directly from the node's assigned image.
 
 .. note::
 
+   With ``grub``, Warewulf HTTP boot uses shim and GRUB regardless of the
+   ``warewulf:grubboot`` setting, so both must be installed in the node's image
+   (see `Booting with GRUB`_).
+
+With ``ipxe``, both DHCP backends hand UEFI HTTP boot clients an iPXE binary
+served by warewulfd at ``http://<server>:<port>/efiboot/<path>``, chosen by
+the client's architecture. Warewulf serves the configured iPXE EFI binaries
+over HTTP at ``/efiboot/<path>``, where ``<path>`` is the ``tftp.ipxe`` value
+(e.g. ``/efiboot/arm64-efi/snponly.efi``), from the iPXE source directory and
+without node identification or asset key. Each binary must be a regular file
+under ``paths.ipxesource``, or a symlink that resolves within it. Only x86-64
+(architecture type 16) and arm64 (architecture type 19) HTTP boot clients
+receive an iPXE URL; HTTP boot clients of other architectures get no boot
+file. The chainloaded iPXE then fetches its per-node configuration script from
+the same server's ``/ipxe/`` route, which continues the regular iPXE boot
+method.
+
+.. note::
+
    HTTP boot has the following limitations in the current implementation.
 
    * The HTTP boot URI is built from the server's IPv4 address, so HTTP boot
      requires an IPv4 address on the provisioning interface and is not usable on
      an IPv6-only Warewulf server.
-   * The ``/efiboot/`` route identifies the requesting node from the ``wwid``
-     query parameter or, when that is absent, from a lookup of the client's
-     address in the IPv4 ARP cache. See :ref:`server-routes` for details.
+   * With ``grub``, the ``/efiboot/`` route identifies the requesting node from
+     the ``wwid`` query parameter or, when that is absent, from a lookup of the
+     client's address in the IPv4 ARP cache. See :ref:`server-routes` for
+     details. With ``ipxe``, the iPXE binary is served without node
+     identification, and the chainloaded iPXE identifies the node by its MAC
+     address in the ``/ipxe/`` URL.
 
 .. _booting with dracut:
 
