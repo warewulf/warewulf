@@ -95,6 +95,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   detect an outdated initramfs.
 - A security policy (`SECURITY.md`) describing supported versions and how to
   report vulnerabilities privately. #2317
+- `wwctl node set` and `wwctl profile set` accept `--fsmountoptions` to set a
+  file system's `mount_options`. #2423
 
 ### Changed
 

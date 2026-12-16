@@ -135,7 +135,7 @@ type FileSystem struct {
 	Label           string   `yaml:"label,omitempty"           json:"label,omitempty"                           comment:"the label of the filesystem"`
 	Uuid            string   `yaml:"uuid,omitempty"            json:"uuid,omitempty"                            comment:"the uuid of the filesystem"`
 	Options         []string `yaml:"options,omitempty"         json:"options,omitempty"                         comment:"any additional options to be passed to the format-specific mkfs utility"`
-	MountOptions    string   `yaml:"mount_options,omitempty"   json:"mount_options,omitempty"                   comment:"any special options to be passed to the mount command"`
+	MountOptions    string   `yaml:"mount_options,omitempty"   json:"mount_options,omitempty"   lopt:"fsmountoptions" comment:"options to be passed to the mount command, comma-separated" scope:"fs"`
 }
 
 type Resource interface{}
