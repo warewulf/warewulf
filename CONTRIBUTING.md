@@ -57,14 +57,12 @@ requests. Report them privately, as described in
 
 - CI checks every PR for sign-off, a CHANGELOG entry under an
   unreleased heading, `userdocs/` and test updates for code changes,
-  and a CONTRIBUTORS.md entry for the author. Maintainers apply the
-  `nochangelog`, `nodocs` or `notests` label when a PR needs no such
-  change.
+  and a CONTRIBUTORS.md entry for the author.
 
-- PRs which introduce a new Go dependency to the project should
-  explain why the dependency is required. Any new dependency should be
-  added to `LICENSE_DEPENDENCIES.md` by running
-  `scripts/update-license-dependencies.sh`.
+- PRs which introduce a new Go dependency to the project should explain why the
+  dependency is required. Every dependency must use a license in
+  `LICENSES_ALLOWED` (`Variables.mk`). Adding a license to that list needs
+  maintainer review.
 
 ## Documentation
 
