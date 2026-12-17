@@ -203,6 +203,9 @@ func addNode() usecase.Interactor {
 					return status.Wrap(fmt.Errorf("overlay '%s' does not exist", overlay_), status.InvalidArgument)
 				}
 			}
+			if err := node.ValidateNumericFields(&input.Node, registry.Nodes[input.ID]); err != nil {
+				return status.Wrap(err, status.InvalidArgument)
+			}
 			registry.Nodes[input.ID] = &input.Node
 			if err := registry.Persist(); err != nil {
 				return err
@@ -281,6 +284,9 @@ func updateNode() usecase.Interactor {
 			if nodePtr, err := registry.GetNodeOnlyPtr(input.ID); err != nil {
 				return status.Wrap(err, status.NotFound)
 			} else {
+				if err := node.ValidateNumericFields(&input.Node, nodePtr); err != nil {
+					return status.Wrap(err, status.InvalidArgument)
+				}
 				if err := mergo.MergeWithOverwrite(nodePtr, &input.Node); err != nil {
 					return err
 				}

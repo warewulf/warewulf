@@ -1,12 +1,13 @@
 package edit
 
 import (
+	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/warewulf/warewulf/internal/app/wwctl/editor"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
@@ -19,11 +20,11 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("can not write to config: exiting")
 	}
 
-	editor := os.Getenv("EDITOR")
-	if editor == "" {
-		editor = "/bin/vi"
+	editorPath := os.Getenv("EDITOR")
+	if editorPath == "" {
+		editorPath = "/bin/vi"
 	}
-	wwlog.Debug("using editor: %s", editor)
+	wwlog.Debug("using editor: %s", editorPath)
 
 	registry, regErr := node.New()
 	if regErr != nil {
@@ -63,38 +64,40 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	sum1, sumErr := util.HashFile(tempFile)
-	if sumErr != nil {
-		return sumErr
+	if err := tempFile.Close(); err != nil {
+		return err
 	}
-	wwlog.Debug("original hash: %s", sum1)
+	original, err := os.ReadFile(tempFile.Name())
+	if err != nil {
+		return err
+	}
 
 	for {
-		if err := util.ExecInteractive(editor, tempFile.Name()); err != nil {
+		if err := util.ExecInteractive(editorPath, tempFile.Name()); err != nil {
 			return fmt.Errorf("editor process exited with non-zero code: %w", err)
 		}
 
-		sum2, sumErr := util.HashFile(tempFile)
-		if sumErr != nil {
-			return sumErr
+		// Editors may replace the file on save. Read the path the editor wrote.
+		editYaml, err := os.ReadFile(tempFile.Name())
+		if err != nil {
+			return err
 		}
-		wwlog.Debug("edited hash: %s", sum2)
-
-		if sum1 != sum2 {
+		if !bytes.Equal(original, editYaml) {
 			wwlog.Debug("modified")
-
-			editYaml, err := io.ReadAll(tempFile)
-			if err != nil {
-				return err
-			}
 			editProfiles := make(map[string]*node.Profile)
 			if err := yaml.Unmarshal(editYaml, &editProfiles); err != nil {
 				wwlog.Error("%v\n", err)
 				if util.Confirm("Parse error: retry") {
 					continue
-				} else {
-					break
 				}
+				return err
+			}
+
+			if err := editor.ValidateChanges("profile", editProfiles, registry.NodeProfiles); err != nil {
+				if editor.Retry(err) {
+					continue
+				}
+				return err
 			}
 
 			var added, deleted, updated int
@@ -105,17 +108,20 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 					deleted += 1
 				}
 			}
-			for profileID := range editProfiles {
+			for profileID, edited := range editProfiles {
+				if edited == nil {
+					continue
+				}
 				if _, ok := origProfiles[profileID]; !ok {
 					wwlog.Verbose("add profile: %s", profileID)
 					added += 1
-					registry.NodeProfiles[profileID] = editProfiles[profileID]
-				} else if equalYaml, err := util.EqualYaml(origProfiles[profileID], editProfiles[profileID]); err != nil {
+					registry.NodeProfiles[profileID] = edited
+				} else if equalYaml, err := util.EqualYaml(origProfiles[profileID], edited); err != nil {
 					return err
 				} else if !equalYaml {
 					wwlog.Verbose("update profile: %s", profileID)
 					updated += 1
-					registry.NodeProfiles[profileID] = editProfiles[profileID]
+					registry.NodeProfiles[profileID] = edited
 				}
 			}
 

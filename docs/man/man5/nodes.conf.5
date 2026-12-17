@@ -17,6 +17,13 @@ without notice between Warewulf versions. The recommended and only
 supported mechanism for updating \fBnodes.conf\fP is via
 \fBwwctl(1)\fP.
 
+For partition \fBsize_mib\fP and \fBstart_mib\fP and network device
+\fBmtu\fP and \fBprefixlen6\fP, specify 0 or decimal digits starting with
+1 through 9. Partition sizes and start offsets are in MiB. IPv6 prefix
+lengths range from 0 to 128.
+The partition \fBnumber\fP also accepts a leading plus sign and leading zeros.
+\fBwwctl\fP checks new and changed numeric values before saving the update.
+
 .SH SEE ALSO
 
 \fBwwctl(1)\fP, \fBwwctl-node(1)\fP, \fBwwctl-profile(1)\fP

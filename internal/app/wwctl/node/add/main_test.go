@@ -19,6 +19,11 @@ func Test_Add(t *testing.T) {
 		inDb    string
 		outDb   string
 	}{
+		{name: "invalid prefix length on multiple new nodes",
+			args:    []string{"n[01-02]", "--prefixlen6=-1"},
+			wantErr: true,
+			outDb:   "nodeprofiles: {}\nnodes: {}",
+		},
 		{name: "single node add",
 			args:    []string{"n01"},
 			wantErr: false,
@@ -345,6 +350,7 @@ nodes:
 			err = baseCmd.Execute()
 			if tt.wantErr {
 				assert.Error(t, err)
+				assert.Equal(t, tt.inDb, env.ReadFile("etc/warewulf/nodes.conf"))
 			} else {
 				assert.NoError(t, err)
 			}
