@@ -468,10 +468,15 @@ dhcp-match=set:efi-http6-a64,option6:61,19  # EFI aarch64 HTTP boot
 dhcp-option=tag:x86PC,option6:bootfile-url,"tftp://[2001:db8::1]/warewulf/ipxe-snponly-x86_64.efi"
 dhcp-option=tag:aarch64,option6:bootfile-url,"tftp://[2001:db8::1]/warewulf/snponly.efi"
 
-# UEFI HTTP boot over IPv6; dnsmasq cannot send the DHCPv6 vendor class (option 16)
-# with an enterprise number, so none is sent
+# UEFI HTTP boot over IPv6. EDK2 firmware ignores the boot URL unless the DHCPv6
+# vendor class (option 16) has "HTTPClient" at data offset 6. dnsmasq sends each
+# item as a 2-byte length plus text and cannot send an enterprise number, so the
+# 2-character item "WW" places "HTTPClient" at offset 6. The enterprise number
+# that clients read is then 0x00025757, not 343; EDK2 does not check it.
 dhcp-option=tag:efi-http6-x64,tag:!iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/efiboot/ipxe-snponly-x86_64.efi"
+dhcp-option-force=tag:efi-http6-x64,option6:16,WW,HTTPClient
 dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/efiboot/arm64-efi/snponly.efi"
+dhcp-option-force=tag:efi-http6-a64,option6:16,WW,HTTPClient
 
 # IPv6 iPXE binary will get the following configuration file
 dhcp-option=tag:iPXE,option6:bootfile-url,"http://[2001:db8::1]:9873/ipxe/${mac:hexhyp}?assetkey=${asset}&uuid=${uuid}"

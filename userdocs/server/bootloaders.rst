@@ -372,9 +372,11 @@ method.
      ``warewulf: http boot: ipxe``. The URI then uses the server's IPv6
      address in brackets. shim/GRUB over IPv6 cannot identify the node, and
      the ISC ``dhcpd`` backend has no IPv6 support. The DHCPv6 reply carries
-     the boot file URL but no vendor class option (dnsmasq cannot send it
-     with an enterprise number), and real UEFI firmware has not been tested
-     with it.
+     the boot file URL and a vendor class option (16) containing
+     ``HTTPClient``, which EDK2-based firmware requires. dnsmasq cannot send
+     the vendor class with enterprise number 343, so firmware that checks the
+     enterprise number may ignore the reply. x86-64 OVMF has been tested;
+     aarch64 and vendor firmware have not.
    * With ``grub``, the ``/efiboot/`` route identifies the requesting node from
      the ``wwid`` query parameter or, when that is absent, from a lookup of the
      client's address in the IPv4 ARP cache. See :ref:`server-routes` for

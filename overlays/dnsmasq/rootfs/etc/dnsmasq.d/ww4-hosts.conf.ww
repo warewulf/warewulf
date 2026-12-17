@@ -81,13 +81,18 @@ dhcp-option=tag:aarch64,option6:bootfile-url,"tftp://[{{$.Ipaddr6}}]/warewulf/{{
 {{ end -}}
 
 {{- if eq $httpBoot "ipxe" }}
-# UEFI HTTP boot over IPv6; dnsmasq cannot send the DHCPv6 vendor class (option 16)
-# with an enterprise number, so none is sent
+# UEFI HTTP boot over IPv6. EDK2 firmware ignores the boot URL unless the DHCPv6
+# vendor class (option 16) has "HTTPClient" at data offset 6. dnsmasq sends each
+# item as a 2-byte length plus text and cannot send an enterprise number, so the
+# 2-character item "WW" places "HTTPClient" at offset 6. The enterprise number
+# that clients read is then 0x00025757, not 343; EDK2 does not check it.
 {{ with (index $.Tftp.IpxeBinaries "00:07" ) -}}
 dhcp-option=tag:efi-http6-x64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:07" | clean }}"
+dhcp-option-force=tag:efi-http6-x64,option6:16,WW,HTTPClient
 {{ end -}}
 {{ with (index $.Tftp.IpxeBinaries "00:0B" ) -}}
 dhcp-option=tag:efi-http6-a64,tag:!iPXE,option6:bootfile-url,"http://[{{$.Ipaddr6}}]:{{$.Warewulf.Port}}/efiboot/{{ index $.Tftp.IpxeBinaries "00:0B" | clean }}"
+dhcp-option-force=tag:efi-http6-a64,option6:16,WW,HTTPClient
 {{ end }}
 {{ end -}}
 
