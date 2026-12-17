@@ -119,7 +119,7 @@ staticcheck: $(GOLANG_STATICCHECK) $(config) ## Run static code check
 
 .PHONY: shellcheck
 shellcheck: ## Check shell scripts for portability
-	files=$$(grep -rlE '^#!(/usr)?/bin/(env )?(ba)?sh' --exclude='*.ww' --exclude='*.go' dracut/modules.d overlays) \
+	files=$$(grep -rlE '^#!(/usr)?/bin/(env )?(ba)?sh' --exclude='*.ww' --exclude='*.go' dracut/modules.d overlays .github/scripts) \
 	    && $(SHELLCHECK) --severity=warning $$files
 
 .PHONY: deadcode
