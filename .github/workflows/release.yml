@@ -171,6 +171,19 @@ jobs:
           path: |
             /var/lib/mock/${{ matrix.target }}-${{ matrix.arch }}/result/warewulf-*.rpm
 
+  docker:
+    needs: dist
+    if: >-
+      github.event_name != 'schedule'
+      || needs.dist.outputs.needs-build == 'true'
+    name: Build the Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Warewulf
+        uses: actions/checkout@v4
+      - name: Build the Docker image
+        run: docker build . --file Dockerfile --no-cache --pull
+
   release:
     needs: [dist, rpms]
     if: >-
