@@ -53,6 +53,14 @@ requests. Report them privately, as described in
 - Make sure you have locally tested using `make test` and that all
   tests succeed before submitting the PR.
 
+- Add yourself to [CONTRIBUTORS.md](CONTRIBUTORS.md) in your first PR.
+
+- CI checks every PR for sign-off, a CHANGELOG entry under an
+  unreleased heading, `userdocs/` and test updates for code changes,
+  and a CONTRIBUTORS.md entry for the author. Maintainers apply the
+  `nochangelog`, `nodocs` or `notests` label when a PR needs no such
+  change.
+
 - PRs which introduce a new Go dependency to the project should
   explain why the dependency is required. Any new dependency should be
   added to `LICENSE_DEPENDENCIES.md` by running
