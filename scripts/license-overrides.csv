@@ -1,0 +1,16 @@
+# Licenses of dependencies that go-licenses cannot identify, read by
+# scripts/licenses.sh. go-licenses only looks for a license file between a
+# package and the root of its Go module.
+#
+# One override per line: <package>,<license URL>,<SPDX license>
+# Explain each override in a comment above it, and put the package's license
+# text in scripts/license-texts/<package>/ (shipped in place of the files
+# go-licenses save would copy).
+
+# A nested module of github.com/rootless-containers/proto, which is
+# Apache-2.0 per its README and root COPYING.
+github.com/rootless-containers/proto/go-proto,https://github.com/rootless-containers/proto/blob/master/README.md#license,Apache-2.0
+
+# Apache-2.0 per the LICENSE at the root of its repository, which
+# go-licenses v2 does not find from this deeply nested package.
+github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer,https://github.com/cyberphone/json-canonicalization/blob/master/LICENSE,Apache-2.0

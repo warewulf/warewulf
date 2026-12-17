@@ -43,6 +43,8 @@ dist: $(config) ## Create a distributable source tarball
 	git ls-files >$(TMPDIR)/dist-files
 	tar -c --files-from $(TMPDIR)/dist-files | tar -C $(TMPDIR)/$(WAREWULF)-$(VERSION) -x
 	test -d vendor/ && cp -a vendor/ $(TMPDIR)/$(WAREWULF)-$(VERSION) || :
+	test -f LICENSE_DEPENDENCIES.md && cp LICENSE_DEPENDENCIES.md $(TMPDIR)/$(WAREWULF)-$(VERSION) || :
+	test -d third-party/ && cp -a third-party/ $(TMPDIR)/$(WAREWULF)-$(VERSION) || :
 	scripts/get-version.sh >$(TMPDIR)/$(WAREWULF)-$(VERSION)/VERSION
 	tar -C $(TMPDIR) -czf $(WAREWULF)-$(VERSION).tar.gz $(WAREWULF)-$(VERSION)
 	rm -rf $(TMPDIR)
@@ -149,12 +151,22 @@ test-cover: $(config) ## Generate a coverage report for the test suite
 	go tool cover -html=coverage/cover.out -o=coverage/cover.html
 
 .PHONY: LICENSE_DEPENDENCIES.md
-LICENSE_DEPENDENCIES.md: $(GOLANG_LICENSES) scripts/update-license-dependencies.sh
-	rm -rf vendor
-	GOLANG_LICENSES=$(GOLANG_LICENSES) scripts/update-license-dependencies.sh
+LICENSE_DEPENDENCIES.md: $(GOLANG_LICENSES) $(config)
+	$(LICENSES_ENV) scripts/licenses.sh report >$@.tmp
+	mv $@.tmp $@
+
+.PHONY: third-party
+third-party: $(GOLANG_LICENSES) $(config)
+	$(LICENSES_ENV) scripts/licenses.sh save $@
 
 .PHONY: licenses
-licenses: LICENSE_DEPENDENCIES.md # Update LICENSE_DEPENDENCIES.md
+licenses: LICENSE_DEPENDENCIES.md third-party ## Generate LICENSE_DEPENDENCIES.md and third-party/
+
+.PHONY: licensecheck
+licensecheck: $(GOLANG_LICENSES) $(config) ## Check that dependencies use allowed licenses
+	$(LICENSES_ENV) scripts/licenses.sh check
+
+LICENSES_ENV = GOLANG_LICENSES=$(GOLANG_LICENSES) LICENSES_ALLOWED=$(LICENSES_ALLOWED) WW_GO_BUILD_TAGS="$(WW_GO_BUILD_TAGS)"
 
 .PHONY: cleanconfig
 cleanconfig:
@@ -167,8 +179,8 @@ cleantest:
 
 .PHONY: cleandist
 cleandist:
-	rm -f $(WAREWULF)-$(VERSION).tar.gz
-	rm -rf .dist/
+	rm -f $(WAREWULF)-$(VERSION).tar.gz LICENSE_DEPENDENCIES.md
+	rm -rf .dist/ third-party/
 
 .PHONY: cleanmake
 cleanmake:
@@ -240,6 +252,9 @@ install: build docs ## Install Warewulf from source
 	install -m 0644 include/firewalld/warewulf.xml $(DESTDIR)$(FIREWALLDDIR)
 	install -m 0644 include/systemd/warewulfd.service $(DESTDIR)$(SYSTEMDDIR)
 	install -m 0644 LICENSE.md $(DESTDIR)$(WWDOCDIR)
+	test ! -f LICENSE_DEPENDENCIES.md || install -m 0644 LICENSE_DEPENDENCIES.md $(DESTDIR)$(WWDOCDIR)
+	test ! -d third-party || find third-party -type f \
+	    | while read -r f; do install -D -m 0644 "$$f" "$(DESTDIR)$(WWDOCDIR)/$$f" || exit 1; done
 	install -m 0644 etc/bash_completion.d/wwctl $(DESTDIR)$(BASHCOMPDIR)/wwctl
 	for f in docs/man/man1/*.1.gz; do install -m 0644 $$f $(DESTDIR)$(MANDIR)/man1/; done
 	for f in docs/man/man5/*.5.gz; do install -m 0644 $$f $(DESTDIR)$(MANDIR)/man5/; done
@@ -272,7 +287,7 @@ wwclient: vendor
 wwclient.x86_64: vendor
 wwclient.aarch64: vendor
 update_configuration: vendor
-dist: vendor
+dist: vendor LICENSE_DEPENDENCIES.md third-party
 
 lint: $(GOLANGCI_LINT)
 deadcode: $(GOLANG_DEADCODE)

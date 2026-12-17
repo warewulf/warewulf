@@ -37,7 +37,9 @@ userdocs/_*
 userdocs/reference/*
 /warewulf-?.?.?/
 *.coverprofile
-LICENSE_DEPENDENCIES.csv
+LICENSE_DEPENDENCIES.md
+LICENSE_DEPENDENCIES.md.tmp
+/third-party/
 
 /vagrant/.vagrant
 /vagrant/*.pid
