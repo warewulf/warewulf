@@ -501,6 +501,11 @@ Two SSH overlays configure host keys (one set for all nodes in the cluster) and
 - ssh.authorized_keys
 - ssh.host_keys
 
+**ssh.host_keys** provisions only the host keys that exist in
+``/etc/warewulf/keys``. ``wwctl configure ssh`` generates them for the types
+listed under ``ssh: key types`` in ``warewulf.conf``. A key type with no key
+file is skipped instead of being written as an empty file.
+
 .. _Syncuser:
 
 syncuser
