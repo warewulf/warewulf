@@ -259,6 +259,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
   with `bind-interfaces` binds, every interface. It falls back to `interface=*`
   when no interface that is up holds the address. #2228
+- The `wwinit` dracut module unmounts the additional file systems it mounts for
+  image extraction before `switch_root`, and their systemd mount units mount
+  them after boot. Before this fix, the block device stayed busy after
+  `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
+  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333,
+  #2423
 
 ## v4.7.2, 2026-11-01
 
