@@ -159,6 +159,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- The `ssh.host_keys` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978
 - The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
   as empty strings so the boot script skips them. #1530
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
