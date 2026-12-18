@@ -108,6 +108,15 @@ export GOPROXY
 # built tags needed for wwbuild binary
 WW_GO_BUILD_TAGS := containers_image_openpgp containers_image_ostree
 
+# Licenses allowed for Go dependencies (scripts/licenses.sh check). Adding one
+# needs maintainer review. The RPM's License: tag is built from this list.
+LICENSES_ALLOWED := Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MIT,MPL-2.0,Unlicense
+empty :=
+space := $(empty) $(empty)
+comma := ,
+VARLIST += SPEC_LICENSE
+SPEC_LICENSE := $(subst $(space), AND ,$(sort BSD-3-Clause $(subst $(comma),$(space),$(LICENSES_ALLOWED))))
+
 .PHONY: defaults
 defaults: Defaults.mk
 

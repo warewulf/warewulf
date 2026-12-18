@@ -15,7 +15,8 @@ GOLANGCI_LINT := $(TOOLS_DIR)/golangci-lint-$(GOLANGCI_LINT_VERSION)-$(TOOLS_GO_
 
 GOLANG_DEADCODE := $(TOOLS_BIN)/deadcode
 
-GOLANG_LICENSES := $(TOOLS_BIN)/go-licenses
+GOLANG_LICENSES_VERSION := v2.0.1
+GOLANG_LICENSES := $(TOOLS_DIR)/go-licenses-$(GOLANG_LICENSES_VERSION)/go-licenses
 
 STATICCHECK_VERSION := v0.8.2
 GOLANG_STATICCHECK := $(TOOLS_DIR)/staticcheck-$(STATICCHECK_VERSION)-$(TOOLS_GO_VERSION)/staticcheck
@@ -41,7 +42,7 @@ $(GOLANG_DEADCODE):
 	GOBIN="$(PWD)/$(TOOLS_BIN)" go install golang.org/x/tools/cmd/deadcode@v0.34.0
 
 $(GOLANG_LICENSES):
-	GOBIN="$(PWD)/$(TOOLS_BIN)" go install github.com/google/go-licenses@v1.6.0
+	GOBIN="$(PWD)/$(dir $@)" go install github.com/google/go-licenses/v2@$(GOLANG_LICENSES_VERSION)
 
 $(GOLANG_STATICCHECK):
 	GOBIN="$(PWD)/$(dir $@)" go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
