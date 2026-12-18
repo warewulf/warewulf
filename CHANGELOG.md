@@ -50,6 +50,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `size_mib`. #2022 #2394
 - The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
   as empty strings so the boot script skips them. #1530 #2407
+- The `ssh.host_keys` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978 #2430
 
 ## v4.7.2, 2026-11-01
 
