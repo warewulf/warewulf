@@ -1,1 +1,6 @@
-{{Include "keys/ssh_host_dsa_key"}}
+{{- $key := Include "keys/ssh_host_dsa_key" -}}
+{{- if eq $key "" -}}
+{{ abort }}
+{{- else -}}
+{{ $key }}
+{{- end }}
