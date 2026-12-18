@@ -132,6 +132,22 @@ nodeprofiles:
         path: /var
 nodes: {}`,
 		},
+		"set fs mount options": {
+			args: []string{"--fsname=/dev/vdb", "--fspath=/var/data", "--fsformat=ext4", "--fsmountoptions=sync,noatime", "default"},
+			inDB: `
+nodeprofiles:
+  default: {}
+nodes: {}`,
+			outDb: `
+nodeprofiles:
+  default:
+    filesystems:
+      /dev/vdb:
+        format: ext4
+        path: /var/data
+        mount_options: sync,noatime
+nodes: {}`,
+		},
 		"single delete not existing fs": {
 			args:    []string{"--fsdel=foo", "default"},
 			wantErr: true,

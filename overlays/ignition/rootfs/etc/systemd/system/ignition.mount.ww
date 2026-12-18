@@ -39,7 +39,7 @@ Where={{ $fs.path }}
 What={{ $fs.device }}
 Type={{ $fs.format }}
 {{- if $fs.mountOptions }}
-Options={{ $fs.mountOptions | join "." }}
+Options={{ $fs.mountOptions | join "," }}
 {{- end }}
 [Install]
 RequiredBy=local-fs.target

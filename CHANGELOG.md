@@ -100,6 +100,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   detect an outdated initramfs.
 - A security policy (`SECURITY.md`) describing supported versions and how to
   report vulnerabilities privately. #2317
+- `wwctl node set` and `wwctl profile set` accept `--fsmountoptions` to set a
+  file system's `mount_options`. #2423
 
 ### Changed
 
@@ -214,6 +216,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `size_mib`. #2022
 - `wwctl overlay edit` creates a new overlay file with the default permissions
   (honouring the umask) instead of mode 0600. #1416
+- The `mkfs` and `mkswap` overlays now format a blank device. They detect
+  existing file systems with `blkid -p` instead of `wipefs -n`, which reported
+  every device as formatted, and skip a device that doesn't exist instead of
+  failing. Include `blkid` instead of `wipefs` in the Dracut image. #2422
+- Removed an invalid `continue` from the `mkswap` overlay. #2422
+- A two-stage boot mounts non-root file systems with their `mount_options`. #2423
+- The `ignition` overlay passes a file system's comma-separated `mount_options`
+  to Ignition as separate options instead of one per character, and joins
+  `mountOptions` from the `ignition` resource with commas in mount units. #2424
 
 ### Dependencies
 

@@ -67,13 +67,17 @@ the ``/dev/by-partlabel`` format. Except for a ``swap`` partition, an absolute
 path for the mount point must be specified for each file system. Depending on
 the image used, valid formats are ``btrfs``, ``ext3``, ``ext4``, and ``xfs``.
 Each file system has the switch ``wipe_filesystem`` to control whether an
-existing file system is wiped.
+existing file system is wiped. Mount options, comma-separated, are set with
+``--fsmountoptions`` (``mount_options`` in ``nodes.conf``). They apply wherever
+the file system is mounted, including when a two-stage boot mounts non-root
+file systems before extracting the image.
 
 .. code-block:: shell
 
    wwctl node set n1 \
      --diskname /dev/vda --partname scratch \
-     --fsname scratch --fsformat btrfs --fspath /scratch
+     --fsname scratch --fsformat btrfs --fspath /scratch \
+     --fsmountoptions noatime
 
 Boot-time configuration
 =======================
@@ -450,7 +454,7 @@ functionality is used:
 
   - **mkfs.ext4**, **mkfs.btrfs**, etc: used by mkfs to format specific file systems
 
-  - **wipefs:** used to determine if a file system already exists
+  - **blkid:** used to determine if a file system already exists
 
 .. code-block:: shell
 
@@ -461,7 +465,7 @@ functionality is used:
      --install udevadm \
      --install mkfs \
      --install mkfs.ext4 \
-     --install wipefs \
+     --install blkid \
      --regenerate-all
 
 Configuring the root device

@@ -41,18 +41,35 @@ if ! command -v die >/dev/null; then
     }
 fi
 
+# Returns 0 ("leave it alone") unless the device exists and is positively
+# blank. blkid -p exits 0 when it finds a signature and 2 when it finds none,
+# but also 2 when the device is missing, hence the block-device test first.
+# (wipefs -n can't be used: it exits 0 whether or not it finds a signature.)
 already_formatted() {
-    if ! command -v wipefs >/dev/null ; then
-        info "warewulf: wipefs not found, cannot check if device is already formatted"
+    if [ ! -b "${1}" ]; then
+        info "warewulf: mkswap: ${1} is not a block device, not formatting"
         return 0
     fi
 
-    if wipefs -n "${1}" &>/dev/null; then
-        info "warewulf: ${1} already formatted"
+    if ! command -v blkid >/dev/null ; then
+        info "warewulf: mkswap: blkid not found, cannot check if ${1} is already formatted"
         return 0
     fi
 
-    return 1
+    blkid -p "${1}" >/dev/null 2>&1
+    case $? in
+        0)
+            info "warewulf: ${1} already formatted"
+            return 0
+            ;;
+        2)
+            return 1
+            ;;
+        *)
+            info "warewulf: mkswap: cannot probe ${1}, not formatting"
+            return 0
+            ;;
+    esac
 }
 
 if command -v mkswap >/dev/null; then :
@@ -90,18 +107,35 @@ if ! command -v die >/dev/null; then
     }
 fi
 
+# Returns 0 ("leave it alone") unless the device exists and is positively
+# blank. blkid -p exits 0 when it finds a signature and 2 when it finds none,
+# but also 2 when the device is missing, hence the block-device test first.
+# (wipefs -n can't be used: it exits 0 whether or not it finds a signature.)
 already_formatted() {
-    if ! command -v wipefs >/dev/null ; then
-        info "warewulf: wipefs not found, cannot check if device is already formatted"
+    if [ ! -b "${1}" ]; then
+        info "warewulf: mkswap: ${1} is not a block device, not formatting"
         return 0
     fi
 
-    if wipefs -n "${1}" &>/dev/null; then
-        info "warewulf: ${1} already formatted"
+    if ! command -v blkid >/dev/null ; then
+        info "warewulf: mkswap: blkid not found, cannot check if ${1} is already formatted"
         return 0
     fi
 
-    return 1
+    blkid -p "${1}" >/dev/null 2>&1
+    case $? in
+        0)
+            info "warewulf: ${1} already formatted"
+            return 0
+            ;;
+        2)
+            return 1
+            ;;
+        *)
+            info "warewulf: mkswap: cannot probe ${1}, not formatting"
+            return 0
+            ;;
+    esac
 }
 
 if command -v mkswap >/dev/null; then :
@@ -110,7 +144,6 @@ if command -v mkswap >/dev/null; then :
         mkswap   /dev/disk/by-partlabel/swap  || die "warewulf: mkswap: failed to format /dev/disk/by-partlabel/swap"
     else
         info "warewulf: mkswap: skipping /dev/disk/by-partlabel/swap"
-        continue
     fi
 else
     info "warewulf: mkswap not found"
@@ -147,18 +180,35 @@ if ! command -v die >/dev/null; then
     }
 fi
 
+# Returns 0 ("leave it alone") unless the device exists and is positively
+# blank. blkid -p exits 0 when it finds a signature and 2 when it finds none,
+# but also 2 when the device is missing, hence the block-device test first.
+# (wipefs -n can't be used: it exits 0 whether or not it finds a signature.)
 already_formatted() {
-    if ! command -v wipefs >/dev/null ; then
-        info "warewulf: wipefs not found, cannot check if device is already formatted"
+    if [ ! -b "${1}" ]; then
+        info "warewulf: mkswap: ${1} is not a block device, not formatting"
         return 0
     fi
 
-    if wipefs -n "${1}" &>/dev/null; then
-        info "warewulf: ${1} already formatted"
+    if ! command -v blkid >/dev/null ; then
+        info "warewulf: mkswap: blkid not found, cannot check if ${1} is already formatted"
         return 0
     fi
 
-    return 1
+    blkid -p "${1}" >/dev/null 2>&1
+    case $? in
+        0)
+            info "warewulf: ${1} already formatted"
+            return 0
+            ;;
+        2)
+            return 1
+            ;;
+        *)
+            info "warewulf: mkswap: cannot probe ${1}, not formatting"
+            return 0
+            ;;
+    esac
 }
 
 if command -v mkswap >/dev/null; then :
@@ -167,7 +217,6 @@ if command -v mkswap >/dev/null; then :
         mkswap   /dev/disk/by-partlabel/swap  || die "warewulf: mkswap: failed to format /dev/disk/by-partlabel/swap"
     else
         info "warewulf: mkswap: skipping /dev/disk/by-partlabel/swap"
-        continue
     fi
 else
     info "warewulf: mkswap not found"
@@ -211,18 +260,35 @@ if ! command -v die >/dev/null; then
     }
 fi
 
+# Returns 0 ("leave it alone") unless the device exists and is positively
+# blank. blkid -p exits 0 when it finds a signature and 2 when it finds none,
+# but also 2 when the device is missing, hence the block-device test first.
+# (wipefs -n can't be used: it exits 0 whether or not it finds a signature.)
 already_formatted() {
-    if ! command -v wipefs >/dev/null ; then
-        info "warewulf: wipefs not found, cannot check if device is already formatted"
+    if [ ! -b "${1}" ]; then
+        info "warewulf: mkswap: ${1} is not a block device, not formatting"
         return 0
     fi
 
-    if wipefs -n "${1}" &>/dev/null; then
-        info "warewulf: ${1} already formatted"
+    if ! command -v blkid >/dev/null ; then
+        info "warewulf: mkswap: blkid not found, cannot check if ${1} is already formatted"
         return 0
     fi
 
-    return 1
+    blkid -p "${1}" >/dev/null 2>&1
+    case $? in
+        0)
+            info "warewulf: ${1} already formatted"
+            return 0
+            ;;
+        2)
+            return 1
+            ;;
+        *)
+            info "warewulf: mkswap: cannot probe ${1}, not formatting"
+            return 0
+            ;;
+    esac
 }
 
 if command -v mkswap >/dev/null; then :
@@ -231,7 +297,6 @@ if command -v mkswap >/dev/null; then :
         mkswap   /dev/disk/by-partlabel/swap  || die "warewulf: mkswap: failed to format /dev/disk/by-partlabel/swap"
     else
         info "warewulf: mkswap: skipping /dev/disk/by-partlabel/swap"
-        continue
     fi
 else
     info "warewulf: mkswap not found"
@@ -276,18 +341,35 @@ if ! command -v die >/dev/null; then
     }
 fi
 
+# Returns 0 ("leave it alone") unless the device exists and is positively
+# blank. blkid -p exits 0 when it finds a signature and 2 when it finds none,
+# but also 2 when the device is missing, hence the block-device test first.
+# (wipefs -n can't be used: it exits 0 whether or not it finds a signature.)
 already_formatted() {
-    if ! command -v wipefs >/dev/null ; then
-        info "warewulf: wipefs not found, cannot check if device is already formatted"
+    if [ ! -b "${1}" ]; then
+        info "warewulf: mkswap: ${1} is not a block device, not formatting"
         return 0
     fi
 
-    if wipefs -n "${1}" &>/dev/null; then
-        info "warewulf: ${1} already formatted"
+    if ! command -v blkid >/dev/null ; then
+        info "warewulf: mkswap: blkid not found, cannot check if ${1} is already formatted"
         return 0
     fi
 
-    return 1
+    blkid -p "${1}" >/dev/null 2>&1
+    case $? in
+        0)
+            info "warewulf: ${1} already formatted"
+            return 0
+            ;;
+        2)
+            return 1
+            ;;
+        *)
+            info "warewulf: mkswap: cannot probe ${1}, not formatting"
+            return 0
+            ;;
+    esac
 }
 
 if command -v mkswap >/dev/null; then :
@@ -296,7 +378,6 @@ if command -v mkswap >/dev/null; then :
         mkswap   /dev/disk/by-partlabel/swap  || die "warewulf: mkswap: failed to format /dev/disk/by-partlabel/swap"
     else
         info "warewulf: mkswap: skipping /dev/disk/by-partlabel/swap"
-        continue
     fi
 else
     info "warewulf: mkswap not found"
