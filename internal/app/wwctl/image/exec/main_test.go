@@ -21,6 +21,27 @@ func mockChildCmd(cmd *cobra.Command, args []string) error {
 	return child.Run()
 }
 
+func TestExecChildExitError(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll("var/lib/warewulf/chroots/test/rootfs")
+	t.Setenv("WW_CONTAINER_SHELL", "")
+	t.Setenv("WW_IMAGE_SHELL", "")
+
+	original := childCommandFunc
+	t.Cleanup(func() { childCommandFunc = original })
+	childCommandFunc = func(_ *cobra.Command, _ []string) error {
+		return exec.Command("/bin/false").Run()
+	}
+
+	err := CobraRunE(GetCommand(), []string{"test", "/bin/false"})
+	assert.EqualError(t, err, "command returned an error: [/bin/false]: exit status 1")
+	var exitErr *exec.ExitError
+	if assert.ErrorAs(t, err, &exitErr) {
+		assert.Equal(t, 1, exitErr.ExitCode())
+	}
+}
+
 func Test_Exec(t *testing.T) {
 	env := testenv.New(t)
 	defer env.RemoveAll()

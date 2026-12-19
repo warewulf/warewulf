@@ -15,12 +15,12 @@ import (
 func CobraRunE(cmd *cobra.Command, args []string) error {
 	nodeDB, err := node.New()
 	if err != nil {
-		return fmt.Errorf("could not open node configuration: %s", err)
+		return fmt.Errorf("could not open node configuration: %w", err)
 	}
 
 	allNodes, err := nodeDB.FindAllNodes()
 	if err != nil {
-		return fmt.Errorf("could not get node list: %s", err)
+		return fmt.Errorf("could not get node list: %w", err)
 	}
 
 	var filteredNodes []node.Node
@@ -44,7 +44,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	if err = overlay.BuildAllOverlays(filteredNodes, allNodes, workers); err != nil {
-		return fmt.Errorf("some overlays failed to be generated: %s", err)
+		return fmt.Errorf("some overlays failed to be generated: %w", err)
 	}
 	return nil
 }

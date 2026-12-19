@@ -17,7 +17,7 @@ func Delete(name string) error {
 
 	nodeDB, err := node.New()
 	if err != nil {
-		return fmt.Errorf("could not open nodeDB: %s", err)
+		return fmt.Errorf("could not open nodeDB: %w", err)
 	}
 
 	// check if the deleted images are not used by nodes
@@ -67,10 +67,10 @@ func DeleteImage(name string) error {
 		wwlog.Verbose("removing %s for image %s", imageFile+".gz", name)
 		errGz := os.Remove(imageFile + ".gz")
 		if errImg != nil {
-			return fmt.Errorf("problem deleting %s for image %s: %s", imageFile, name, errImg)
+			return fmt.Errorf("problem deleting %s for image %s: %w", imageFile, name, errImg)
 		}
 		if errGz != nil {
-			return fmt.Errorf("problem deleting %s for image %s: %s", imageFile+".gz", name, errGz)
+			return fmt.Errorf("problem deleting %s for image %s: %w", imageFile+".gz", name, errGz)
 		}
 		return nil
 	}
