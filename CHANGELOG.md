@@ -282,6 +282,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   mode of the image it replaces. `warewulfd` builds one node's overlays at a
   time, whether a node's request or the API starts the build, and serves the
   previous overlay if an autobuild fails. Reported by WATARU KOKUBO.
+- `nodes.conf` is written atomically, through a temporary file that replaces
+  it, so an interrupted write no longer leaves it truncated. The file keeps its
+  permissions, owner, group, and SELinux label, and a symlinked `nodes.conf`
+  stays a symlink. A newly created `nodes.conf` is mode 0600, and a symlink to
+  a missing file is an error. Saving `nodes.conf` now needs write access to the
+  directory that holds it, and a user other than root can save it only if they
+  own it. #2324
 
 ## v4.7.2, 2026-11-01
 

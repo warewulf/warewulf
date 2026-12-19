@@ -3,9 +3,7 @@ package node
 import (
 	"bytes"
 	"encoding/gob"
-	"os"
-
-	"github.com/pkg/errors"
+	"errors"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/util"
@@ -122,18 +120,8 @@ func (config *NodesYaml) PersistToFile(configFile string) (err error) {
 		wwlog.Error("%s", dumpErr)
 		return dumpErr
 	}
-	file, err := os.OpenFile(configFile, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
+	if err = util.WriteFileAtomic(configFile, out); err != nil {
 		wwlog.Error("%s", err)
-		return err
-	}
-	defer func() {
-		if cerr := file.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-	}()
-	_, err = file.WriteString(string(out))
-	if err != nil {
 		return err
 	}
 	wwlog.Debug("persisted: %s", configFile)
