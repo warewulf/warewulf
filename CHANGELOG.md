@@ -72,10 +72,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `initramfs` (the default), `tmpfs` or unset, so images built with
   `warewulf-dracut` v4.6.1 or earlier boot again. #2099 #2408
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
-  loads on aarch64. #2306
+  loads on aarch64. #2306 #2406
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
   to aarch64 PXE clients when `grubboot` is enabled; they previously received
-  no boot file. #2306
+  no boot file. #2306 #2406
 - Building or showing the ignition overlay logs an error naming the disk,
   partition and value when a partition number, size or start is not an integer
   (such as `--partsize 20G`), instead of only a debug message that no disks are
