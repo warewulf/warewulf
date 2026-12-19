@@ -62,6 +62,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   mode of the image it replaces. `warewulfd` builds one node's overlays at a
   time, whether a node's request or the API starts the build, and serves the
   previous overlay if an autobuild fails. Reported by WATARU KOKUBO. #2415
+- The `udev.netname` and `systemd.netname` overlays no longer write a rule
+  naming a bond network device by its `hwaddr`, which could give the bond
+  member with the same MAC address the bond's name instead of its own. #2049
+  #2431
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
   loads on aarch64. #2306
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`

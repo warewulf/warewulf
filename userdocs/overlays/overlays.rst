@@ -303,6 +303,10 @@ configured network interfaces, typically based on a known MAC address.
 - systemd.netname
 - udev.netname
 
+Neither overlay names a network device of type ``bond``: a bond usually takes
+its MAC address from one of its member interfaces, so a rule for the bond would
+also match that interface.
+
 .. _dns:
 
 Several of the network configuration overlays support netdev tags to further
