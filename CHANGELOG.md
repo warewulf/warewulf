@@ -157,6 +157,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- NetworkManager overlay: `DNS` and `DNSSEARCH` netdev tags are now written to
+  the `[ipv6]` section for IPv6-only network devices. #2254
+- The `ssh.host_keys` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978
+- The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
+  as empty strings so the boot script skips them. #1530
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file
