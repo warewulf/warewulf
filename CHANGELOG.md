@@ -233,6 +233,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/google/go-attestation from 0.6.1 to 0.6.2
 - Bump golang.org/x/term from 0.47.0 to 0.48.0, and golang.org/x/sys from
   0.49.0 to 0.50.0 #2354
+- Bump go.podman.io/storage from 1.65.0 to 1.65.1 #2356
 
 ## v4.7.3, unreleased
 
