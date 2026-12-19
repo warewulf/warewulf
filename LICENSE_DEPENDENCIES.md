@@ -333,7 +333,7 @@ The dependencies and their licenses are as follows:
 
 **License:** Apache-2.0
 
-**License URL:** <https://github.com/podman-container-tools/container-libs.git/blob/storage/v1.65.0/storage/LICENSE>
+**License URL:** <https://github.com/podman-container-tools/container-libs.git/blob/storage/v1.65.1/storage/LICENSE>
 
 ## google.golang.org/genproto/googleapis/api
 
