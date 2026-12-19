@@ -226,6 +226,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The "multiple networks" dhcpd and dnsmasq examples in the networking guide
   use the current template syntax, and the dhcpd example sets `option routers`
   when the network has a gateway. #2114 #2387
+- `wwctl overlay import` gives the imported file the mode of its source,
+  including the setuid, setgid and sticky bits, instead of applying the umask
+  to a new file (`0777` became `0755`) or keeping the mode of an overwritten
+  one. #1417
 
 ### Dependencies
 

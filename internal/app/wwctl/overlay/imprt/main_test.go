@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -215,6 +216,81 @@ func Test_ImportParentsMode(t *testing.T) {
 	info, err := os.Stat(filepath.Join(rootfs, "existing/a/b/importfile"))
 	if assert.NoError(t, err) {
 		assert.Equal(t, os.FileMode(0o400), info.Mode().Perm())
+	}
+}
+
+func Test_ImportMode(t *testing.T) {
+	// The umask is process-wide, so this test must not run in parallel.
+	oldMask := syscall.Umask(0o022)
+	defer syscall.Umask(oldMask)
+
+	dest := "/var/lib/warewulf/overlays/to1/rootfs/importfile"
+	tests := map[string]struct {
+		mode     os.FileMode
+		existing os.FileMode
+		args     []string
+	}{
+		"new file keeps group and other write": {
+			mode: 0o777,
+			args: []string{"to1", "importfile"},
+		},
+		"new file keeps setuid": {
+			mode: os.ModeSetuid | 0o755,
+			args: []string{"to1", "importfile"},
+		},
+		"overwritten file takes a wider mode": {
+			mode:     0o777,
+			existing: 0o600,
+			args:     []string{"to1", "importfile", "--overwrite"},
+		},
+		"overwritten file takes a narrower mode": {
+			mode:     0o600,
+			existing: 0o644,
+			args:     []string{"to1", "importfile", "--overwrite"},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			{
+				wd, err := os.Getwd()
+				assert.NoError(t, err)
+				defer func() { assert.NoError(t, os.Chdir(wd)) }()
+			}
+			assert.NoError(t, os.Chdir(env.GetPath(".")))
+
+			env.CreateFile("importfile")
+			assert.NoError(t, os.Chmod(env.GetPath("importfile"), tt.mode))
+			source, err := os.Stat(env.GetPath("importfile"))
+			if !assert.NoError(t, err) {
+				return
+			}
+			if source.Mode() != tt.mode {
+				t.Skipf("cannot set mode %v in the test directory", tt.mode)
+			}
+			env.MkdirAll(filepath.Dir(dest))
+			if tt.existing != 0 {
+				env.CreateFile(dest)
+				assert.NoError(t, os.Chmod(env.GetPath(dest), tt.existing))
+			}
+
+			OverwriteFile = false
+			CreateDirs = false
+			ArchiveImport = false
+
+			cmd := GetCommand()
+			cmd.SetArgs(tt.args)
+			cmd.SetOut(new(bytes.Buffer))
+			cmd.SetErr(new(bytes.Buffer))
+			assert.NoError(t, cmd.Execute())
+
+			info, err := os.Stat(env.GetPath(dest))
+			if assert.NoError(t, err) {
+				assert.Equal(t, tt.mode, info.Mode())
+			}
+		})
 	}
 }
 
