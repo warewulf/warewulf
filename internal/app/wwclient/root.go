@@ -494,18 +494,39 @@ func updateSystem(options updateOptions) error {
 		}
 	}()
 	wwlog.Debug("unpacking runtime overlay to %s", tempDir)
-	command := exec.Command("/bin/sh", "-c", fmt.Sprintf("gzip -dc | cpio -imu --directory=%s", tempDir))
-	command.Stdin = resp.Body
-	err = command.Run()
+	err = extractOverlay(resp.Body, tempDir)
 	if err != nil {
-		wwlog.Error("failed running cpio: %s", err)
+		wwlog.Error("not applying runtime overlay: %s", err)
 		return nil
+	}
+
+	// In test mode, start from an empty target each time, so that nothing a
+	// previous overlay left there, such as a symlink, redirects this one.
+	if options.target != "/" {
+		if err := resetDir(options.target); err != nil {
+			wwlog.Error("failed to reset %s: %s", options.target, err)
+			return nil
+		}
 	}
 
 	// Atomically move files from temp directory to current working directory
 	err = atomicApplyOverlay(tempDir, options.target)
 	if err != nil {
 		wwlog.Error("failed to apply overlay: %s", err)
+	}
+	return nil
+}
+
+// resetDir removes everything inside dir, without following symlinks.
+func resetDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
 	}
 	return nil
 }

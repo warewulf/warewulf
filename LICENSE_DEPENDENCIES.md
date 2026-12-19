@@ -395,6 +395,12 @@ The dependencies and their licenses are as follows:
 
 **License URL:** <https://github.com/apptainer/sif/blob/v2.21.1/LICENSE.md>
 
+## github.com/cavaliergopher/cpio
+
+**License:** BSD-3-Clause
+
+**License URL:** <https://github.com/cavaliergopher/cpio/blob/v1.0.1/LICENSE>
+
 ## github.com/cloudflare/circl
 
 **License:** BSD-3-Clause
