@@ -172,8 +172,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   no longer makes private parent directories. #2400
 - `wwctl node list --ipmi` and `--net` show `--` for unset IP addresses instead
   of `<nil>`. #1786 #2398
-- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
-  loads on aarch64.
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
 
@@ -300,6 +298,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Two-stage boot passes `root=wwinit` again when the node's root is
   `initramfs` (the default), `tmpfs` or unset, so images built with
   `warewulf-dracut` v4.6.1 or earlier boot again. #2099 #2408
+- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
+  loads on aarch64. #2306 #2406
+- The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
+  to aarch64 PXE clients when `grubboot` is enabled; they previously received
+  no boot file. #2306 #2406
 
 ## v4.7.2, 2026-11-01
 
