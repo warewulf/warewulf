@@ -42,7 +42,7 @@ func (tstruct *TemplateStruct) getCommand() (cmdStr string, err error) {
 	}
 	fbuf, err := os.ReadFile(tstruct.Template)
 	if err != nil {
-		return "", fmt.Errorf("couldn't find the template which defines the bmc command: %s", err)
+		return "", fmt.Errorf("couldn't find the template which defines the bmc command: %w", err)
 	}
 	cmdTmpl, err := template.New("bmc command").Funcs(sprig.TxtFuncMap()).Parse(string(fbuf))
 	if err != nil {

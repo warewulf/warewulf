@@ -132,7 +132,7 @@ func Manufacturer(ekCert []byte) string {
 func FormatEventLog(log []byte, pcrs map[int][]byte, pcrFilter []int) (string, error) {
 	el, err := attest.ParseEventLog(log)
 	if err != nil {
-		return "", fmt.Errorf("parsing event log: %v", err)
+		return "", fmt.Errorf("parsing event log: %w", err)
 	}
 	var replays map[int]Replay
 	if pcrs != nil {
