@@ -68,7 +68,8 @@ func TestDracutRootArgument(t *testing.T) {
 		{"explicit initramfs", nil, "initramfs", nil, "root=wwinit"},
 		{"custom kernel argument", nil, "initramfs", []string{customRoot}, "root=wwinit"},
 		{"disk root", nil, "/dev/vda1", nil, "root=wwinit:/dev/vda1"},
-		{"unset root", nil, "", nil, "root=wwinit:tmpfs"},
+		{"explicit tmpfs", nil, "tmpfs", nil, "root=wwinit"},
+		{"unset root", nil, "", nil, "root=wwinit"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			n.Profiles = tt.profiles
