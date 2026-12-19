@@ -393,7 +393,7 @@ The dependencies and their licenses are as follows:
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://github.com/apptainer/sif/blob/v2.21.1/LICENSE.md>
+**License URL:** <https://github.com/apptainer/sif/blob/v2.25.0/LICENSE.md>
 
 ## github.com/cloudflare/circl
 
