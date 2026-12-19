@@ -44,6 +44,28 @@ func Test_Check(t *testing.T) {
 	assert.Contains(t, out, "1 error(s), 1 warning(s)\n")
 }
 
+func Test_Check_InvalidRA(t *testing.T) {
+	warewulfd.SetNoDaemon()
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf := warewulfconf.Get()
+	prevRA := conf.DHCP.RA
+	defer func() { conf.DHCP.RA = prevRA }()
+	env.WriteFile("etc/warewulf/nodes.conf", `nodes:
+  n1: {}`)
+
+	conf.DHCP.RA = "upstream"
+	out, err := run()
+	assert.NoError(t, err)
+	assert.Equal(t, "No problems found.\n", out)
+
+	conf.DHCP.RA = "upsteam"
+	out, err = run()
+	assert.Error(t, err, "an invalid dhcp:ra value fails the command")
+	assert.Contains(t, out, `ERROR  unknown dhcp:ra value "upsteam"`)
+	assert.Contains(t, out, "1 error(s), 0 warning(s)\n")
+}
+
 func run() (string, error) {
 	cmd := GetCommand()
 	cmd.SetArgs(nil)

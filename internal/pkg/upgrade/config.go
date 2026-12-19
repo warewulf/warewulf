@@ -166,26 +166,30 @@ func logUnrecognizedService(service, systemdName string) {
 }
 
 type WarewulfConf struct {
-	Port              int    `yaml:"port"`
-	TLSPort           int    `yaml:"tls port"`
-	Secure            *bool  `yaml:"secure"`
-	SecureFiles       *bool  `yaml:"secure files"`
-	TLSEnabled        *bool  `yaml:"tls"`
-	UpdateInterval    int    `yaml:"update interval"`
-	AutobuildOverlays *bool  `yaml:"autobuild overlays"`
-	EnableHostOverlay *bool  `yaml:"host overlay"`
-	Syslog            *bool  `yaml:"syslog"`
-	DataStore         string `yaml:"datastore"`
-	GrubBoot          *bool  `yaml:"grubboot"`
-	SystemdName       string `yaml:"systemd name"`
+	Port              int                  `yaml:"port"`
+	TLSPort           int                  `yaml:"tls port"`
+	Secure            *config.SecureRoutes `yaml:"secure"`
+	SecureFiles       *bool                `yaml:"secure files"`
+	TLSEnabled        *bool                `yaml:"tls"`
+	UpdateInterval    int                  `yaml:"update interval"`
+	AutobuildOverlays *bool                `yaml:"autobuild overlays"`
+	EnableHostOverlay *bool                `yaml:"host overlay"`
+	Syslog            *bool                `yaml:"syslog"`
+	DataStore         string               `yaml:"datastore"`
+	GrubBoot          *bool                `yaml:"grubboot"`
+	HTTPBoot          string               `yaml:"http boot"`
+	SystemdName       string               `yaml:"systemd name"`
 }
 
 func (legacy *WarewulfConf) Upgrade() (upgraded *config.WarewulfConf) {
 	upgraded = new(config.WarewulfConf)
 	upgraded.Port = legacy.Port
 	upgraded.TLSPort = legacy.TLSPort
+	// The deprecated `secure files` setting is folded into `secure`.
 	upgraded.SecureP = legacy.Secure
-	upgraded.SecureFilesP = legacy.SecureFiles
+	if legacy.SecureFiles != nil {
+		upgraded.SecureP = legacy.Secure.With(config.SecureRouteFiles, *legacy.SecureFiles)
+	}
 	upgraded.TLSEnabledP = legacy.TLSEnabled
 	upgraded.UpdateInterval = legacy.UpdateInterval
 	upgraded.AutobuildOverlaysP = legacy.AutobuildOverlays
@@ -194,6 +198,7 @@ func (legacy *WarewulfConf) Upgrade() (upgraded *config.WarewulfConf) {
 		wwlog.Warn("syslog configuration ignored: all logs now go to stdout/stderr")
 	}
 	upgraded.GrubBootP = legacy.GrubBoot
+	upgraded.HTTPBootP = legacy.HTTPBoot
 	upgraded.SystemdName = legacy.SystemdName
 	return upgraded
 }
@@ -215,6 +220,7 @@ func (legacy *APIConf) Upgrade() (upgraded *config.APIConf) {
 type DHCPConf struct {
 	Enabled     *bool              `yaml:"enabled"`
 	Template    string             `yaml:"template"`
+	RA          string             `yaml:"ra"`
 	RangeStart  string             `yaml:"range start"`
 	RangeEnd    string             `yaml:"range end"`
 	Range6Start string             `yaml:"range6 start"`
@@ -230,6 +236,7 @@ func (legacy *DHCPConf) Upgrade() (upgraded *config.DHCPConf) {
 	upgraded = new(config.DHCPConf)
 	upgraded.EnabledP = legacy.Enabled
 	upgraded.Template = legacy.Template
+	upgraded.RA = legacy.RA
 	upgraded.RangeStart = legacy.RangeStart
 	upgraded.RangeEnd = legacy.RangeEnd
 	upgraded.Range6Start = legacy.Range6Start

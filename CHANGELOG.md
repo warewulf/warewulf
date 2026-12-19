@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- The `wwinit` overlay accepts `channel` and `user-slot` IPMI tags on nodes
+  and profiles to select the BMC LAN channel and user slot at boot. The
+  defaults are channel 1 and slot 2. #824
 - (preview) TPM attestation of nodes. With `--tpm=true` on a node or profile,
   the runtime overlay is released only to the enrolled machine, after it proves
   with its TPM that it booted the kernel and images the server sent. Requires
@@ -26,6 +29,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `wwctl check` reports configuration problems that keep nodes from working as
   configured. It currently checks the server settings TPM attestation needs and
   lists TPM changes awaiting approval, and exits non-zero on errors.
+- A `dhcp:ra` setting in `warewulf.conf` (`warewulf`,
+  `warewulf-no-default-route`, or `upstream`) selects whether and how the
+  dnsmasq backend sends IPv6 Router Advertisements: as the default router
+  (default; unset or unknown values behave as `warewulf`), with router
+  lifetime 0, or not at all. `wwctl check` reports an unknown value. Only
+  affects dnsmasq; with `upstream`, the upstream router must set the M or O
+  flag or iPXE will not boot. #2229
+- `wwctl check` reports nodes whose `wwclient` binary has a different CPU
+  architecture than the kernel they boot, naming the fix (assign the
+  `wwclient.<arch>` overlay instead of `wwclient`).
+- `warewulfd` now serves the configured iPXE EFI binaries (the relative-path
+  values of `tftp.ipxe` in `warewulf.conf`) over HTTP at `/efiboot/<path>`,
+  where `<path>` is the `tftp.ipxe` value, from the iPXE source directory.
+  These files are served without node identification, and anonymous
+  downloads are not recorded in `wwctl node status`; a DHCP rule
+  that hands UEFI HTTP boot clients this URL starts iPXE instead of shim and
+  GRUB. #2348
+- New `warewulf:http boot` setting in warewulf.conf (`grub`, the default, or
+  `ipxe`) chooses what UEFI HTTP boot clients start: the shim/GRUB chain or the
+  `/efiboot/` iPXE URL added above. The dnsmasq and dhcpd templates hand UEFI
+  HTTP boot clients the configured target per architecture, and `wwctl upgrade
+  config` carries the key over from legacy configurations.
 - `wwctl node set` and `wwctl profile set` now display a per-field
   before/after diff of the changes they are about to apply before prompting
   for confirmation. Nodes (or profiles) receiving identical changes are
@@ -67,12 +92,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `wwctl overlay import --archive` imports an exported overlay artifact as a
   new overlay. Archive symlinks whose target contains `..` after another path
   component are rejected. #2253 #2295
+- `warewulf:secure` accepts `all` or a list of routes (`runtime`, `system`,
+  `files`) that require a privileged source port. `true` still secures
+  `runtime` and `files`. `all` includes routes added in later releases.
+  Securing `system` requires the two-stage dracut boot; iPXE and GRUB cannot
+  fetch the system overlay from a privileged port. Node images also need this
+  release's `warewulf-dracut` package and a rebuilt initramfs; an earlier
+  wwinit module fetches the system overlay from an unprivileged port and fails
+  to boot. `wwctl check` reports nodes that do not boot two-stage, but cannot
+  detect an outdated initramfs.
+- A security policy (`SECURITY.md`) describing supported versions and how to
+  report vulnerabilities privately. #2317
 
 ### Changed
 
 - Renamed the `PROFILE` column in `wwctl node list --all` to `SOURCE` because
   fields can receive values from both profiles and the node. #2163
 - `wwclient` no longer exits when `/proc/cmdline` can't be read.
+- The wwinit dracut module fetches the system overlay from a privileged port,
+  and curl no longer passes an error response body to gzip and cpio.
 - `wwctl overlay show --render` now reports an error for an undefined node
   name, rather than silently rendering the template as for the Warewulf
   server.
@@ -99,17 +137,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   halts or drops to its emergency shell; in a single-stage boot, the node
   reboots after one minute and retries. Previously the failure was ignored and
   boot continued. #2089
+- `warewulf:secure files` is deprecated; include or omit `files` in
+  `warewulf:secure` instead. Warewulf still honors it, and `wwctl upgrade
+  config` folds it into `warewulf:secure`. `all` with `secure files: false`
+  becomes `[runtime, system]`, which does not include routes added in later
+  releases.
+- An unset or null `warewulf:secure` (`secure:` or `secure: ~`) now means
+  `true`, the default. A null previously meant `false`, and `wwctl upgrade
+  config` does not keep that meaning. Set `secure: false` to keep the old
+  behavior. An empty list (`secure: []`) secures no routes.
+- warewulfd now rejects a request for a secured runtime or system overlay from
+  a non-privileged port with `403 Forbidden` rather than `401 Unauthorized`,
+  matching `/files/`.
+- wwclient from an earlier release cannot parse `warewulf:secure` as `all` or
+  a list, which `wwctl upgrade config` may write. Nodes receive the server's
+  `warewulf.conf` through the `wwinit` overlay, so a site-cloned `wwclient`
+  overlay still carries the earlier wwclient and fails to start. Rebuild or
+  delete any site-cloned `wwclient` overlay before using these forms.
+- `warewulfd` no longer requires an asset key for any `/efiboot/` file
+  (`shim.efi`, GRUB, `grub.cfg` and iPXE binaries). Firmware cannot send one,
+  and these files sit unprotected on a node's EFI partition. #2348
+- `warewulfd` no longer records requests that do not identify a configured
+  node in `wwctl node status`, on any route. #2348
 
 ### Fixed
 
 - NetworkManager overlay: `DNS` and `DNSSEARCH` netdev tags are now written to
   the `[ipv6]` section for IPv6-only network devices. #2254
+- The `ssh.host_keys` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978
+- The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
+  as empty strings so the boot script skips them. #1530
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file
   no longer makes private parent directories. #2400
-- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
-  loads on aarch64.
+- `wwctl node list --ipmi` and `--net` show `--` for unset IP addresses instead
+  of `<nil>`. #1786 #2398
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
 
@@ -157,16 +221,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (such as `--partsize 20G`), instead of only a debug message that no disks are
   present. A partition's start is now read from `start_mib` rather than
   `size_mib`. #2022
+- `wwctl overlay edit` creates a new overlay file with the default permissions
+  (honouring the umask) instead of mode 0600. #1416
+- The "multiple networks" dhcpd and dnsmasq examples in the networking guide
+  use the current template syntax, and the dhcpd example sets `option routers`
+  when the network has a gateway. #2114 #2387
+- Errors across `wwctl`, `wwclient` and Warewulf's packages keep their
+  underlying cause, so it is no longer lost when context is added. #2314
+  #2411
 
 ### Dependencies
 
 - Increase minimum golang version from 1.26.1 to 1.26.10
-- Add github.com/apptainer/sif/v2 v2.21.1 for SIF image import. #2285
+- Add github.com/apptainer/sif/v2 v2.25.0 for SIF image import. #2285 #2335
 - Bump github.com/go-chi/chi/v5 from 5.3.2 to 5.5.0 #2362
 - Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361
 - Bump go.opentelemetry.io/otel, otel/metric, and otel/trace from 1.46.0 to
   1.47.0 #2363
 - Bump github.com/google/go-attestation from 0.6.1 to 0.6.2
+- Bump golang.org/x/term from 0.47.0 to 0.48.0, and golang.org/x/sys from
+  0.49.0 to 0.50.0 #2354
+- Bump go.podman.io/storage from 1.65.0 to 1.65.1 #2356
 
 ## v4.7.3, unreleased
 
@@ -175,6 +250,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
   server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
   reads `warewulf.conf`. #2228
+- Document that `wwclient` applies the runtime overlay to
+  `/warewulf/wwclient-test` when it is not run as `/warewulf/wwclient`, and
+  that this test mode is not a sandbox: an archive member with an absolute
+  path, a `..` component, or a symbolic link in its path is extracted outside
+  it. Reported by WATARU KOKUBO.
+
+### Changed
+
+- `/files/` follows only relative symbolic links that stay inside the files
+  directory. An absolute symbolic link is no longer followed, even when it
+  points inside the files directory, and a link that leads outside it returns
+  `404 Not Found`, both for raw files and with `?render`. Replace absolute links
+  with relative ones. Reported by WATARU KOKUBO.
+- The security guide explains that without TLS, anything that can answer a
+  node's requests can supply its runtime overlay, and that TLS protects runtime
+  overlay updates but not the boot itself. Sites on v4.7.0 or later should
+  enable TLS (`warewulf:tls: true`).
 
 ### Fixed
 
@@ -189,6 +281,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
   with `bind-interfaces` binds, every interface. It falls back to `interface=*`
   when no interface that is up holds the address. #2228
+- The `wwinit` dracut module unmounts the additional file systems it mounts for
+  image extraction before `switch_root`, and their systemd mount units mount
+  them after boot. Before this fix, the block device stayed busy after
+  `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
+  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333,
+  #2423
+- `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
+  copies them into place, by setting their owner before their mode.
+- Overlay and node image builds write each image to a temporary file and
+  rename it into place, so `warewulfd` never serves a partially built image
+  while a rebuild is in progress. A rebuild briefly needs disk space for both
+  the old and the new image and compressed image. A rebuilt image keeps the
+  mode of the image it replaces. `warewulfd` builds one node's overlays at a
+  time, whether a node's request or the API starts the build, and serves the
+  previous overlay if an autobuild fails. Reported by WATARU KOKUBO.
+- The `udev.netname` and `systemd.netname` overlays no longer write a rule
+  naming a bond network device by its `hwaddr`, which could give the bond
+  member with the same MAC address the bond's name instead of its own. #2049
+  #2431
+- `wwctl overlay edit` reports the file system error when it can't save the
+  edited file, instead of `%!s(<nil>)`. #2411
+- Two-stage boot passes `root=wwinit` again when the node's root is
+  `initramfs` (the default), `tmpfs` or unset, so images built with
+  `warewulf-dracut` v4.6.1 or earlier boot again. #2099 #2408
+- `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
+  loads on aarch64. #2306 #2406
+- The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
+  to aarch64 PXE clients when `grubboot` is enabled; they previously received
+  no boot file. #2306 #2406
 
 ## v4.7.2, 2026-11-01
 

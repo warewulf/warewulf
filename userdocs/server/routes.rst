@@ -119,6 +119,12 @@ When ``autobuild overlays`` is enabled in ``warewulf.conf``, the server
 will automatically rebuild the overlay if it is out of date relative to
 ``nodes.conf`` or the overlay source files.
 
+When ``warewulf:secure`` includes ``system`` (or is ``all``), this route
+requires that the request originate from a privileged TCP port (port number
+less than 1024); otherwise the server returns ``403 Forbidden``. Only the
+two-stage dracut boot can meet this requirement. See
+:ref:`Security <server-routes-security>` below.
+
 **Query parameters:** ``assetkey``, ``uuid``, ``compress``
 
 ``/runtime/{wwid}``
@@ -129,10 +135,10 @@ The runtime overlay is rendered on demand and may contain node-specific
 secrets. ``wwclient`` fetches the runtime overlay periodically during normal
 operation.
 
-When ``warewulf:secure`` is enabled in ``warewulf.conf``, this route requires
-that the request originate from a privileged TCP port (port number less than
-1024). This prevents unprivileged users on a node from retrieving the runtime
-overlay.
+When ``warewulf:secure`` includes ``runtime`` (the default), this route
+requires that the request originate from a privileged TCP port (port number
+less than 1024); otherwise the server returns ``403 Forbidden``. This prevents
+unprivileged users on a node from retrieving the runtime overlay.
 
 When TLS is enabled in ``warewulf.conf``, this route requires that the request
 arrive over HTTPS. Plain-HTTP requests are rejected with ``403 Forbidden``. The
@@ -219,6 +225,18 @@ The ``{file}`` component determines what is served:
 * ``grub.cfg``: Serves a rendered GRUB configuration file from
   ``/etc/warewulf/grub/grub.cfg.ww``. The configuration is rendered as a Go
   template for the identified node.
+* The paths of the configured iPXE binaries (``warewulf.conf``'s
+  ``tftp.ipxe`` values, matched in full, e.g.
+  ``/efiboot/arm64-efi/snponly.efi``): Serves the iPXE binary from the iPXE
+  source directory (``paths.ipxesource``). Unlike the files above, iPXE
+  binaries are the same for every node and are served without node
+  identification, and an anonymous download is not recorded in the node
+  status. Only binaries configured with relative paths are served; values
+  given as absolute paths are available over TFTP only. Binaries are read
+  directly from ``paths.ipxesource``, not from the TFTP copies, so each must
+  be a regular file there or a symlink that resolves within that directory.
+
+``/efiboot/`` file requests do not require an asset key.
 
 Because ``shim.efi`` resolves subsequent files relative to its own load URL,
 GRUB and ``grub.cfg`` are also fetched from the ``/efiboot/`` path. The
@@ -226,10 +244,11 @@ GRUB and ``grub.cfg`` are also fetched from the ``/efiboot/`` path. The
 node's wwid in all further provisioning URLs, directing subsequent requests
 to the per-node ``/grub/{wwid}`` route.
 
-**Query parameters:** ``assetkey``, ``uuid``, ``wwid``, ``file``
+**Query parameters:** ``uuid``, ``wwid``, ``file``
 
-* ``file``: The EFI file to serve (``shim.efi``, ``grub.efi``, or ``grub.cfg``).
-  Used when the file name is not embedded in the URL path.
+* ``file``: The EFI file to serve (``shim.efi``, a GRUB binary, ``grub.cfg``,
+  or a configured iPXE binary path). Used when the file name is not embedded
+  in the URL path.
 
 .. note::
 
@@ -323,11 +342,11 @@ Every request must identify a node, either via the ``?wwid=`` query parameter
 (a hardware address) or by ARP cache lookup of the requesting IP. If no node
 can be identified, the server returns ``401 Unauthorized``.
 
-When ``secure`` is enabled in ``warewulf.conf``, requests must originate from a
-privileged port (< 1024); otherwise ``403 Forbidden`` is returned. If the node
-has an ``AssetKey`` configured, the ``?assetkey=`` parameter must be present and
-match; a missing key returns ``401 Unauthorized`` and an incorrect key returns
-``403 Forbidden``.
+When ``warewulf:secure`` includes ``files`` (the default), requests must
+originate from a privileged port (< 1024); otherwise the server returns
+``403 Forbidden``. If the node has an ``AssetKey`` configured, the ``?assetkey=``
+parameter must be present and match; a missing key returns
+``401 Unauthorized`` and an incorrect key returns ``403 Forbidden``.
 
 .. code-block:: console
 
@@ -342,6 +361,13 @@ match; a missing key returns ``401 Unauthorized`` and an incorrect key returns
 
 Directory listing is disabled; requests for a directory path return
 ``404 Not Found``.
+
+Only relative symbolic links that resolve to a path inside the files
+directory are followed. A file reached through an absolute link, even one that
+points inside the files directory, or through a link that leads outside it,
+returns ``404 Not Found``, both as a raw file and with ``?render``. Use relative
+links within the files directory, and to serve a file from elsewhere on the
+server, copy it into the files directory.
 
 **Template rendering:** Adding the ``?render`` query parameter renders the file
 as a Go template for the identified node, with the same template functions and
@@ -383,7 +409,7 @@ server will only respond to provisioning requests that include a matching
 ``?assetkey=`` query parameter. Requests with a missing or incorrect asset key
 receive ``401 Unauthorized``. The asset key is typically a hardware-level
 firmware string (an "asset tag") that is accessible only with root or physical
-access.
+access. ``/efiboot/`` files are served without an asset key.
 
 .. code-block:: console
 
@@ -392,11 +418,22 @@ access.
 Secure mode
 -----------
 
-When ``warewulf:secure`` is set to ``true`` in ``warewulf.conf``, the
-``/runtime/`` route requires that requests originate from a privileged
-TCP source port (port number less than 1024). Because only processes running as
-``root`` can bind to privileged ports, this prevents unprivileged users on a
-cluster node from downloading the runtime overlay.
+``warewulf:secure`` in ``warewulf.conf`` selects the routes that require
+requests to originate from a privileged TCP source port (port number less than
+1024). Because only processes running as ``root`` can bind to privileged ports,
+this prevents unprivileged users on a cluster node from downloading the
+secured content.
+
+* ``true`` (the default) secures ``/runtime/`` and ``/files/``.
+* ``false`` secures no routes.
+* ``all`` secures ``/runtime/``, ``/system/``, and ``/files/``, and any route
+  added in a later release.
+* A list secures the named routes: ``runtime``, ``system``, and ``files``.
+
+Securing ``system`` requires the two-stage dracut boot, whose ``wwinit`` module
+fetches the system overlay from a privileged port. iPXE and GRUB cannot choose
+a source port, so a single-stage boot fails when ``system`` is secured. See
+:ref:`booting with dracut`.
 
 TLS
 ---

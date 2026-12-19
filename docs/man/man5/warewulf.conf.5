@@ -62,12 +62,15 @@ Default: 9873
 .TP
 \fBsecure\fP
 
-When true, this limits the Warewulf server to only respond to runtime
-overlay requests originating from a privileged port. This prevents
-non-root users from requesting the runtime overlay, which may contain
-sensitive information.
+Selects the routes that only respond to requests originating from a
+privileged (< 1024) port: \fBruntime\fP, \fBsystem\fP, and \fBfiles\fP.
+This prevents non-root users from requesting content that may contain
+sensitive information. \fBtrue\fP (also used when unset or null) secures
+runtime and files; \fBfalse\fP secures none; \fBall\fP secures every
+route; a list secures the named routes. Securing system requires the
+two-stage dracut boot. The \fBsecure files\fP setting is deprecated.
 
-When true, wwclient uses TCP port 987.
+When runtime is secured, wwclient uses TCP port 987.
 
 Changing this option requires rebuilding node overlays and rebooting
 compute nodes, to configure them to use a privileged port.
@@ -104,6 +107,28 @@ Default: true
 .IP
 
 .TP
+\fBgrubboot\fP
+
+Controls whether iPXE (default) or GRUB is used as the network bootloader
+for clients that boot via TFTP.
+
+Default: false
+.IP
+
+.TP
+\fBhttp boot\fP
+
+Chooses what UEFI HTTP boot clients start: \fBgrub\fP (the default) boots
+the shim/GRUB chain, \fBipxe\fP hands out an iPXE binary served over HTTP.
+Only affects clients that boot via UEFI HTTP boot. With \fBipxe\fP, only
+x86-64 (architecture type 16) and arm64 (architecture type 19) HTTP boot
+clients receive an iPXE URL; HTTP boot clients of other architectures get no
+boot file. Any other value is ignored with a warning and \fBgrub\fP is used.
+
+Default: grub
+.IP
+
+.TP
 \fBdatastore\fP
 
 The location where Warewulf caches and stores OCI data.
@@ -124,6 +149,21 @@ When false, the DHCP service will not be configured by
 \fBwwctl-configure(1)\fP.
 
 Default: true
+.IP
+
+.TP
+\fBra\fP
+
+Selects where IPv6 Router Advertisements come from on the provisioning network.
+Valid values are \fBwarewulf\fP (default: the Warewulf server acts as the
+default router), \fBwarewulf-no-default-route\fP (dnsmasq sends Router
+Advertisements with a router lifetime of 0), or \fBupstream\fP (Warewulf sends
+no Router Advertisements). See the documentation for more information.
+
+This setting only affects the \fBdnsmasq\fP backend; the ISC \fBdhcpd\fP server
+does not send Router Advertisements.
+
+Default: warewulf
 .IP
 
 .TP

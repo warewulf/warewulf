@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +13,40 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 )
+
+func Test_OverlayEditNewFilePermissions(t *testing.T) {
+	warewulfd.SetNoDaemon()
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf := env.Configure()
+
+	scriptPath := filepath.Join(t.TempDir(), "fake_editor.sh")
+	assert.NoError(t, os.WriteFile(scriptPath, []byte("#!/bin/sh\necho \"new content\" > \"$1\"\n"), 0755))
+	t.Setenv("EDITOR", scriptPath)
+
+	overlayDir := filepath.Join(conf.Paths.SiteOverlaydir(), "test-overlay")
+	assert.NoError(t, os.MkdirAll(overlayDir, 0755))
+
+	baseCmd := GetCommand()
+	baseCmd.SetArgs([]string{"test-overlay", "new-file.txt"})
+	buf := new(bytes.Buffer)
+	baseCmd.SetOut(buf)
+	baseCmd.SetErr(buf)
+	assert.NoError(t, baseCmd.Execute())
+
+	// The expected mode is what the umask leaves of 0644, so derive it from a
+	// reference file created the same way instead of hardcoding it.
+	refPath := filepath.Join(t.TempDir(), "reference")
+	refFile, err := os.OpenFile(refPath, os.O_CREATE|os.O_WRONLY, 0644)
+	assert.NoError(t, err)
+	_ = refFile.Close()
+	refStat, err := os.Stat(refPath)
+	assert.NoError(t, err)
+
+	stat, err := os.Stat(filepath.Join(overlayDir, "new-file.txt"))
+	assert.NoError(t, err)
+	assert.Equal(t, refStat.Mode().Perm(), stat.Mode().Perm(), "new overlay file should get default permissions, not the temp file's")
+}
 
 func Test_OverlayEdit(t *testing.T) {
 	tests := []struct {
@@ -22,8 +57,22 @@ func Test_OverlayEdit(t *testing.T) {
 		editorScript string
 		setup        func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string) (mtime time.Time)
 		wantErr      bool
+		wantCause    error
 		verify       func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string, mtime time.Time)
 	}{
+		{
+			name:        "copy edited file onto a directory",
+			overlayName: "test-overlay",
+			fileName:    "destination",
+			editorScript: `#!/bin/sh
+echo "edited" > "$1"`,
+			setup: func(t *testing.T, conf *config.WarewulfYaml, overlayName, fileName string) time.Time {
+				assert.NoError(t, os.MkdirAll(filepath.Join(conf.Paths.SiteOverlaydir(), overlayName, fileName), 0755))
+				return time.Time{}
+			},
+			wantErr:   true,
+			wantCause: syscall.EISDIR,
+		},
 		{
 			name:        "edit existing file",
 			overlayName: "test-overlay",
@@ -189,22 +238,35 @@ echo "content" > "$1"`,
 				mtime = tt.setup(t, conf, tt.overlayName, tt.fileName)
 			}
 
+			baseCmd := GetCommand()
 			var args []string
 			if tt.parents {
 				args = []string{"--parents", tt.overlayName, tt.fileName}
+				parentsFlag := baseCmd.PersistentFlags().Lookup("parents")
+				oldValue, oldChanged := CreateDirs, parentsFlag.Changed
+				t.Cleanup(func() { CreateDirs, parentsFlag.Changed = oldValue, oldChanged })
 			} else {
 				args = []string{tt.overlayName, tt.fileName}
 			}
 
-			baseCmd := GetCommand()
 			baseCmd.SetArgs(args)
+			defer baseCmd.SetArgs(nil)
 			buf := new(bytes.Buffer)
 			baseCmd.SetOut(buf)
 			baseCmd.SetErr(buf)
+			defer baseCmd.SetOut(nil)
+			defer baseCmd.SetErr(nil)
 			err = baseCmd.Execute()
 
 			if tt.wantErr {
 				assert.Error(t, err)
+				if tt.wantCause != nil {
+					assert.ErrorIs(t, err, tt.wantCause)
+					var pathErr *os.PathError
+					if assert.ErrorAs(t, err, &pathErr) {
+						assert.Equal(t, filepath.Join(conf.Paths.SiteOverlaydir(), tt.overlayName, tt.fileName), pathErr.Path)
+					}
+				}
 			} else {
 				assert.NoError(t, err)
 			}

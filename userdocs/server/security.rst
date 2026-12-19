@@ -6,6 +6,15 @@ While certain parallelization and high performance library capabilities still
 require lowering the security threshold within a cluster, Warewulf strives to
 support good security practices within the cluster wherever possible.
 
+Reporting Security Vulnerabilities
+==================================
+
+Report security vulnerabilities in Warewulf privately, through `GitHub
+<https://github.com/warewulf/warewulf/security/advisories/new>`_, not in a
+public issue. Security fixes are made for the latest minor release series. The
+`security policy <https://github.com/warewulf/warewulf/blob/main/SECURITY.md>`_
+describes how reports are handled.
+
 Provisioning Security
 =====================
 
@@ -13,6 +22,12 @@ Provisioning is, by default, a relatively "insecure" process: there is generally
 nothing preventing a user on a cluster node from spoofing a provision request
 and downloading the OS image and overlays for inspection. If any of these
 include secrets (e.g., private keys) they are at risk of exposure.
+
+Without TLS, nodes cannot tell whether a response came from the Warewulf server.
+Anything that can answer a node's requests on the provisioning network, such as
+a host that spoofs the server's address, can supply the kernel, image, and
+overlays the node boots. After boot, ``wwclient`` periodically fetches the
+runtime overlay and writes it into the node's root file system as root.
 
 There are multiple ways to secure the Warewulf provisioning process:
 
@@ -37,18 +52,21 @@ There are multiple ways to secure the Warewulf provisioning process:
   boot. It is in addition to the asset key, which is still checked. See
   :ref:`TPM <tpm>` for more information.
 
-* If the Warewulf server is configured with ``warewulf:secure: true``, then it
-  will only provide the runtime overlay to a ``wwclient`` communicating from a
-  privileged (< 1024) TCP port. This prevents unprivileged cluster users from
-  being able to retrieve the runtime overlay.
+* ``warewulf:secure`` selects which of the runtime overlay, the system overlay,
+  and the ``/files/`` route accept requests only from a privileged (< 1024) TCP
+  port. The default, ``true``, secures the runtime overlay and ``/files/``.
+  This prevents unprivileged cluster users from retrieving them. Securing the
+  system overlay requires the two-stage dracut boot. See
+  :ref:`server-routes-security`.
 
 * When the nodes are booted via ``shim`` and ``grub`` Secure Boot can be enabled.
   This means that the nodes only boot the kernel which is provided by the
   distributor and also custom complied modules can't be loaded.
 
 * TLS (transport layer security) can be enabled for the Warewulf server. When
-  enabled, HTTPS is used when transferring runtime overlays. The kernel and
-  system image are *always* transferred unencrypted.
+  enabled, ``wwclient`` fetches the runtime overlay over HTTPS and verifies the
+  server's certificate before applying any overlays. The kernel, image, and
+  system overlay are *always* transferred over plain HTTP. See `TLS / HTTPS`_.
 
 SELinux
 =======
@@ -118,6 +136,20 @@ port yourself.
 
 If HTTPS is enabled the delivery of the runtime overlay is disabled over HTTP,
 and the runtime overlay is only retrieved by ``wwclient``.
+
+``wwclient`` verifies the server against the certificate in
+``/warewulf/tls/warewulf.crt``, which the ``wwinit`` overlay places in the
+system overlay. Because the system overlay is itself fetched over plain HTTP
+during boot, TLS protects runtime overlay updates on a node that booted from the
+genuine server, but it does not protect the boot itself. To protect both:
+
+* Enable TLS, so that a running node accepts runtime overlays only from the
+  Warewulf server.
+* Provision on a network that nodes cannot reach once booted, or that untrusted
+  hosts cannot reach at all, so that no one can answer boot requests in the
+  server's place.
+* Use :ref:`TPM <tpm>` attestation, which releases the runtime overlay only to a
+  node that proves it booted the kernel and images the server sent.
 
 To additionally require TLS for access to the REST API, set ``tls: true`` under
 the ``api:`` section:

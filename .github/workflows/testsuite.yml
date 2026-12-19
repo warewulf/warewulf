@@ -54,8 +54,6 @@ jobs:
         run: WW_REQUIRE_SWTPM=1 make test-tpmsim
       - name: Build Warewulf (golang ${{ matrix.go-version }})
         run: make all
-      - name: Build the Docker image
-        run: docker build . --file Dockerfile --no-cache --pull
 
   shellcheck:
     runs-on: ubuntu-latest

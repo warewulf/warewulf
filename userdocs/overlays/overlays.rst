@@ -369,10 +369,29 @@ wwclient contacts the ``ipaddr`` value from ``warewulf.conf`` by default. This
 can be overridden by specifying a ``WW_IPADDR`` environment variable, which can
 be set via an overlay in ``/etc/default/wwclient``.
 
+wwclient applies the runtime overlay to ``/`` only when it is run as
+``/warewulf/wwclient`` (``<wwclientdir>/wwclient``), as the ``wwclient`` systemd
+service does. Run by any other name, such as ``./wwclient`` or a ``wwclient``
+found on ``PATH``, it applies the overlay to ``/warewulf/wwclient-test``
+instead, for testing.
+
+.. warning::
+
+   ``/warewulf/wwclient-test`` is not a sandbox. wwclient extracts the runtime
+   overlay with the node's ``cpio``, which writes an archive member with an
+   absolute path, a ``..`` component, or a symbolic link in its path outside
+   ``/warewulf/wwclient-test``.
+   Run wwclient, in either mode, only against a Warewulf server you trust, and
+   enable :doc:`TLS </server/security>` so that wwclient verifies the server.
+
 The default wwclient overlay contains a ``wwclient`` executable compiled for the
 same architecture as the Warewulf server. Architecture-specific wwclient.aarch64
 and wwclient.x86_64 overlays are available as well. This supports using wwclient
 on cluster nodes with a different architecture than the Warewulf server.
+``wwctl check`` reports nodes whose ``wwclient`` binary (from the last of the
+node's system or runtime overlays that has one) is built for a different
+architecture than the node's kernel, and suggests the matching
+architecture-specific overlay.
 
 ``wwclient`` also provides ``overlay-diff`` to capture a baseline snapshot and
 later compare a source directory against that baseline. This reports
@@ -409,6 +428,10 @@ configured network interfaces, typically based on a known MAC address.
 
 - systemd.netname
 - udev.netname
+
+Neither overlay names a network device of type ``bond``: a bond usually takes
+its MAC address from one of its member interfaces, so a rule for the bond would
+also match that interface.
 
 .. _dns:
 
@@ -484,6 +507,11 @@ Two SSH overlays configure host keys (one set for all nodes in the cluster) and
 
 - ssh.authorized_keys
 - ssh.host_keys
+
+**ssh.host_keys** provisions only the host keys that exist in
+``/etc/warewulf/keys``. ``wwctl configure ssh`` generates them for the types
+listed under ``ssh: key types`` in ``warewulf.conf``. A key type with no key
+file is skipped instead of being written as an empty file.
 
 .. _Syncuser:
 

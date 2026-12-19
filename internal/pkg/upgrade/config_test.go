@@ -656,8 +656,8 @@ ipaddr: 10.0.0.1
 netmask: 255.255.252.0
 warewulf:
   port: 9873
-  secure: true
-  secure files: false
+  secure:
+    - runtime
   update interval: 60
 dhcp:
   overlays: dhcpd
@@ -777,6 +777,61 @@ dhcp:
   range6 end: 2001:db8::1ff
   systemd name: dhcpd
   overlays: dhcpd
+tftp:
+  enabled: true
+  systemd name: tftp
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		name: "router-advertisements",
+		legacyYaml: `
+ipaddr: 10.0.0.1
+netmask: 255.255.252.0
+network: 10.0.0.0
+ipaddr6: 2001:db8::1
+prefixlen6: 64
+warewulf:
+  port: 9873
+  secure: true
+  update interval: 60
+dhcp:
+  enabled: true
+  ra: upstream
+  range start: 10.0.1.1
+  range end: 10.0.1.255
+  range6 start: 2001:db8::100
+  range6 end: 2001:db8::1ff
+  systemd name: dnsmasq
+tftp:
+  enabled: true
+  systemd name: tftp
+`,
+		upgradedYaml: `
+ipaddr: 10.0.0.1
+netmask: 255.255.252.0
+network: 10.0.0.0
+ipaddr6: 2001:db8::1
+prefixlen6: "64"
+warewulf:
+  port: 9873
+  secure: true
+  update interval: 60
+dhcp:
+  enabled: true
+  ra: upstream
+  range start: 10.0.1.1
+  range end: 10.0.1.255
+  range6 start: 2001:db8::100
+  range6 end: 2001:db8::1ff
+  systemd name: dnsmasq
+  overlays: dnsmasq
 tftp:
   enabled: true
   systemd name: tftp
@@ -1079,6 +1134,122 @@ hostfile:
 `,
 	},
 	{
+		name: "secure files enables files",
+		legacyYaml: `
+warewulf:
+  secure: false
+  secure files: true
+`,
+		upgradedYaml: `
+warewulf:
+  secure:
+    - files
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		name: "secure files agrees with secure",
+		legacyYaml: `
+warewulf:
+  secure: true
+  secure files: true
+`,
+		upgradedYaml: `
+warewulf:
+  secure: true
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		name: "secure files agrees with unset secure",
+		legacyYaml: `
+warewulf:
+  port: 9873
+  secure files: true
+`,
+		upgradedYaml: `
+warewulf:
+  port: 9873
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		name: "secure files disagrees with unset secure",
+		legacyYaml: `
+warewulf:
+  port: 9873
+  secure files: false
+`,
+		upgradedYaml: `
+warewulf:
+  port: 9873
+  secure:
+    - runtime
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		name: "secure list round-trip",
+		legacyYaml: `
+warewulf:
+  secure:
+    - files
+    - system
+`,
+		upgradedYaml: `
+warewulf:
+  secure:
+    - system
+    - files
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
 		// A legacy config that relied on the default (enabled) services
 		// still gets their host overlays, even without a `warewulf` section.
 		name: "overlays for absent service sections",
@@ -1087,6 +1258,34 @@ ipaddr: 10.0.0.1
 `,
 		upgradedYaml: `
 ipaddr: 10.0.0.1
+dhcp:
+  overlays: dhcpd
+tftp:
+  overlays: tftproot
+nfs:
+  overlays: nfsd
+ssh:
+  overlays: ssh.wwctl
+hostfile:
+  overlays: hosts
+`,
+	},
+	{
+		// A legacy `http boot` key must survive `wwctl upgrade config`; the
+		// upgrade rebuilds warewulf.conf field by field, so an unmapped key
+		// would otherwise be silently dropped.
+		name: "http boot carried through",
+		legacyYaml: `
+ipaddr: 10.0.0.1
+warewulf:
+  port: 9873
+  http boot: ipxe
+`,
+		upgradedYaml: `
+ipaddr: 10.0.0.1
+warewulf:
+  port: 9873
+  http boot: ipxe
 dhcp:
   overlays: dhcpd
 tftp:

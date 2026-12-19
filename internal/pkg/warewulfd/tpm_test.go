@@ -54,8 +54,7 @@ func setupTPM(t *testing.T) (secrets *[][]byte) {
 	nonces = newNonceStore()
 
 	conf := warewulfconf.Get()
-	secureFalse := false
-	conf.Warewulf.SecureP = &secureFalse
+	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
 	for _, n := range []string{"n1", "n2"} {
 		dir := path.Join(conf.Paths.OverlayProvisiondir(), n)
 		require.NoError(t, os.MkdirAll(dir, 0o700))
@@ -329,14 +328,13 @@ func TestTPMRouteAccess(t *testing.T) {
 		"wwid may be given as a query parameter")
 
 	conf := warewulfconf.Get()
-	secureTrue := true
-	conf.Warewulf.SecureP = &secureTrue
+	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes(warewulfconf.SecureRouteRuntime)
 	req := httptest.NewRequest(http.MethodPost, "/tpm/nonce/"+tpmNode, nil)
 	req.RemoteAddr = "10.10.10.10:40000"
 	req.TLS = &tls.ConnectionState{}
 	w := httptest.NewRecorder()
 	HandleTPM(w, req)
-	assert.Equal(t, http.StatusUnauthorized, w.Code, "with warewulf:secure, TPM routes require a privileged port")
+	assert.Equal(t, http.StatusForbidden, w.Code, "with warewulf:secure, TPM routes require a privileged port")
 
 	res := do(t, HandleRuntimeOverlay, tpmRequest{method: http.MethodGet, url: "/runtime/" + tpmNode, plainHTTP: true})
 	assert.Equal(t, http.StatusForbidden, res.StatusCode, "a TPM node's runtime overlay is refused without TLS")

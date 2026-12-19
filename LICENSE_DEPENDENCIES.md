@@ -333,7 +333,7 @@ The dependencies and their licenses are as follows:
 
 **License:** Apache-2.0
 
-**License URL:** <https://github.com/podman-container-tools/container-libs.git/blob/storage/v1.65.0/storage/LICENSE>
+**License URL:** <https://github.com/podman-container-tools/container-libs.git/blob/storage/v1.65.1/storage/LICENSE>
 
 ## google.golang.org/genproto/googleapis/api
 
@@ -393,7 +393,7 @@ The dependencies and their licenses are as follows:
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://github.com/apptainer/sif/blob/v2.21.1/LICENSE.md>
+**License URL:** <https://github.com/apptainer/sif/blob/v2.25.0/LICENSE.md>
 
 ## github.com/cloudflare/circl
 
@@ -507,13 +507,13 @@ The dependencies and their licenses are as follows:
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://cs.opensource.google/go/x/sys/+/v0.49.0:LICENSE>
+**License URL:** <https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE>
 
 ## golang.org/x/term
 
 **License:** BSD-3-Clause
 
-**License URL:** <https://cs.opensource.google/go/x/term/+/v0.47.0:LICENSE>
+**License URL:** <https://cs.opensource.google/go/x/term/+/v0.48.0:LICENSE>
 
 ## golang.org/x/text
 

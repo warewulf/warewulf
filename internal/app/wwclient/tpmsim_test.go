@@ -47,8 +47,7 @@ func TestSwtpmAttestation(t *testing.T) {
 	tpm.ResetDefaultStore()
 	defer tpm.ResetDefaultStore()
 	conf := warewulfconf.Get()
-	secureFalse := false
-	conf.Warewulf.SecureP = &secureFalse
+	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
 	overlayDir := filepath.Join(conf.Paths.OverlayProvisiondir(), "n1")
 	require.NoError(t, os.MkdirAll(overlayDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(overlayDir, "__RUNTIME__.img"), []byte("runtime overlay"), 0o600))

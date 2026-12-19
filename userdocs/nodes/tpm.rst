@@ -156,8 +156,8 @@ What is and is not protected
 * Only the runtime overlay is withheld until attestation. The kernel, image and
   system overlay are served as before, and are protected only by the asset key
   (if set). Keep secrets in the runtime overlay.
-* The asset key is still checked for every request. TPM attestation is in
-  addition to it, not instead of it.
+* The asset key is still checked: TPM attestation is in addition to it, not
+  instead of it.
 * With dracut two-stage boot, GRUB measures the kernel and initramfs, but the
   image and system overlay that dracut downloads are not measured.
 * The kernel command line and GRUB commands (measured into PCR 8) are not yet

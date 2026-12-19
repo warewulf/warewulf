@@ -1,3 +1,5 @@
+.. _server-configuration:
+
 ====================
 Server Configuration
 ====================
@@ -105,24 +107,73 @@ warewulf
   listening on. It is recommended not to change this so there is no misalignment
   with node's expectations of how to contact the Warewulf service.
 
-* ``warewulf:secure``: When ``true``, this limits the Warewulf server to only
-  respond to runtime overlay requests originating from a privileged port. This
-  prevents non-root users from requesting the runtime overlay, which may contain
-  sensitive information.
+* ``warewulf:secure``: Selects the routes that only respond to requests
+  originating from a privileged (< 1024) TCP port. This prevents non-root users
+  on a node from requesting content that may contain sensitive information.
+  The value may be:
 
-  When ``true``, ``wwclient`` uses TCP port 987 by default. (A different port
-  can be specified at ``wwclient:port``.)
+  * ``true`` (the default, also used when the value is unset or null): secures
+    ``runtime`` and ``files``.
+  * ``false``: secures no routes.
+  * ``all``: secures every route listed below, including routes added in later
+    releases.
+  * A list of routes:
+
+    * ``runtime``: the runtime overlay (``/runtime/``).
+    * ``system``: the system overlay (``/system/``).
+    * ``files``: the ``/files/`` route.
+
+  .. code-block:: yaml
+
+     warewulf:
+       secure:
+         - runtime
+         - system
+
+  .. list-table::
+     :header-rows: 1
+
+     * - Value
+       - Runtime overlay
+       - System overlay
+       - ``/files/``
+     * - ``false``, or ``[]``
+       - any port
+       - any port
+       - any port
+     * - ``true`` (default when unset)
+       - privileged
+       - any port
+       - privileged
+     * - ``all``
+       - privileged
+       - privileged
+       - privileged
+     * - a list
+       - privileged if listed
+       - privileged if listed
+       - privileged if listed
+
+  Securing ``system`` requires the two-stage dracut boot (see
+  :ref:`booting with dracut`). iPXE and GRUB cannot fetch the system overlay
+  from a privileged port, so single-stage boots fail when ``system`` is
+  secured. ``wwctl check`` reports nodes that do not boot two-stage.
+
+  When ``runtime`` is secured, ``wwclient`` uses TCP port 987 by default. (A
+  different port can be specified at ``wwclient:port``.)
 
   Changing this option requires rebuilding node overlays and rebooting compute
   nodes to configure them to use a privileged port for ``wwclient``.
 
-* ``warewulf:secure files``: Controls whether the ``/files/`` route requires
-  requests to originate from a privileged port. When unset, this inherits from
-  ``warewulf:secure``.
+  ``wwclient`` from earlier releases cannot read ``all`` or a list. Rebuild or
+  delete any site-cloned ``wwclient`` overlay before using these forms.
 
-  Set to ``false`` when ``warewulf:secure`` is ``true`` to allow unprivileged
-  clients (e.g. scripts or services not running as root) to fetch files from
-  this route without requiring a privileged source port.
+* ``warewulf:secure files``: Deprecated. Include or omit ``files`` in
+  ``warewulf:secure`` instead. When set, it overrides whether ``files`` is
+  secured. ``wwctl upgrade config`` folds it into ``warewulf:secure``. If
+  folding changes which routes are secured, ``warewulf:secure`` becomes a list.
+  For example, ``all`` with ``secure files: false`` becomes ``[runtime,
+  system]``, which does not include routes added in later releases.
 
 * ``warewulf:update interval``: This defines the frequency (in seconds) with
   which the Warewulf client on the compute node fetches overlay updates.
@@ -138,8 +189,16 @@ warewulf
   configure external services on the server. See :ref:`host-overlays`.)
 
 * ``warewulf:grubboot``: Controls whether iPXE (default) or GRUB is used as the
-  bootloader for PXE boot. UEFI HTTP boot always uses shim and GRUB, whatever
-  this setting. (See :ref:`HTTP boot`.)
+  bootloader for PXE boot. UEFI HTTP boot ignores this setting and follows
+  ``warewulf:http boot`` instead. (See :ref:`HTTP boot`.)
+
+* ``warewulf:http boot``: Chooses what UEFI HTTP boot clients start: the
+  shim/GRUB chain (``grub``, the default) or an iPXE binary served over HTTP
+  (``ipxe``). It only affects clients that boot via UEFI HTTP boot; clients
+  that boot via TFTP follow ``warewulf:grubboot``. With ``ipxe``, only x86-64
+  (architecture type 16) and arm64 (architecture type 19) HTTP boot clients
+  receive an iPXE URL; HTTP boot clients of other architectures get no boot
+  file.
 
 dhcp
 ====
@@ -180,6 +239,32 @@ DHCP service.
 * ``dhcp:overlays``: A comma-separated list of host overlays to apply during
   ``wwctl configure dhcp``. Typically ``dhcpd``, or ``dnsmasq`` where dnsmasq
   provides DHCP. See :ref:`host-overlays`.
+
+* ``dhcp:ra``: Where IPv6 Router Advertisements (RAs) come
+  from on the provisioning network. This setting only affects the dnsmasq
+  backend; the ISC ``dhcpd`` server does not send Router Advertisements. One
+  of:
+
+  - ``warewulf`` (default): dnsmasq sends RAs (``enable-ra``) and acts as the
+    default router for the provisioning network.
+
+  - ``warewulf-no-default-route``: dnsmasq still sends RAs, but with a router
+    lifetime of 0 (``ra-param=*,0,0``), so clients do not use the Warewulf
+    server as their default gateway. Use this when an upstream router already
+    provides RAs and default routing, but Warewulf should still set the M or O
+    flag that iPXE needs before it starts DHCPv6.
+
+  - ``upstream``: Warewulf sends no Router Advertisements; the upstream router
+    must provide them. iPXE only starts DHCPv6 when the RA it receives has the
+    M (managed) or O (other configuration) flag set: the upstream router's RAs
+    must set M when DHCPv6 assigns addresses (stateful DHCPv6: ``range6
+    start``/``range6 end`` are configured, or ``dhcp:template`` is ``static``
+    and nodes have IPv6 addresses), or O otherwise (stateless DHCPv6), or iPXE
+    never requests DHCPv6 and boot fails with ``Nothing to boot: No such file
+    or directory``.
+
+  An unknown value is treated as ``warewulf``, and ``wwctl check`` reports it
+  as an error.
 
 tftp
 ====
@@ -373,12 +458,9 @@ Configuration for the ``wwclient`` service on cluster nodes.
    wwclient:
      port: 987
 
-* ``wwclient:port``: The source port used by ``wwclient``. By default an
-  ephemeral port is selected; but ``warewulf.conf:warewulf:secure: true``
-  requires a known privileged port.
-  
-  ``wwclient`` will use the TCP port "987" by default if ``secure: true``; but,
-  if that port is otherwise in use, a different port may be specified.
+* ``wwclient:port``: The source port used by ``wwclient``. Defaults to 987 when
+  ``warewulf:secure`` includes ``runtime`` (a privileged port is required),
+  otherwise an ephemeral port. Specify a different port if 987 is in use.
 
 .. _server-configuration-api:
 

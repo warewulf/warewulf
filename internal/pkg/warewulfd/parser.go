@@ -41,22 +41,39 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 
 	wwlog.Info("request from hwaddr:%s ipaddr:%s | stage:%s", rinfo.hwaddr, req.RemoteAddr, rinfo.stage)
 
-	if (rinfo.stage == "runtime" || strings.HasPrefix(rinfo.stage, "tpm-")) && conf.Warewulf.Secure() {
-		if rinfo.remoteport >= 1024 {
-			wwlog.Denied("Non-privileged port: %s", req.RemoteAddr)
-			w.WriteHeader(http.StatusUnauthorized)
-			return nil, fmt.Errorf("non-privileged port")
+	if rinfo.remoteport >= 1024 && requiresPrivilegedPort(rinfo.stage, conf.Warewulf) {
+		route := rinfo.stage
+		if strings.HasPrefix(route, "tpm-") {
+			route = "runtime"
+		}
+		hint := ""
+		if rinfo.stage == "system" {
+			hint = "; nodes must use two-stage boot with warewulf-dracut"
+		}
+		wwlog.Denied("non-privileged port %d for %s overlay from %s (warewulf:secure includes %q%s)",
+			rinfo.remoteport, route, req.RemoteAddr, route, hint)
+		w.WriteHeader(http.StatusForbidden)
+		return nil, fmt.Errorf("non-privileged port")
+	}
+
+	// An anonymous iPXE download must not discover a node.
+	var remoteNode node.Node
+	if rinfo.hwaddr == "" {
+		remoteNode = node.EmptyNode()
+	} else {
+		var err error
+		remoteNode, err = GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
+		if err != nil && err != node.ErrNoUnconfigured {
+			wwlog.ErrorExc(err, "")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return nil, err
 		}
 	}
 
-	remoteNode, err := GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
-	if err != nil && err != node.ErrNoUnconfigured {
-		wwlog.ErrorExc(err, "")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		return nil, err
-	}
+	// Firmware cannot send an asset key, and EFI boot files are not secret.
+	efiboot := rinfo.stage == "efiboot"
 
-	if remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
+	if !efiboot && remoteNode.AssetKey != "" && remoteNode.AssetKey != rinfo.assetkey {
 		w.WriteHeader(http.StatusUnauthorized)
 		wwlog.Denied("incorrect asset key for node %s:", remoteNode.Id())
 		updateStatus(&NodeStatus{
@@ -73,10 +90,23 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		rinfo:      rinfo,
 		remoteNode: remoteNode,
 	}
-	if remoteNode.AssetKey != "" {
+	if !efiboot && remoteNode.AssetKey != "" {
 		ctx.security = "ASSET"
 	}
 	return ctx, nil
+}
+
+// requiresPrivilegedPort reports whether warewulf:secure requires a
+// privileged source port for the overlay stage. The TPM stages release the
+// runtime overlay, so they follow the runtime setting.
+func requiresPrivilegedPort(stage string, conf *warewulfconf.WarewulfConf) bool {
+	switch {
+	case stage == "runtime", strings.HasPrefix(stage, "tpm-"):
+		return conf.SecureRuntime()
+	case stage == "system":
+		return conf.SecureSystemOverlay()
+	}
+	return false
 }
 
 type parsedRequest struct {
@@ -164,6 +194,10 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		return ret, errors.New("could not obtain remote port from HTTP request: " + req.RemoteAddr)
 	}
 
+	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
+		ret.efifile = req.URL.Query()["file"][0]
+	}
+
 	if ret.hwaddr == "" && len(req.URL.Query()["wwid"]) > 0 {
 		ret.hwaddr = parseHwaddr(req.URL.Query()["wwid"][0])
 	}
@@ -174,7 +208,10 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 		}
 	}
 	if ret.hwaddr == "" {
-		return ret, errors.New("unable to determine wwid: " + req.URL.RawQuery)
+		_, ok := servableIpxeFile(warewulfconf.Get(), ret.efifile)
+		if ret.stage != "efiboot" || !ok {
+			return ret, errors.New("unable to determine wwid: " + req.URL.RawQuery)
+		}
 	}
 
 	if len(req.URL.Query()["assetkey"]) > 0 {
@@ -197,9 +234,5 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 			return ret, errors.New("unsupported compression: " + ret.compress)
 		}
 	}
-	if ret.efifile == "" && len(req.URL.Query()["file"]) > 0 {
-		ret.efifile = req.URL.Query()["file"][0]
-	}
-
 	return ret, nil
 }

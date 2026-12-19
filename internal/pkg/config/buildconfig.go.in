@@ -1,8 +1,11 @@
 package config
 
 import (
-	"github.com/warewulf/warewulf/internal/pkg/util"
 	"path"
+	"strings"
+
+	"github.com/warewulf/warewulf/internal/pkg/util"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 var ConfigFile = "@SYSCONFDIR@/warewulf/warewulf.conf"
@@ -44,27 +47,46 @@ func (conf TFTPConf) Enabled() bool {
 // WarewulfConf adds additional Warewulf-specific configuration to
 // BaseConf.
 type WarewulfConf struct {
-	Port               int    `yaml:"port,omitempty" default:"9873"`
-	TLSPort            int    `yaml:"tls port,omitempty" default:"9874"`
-	SecureP            *bool  `yaml:"secure,omitempty" default:"true"`
-	SecureFilesP       *bool  `yaml:"secure files,omitempty"`
-	TLSEnabledP        *bool  `yaml:"tls,omitempty"`
-	UpdateInterval     int    `yaml:"update interval,omitempty" default:"60"`
-	AutobuildOverlaysP *bool  `yaml:"autobuild overlays,omitempty" default:"true"`
-	EnableHostOverlayP *bool  `yaml:"host overlay,omitempty" default:"true"`
-	GrubBootP          *bool  `yaml:"grubboot,omitempty" default:"false"`
-	SystemdName        string `yaml:"systemd name,omitempty"`
+	Port               int           `yaml:"port,omitempty" default:"9873"`
+	TLSPort            int           `yaml:"tls port,omitempty" default:"9874"`
+	SecureP            *SecureRoutes `yaml:"secure,omitempty" default:"true"`
+	SecureFilesP       *bool         `yaml:"secure files,omitempty"`
+	TLSEnabledP        *bool         `yaml:"tls,omitempty"`
+	UpdateInterval     int           `yaml:"update interval,omitempty" default:"60"`
+	AutobuildOverlaysP *bool         `yaml:"autobuild overlays,omitempty" default:"true"`
+	EnableHostOverlayP *bool         `yaml:"host overlay,omitempty" default:"true"`
+	GrubBootP          *bool         `yaml:"grubboot,omitempty" default:"false"`
+	HTTPBootP          string        `yaml:"http boot,omitempty" default:"grub"`
+	SystemdName        string        `yaml:"systemd name,omitempty"`
 }
 
+// Secure is an alias for SecureRuntime.
+//
+// Deprecated: use SecureRuntime, SecureSystemOverlay, or SecureFiles.
 func (conf WarewulfConf) Secure() bool {
-	return util.BoolP(conf.SecureP)
+	return conf.SecureRuntime()
 }
 
+// SecureRuntime reports whether the runtime overlay requires a
+// privileged source port.
+func (conf WarewulfConf) SecureRuntime() bool {
+	return conf.SecureP.Has(SecureRouteRuntime)
+}
+
+// SecureSystemOverlay reports whether the system overlay requires a
+// privileged source port.
+func (conf WarewulfConf) SecureSystemOverlay() bool {
+	return conf.SecureP.Has(SecureRouteSystem)
+}
+
+// SecureFiles reports whether the /files/ route requires a privileged
+// source port. The deprecated `secure files` setting (SecureFilesP),
+// when set, overrides warewulf:secure.
 func (conf WarewulfConf) SecureFiles() bool {
 	if conf.SecureFilesP != nil {
 		return *conf.SecureFilesP
 	}
-	return conf.Secure()
+	return conf.SecureP.Has(SecureRouteFiles)
 }
 
 func (conf WarewulfConf) TLSEnabled() bool {
@@ -81,6 +103,21 @@ func (conf WarewulfConf) EnableHostOverlay() bool {
 
 func (conf WarewulfConf) GrubBoot() bool {
 	return util.BoolP(conf.GrubBootP)
+}
+
+// HTTPBoot returns "ipxe" or "grub" (the default) according to the `http
+// boot` setting, which selects what UEFI HTTP boot clients start. Any other
+// value warns and falls back to "grub".
+func (conf WarewulfConf) HTTPBoot() string {
+	switch strings.ToLower(strings.TrimSpace(conf.HTTPBootP)) {
+	case "", "grub":
+		return "grub"
+	case "ipxe":
+		return "ipxe"
+	default:
+		wwlog.Warn("invalid warewulf:http boot value %q: allowed values are 'grub' and 'ipxe'; using 'grub'", conf.HTTPBootP)
+		return "grub"
+	}
 }
 
 func (paths BuildConfig) NodesConf() string {
