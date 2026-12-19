@@ -238,7 +238,9 @@ provisioning actions:
 
 - **/warewulf/wwinit.d/:** executed in the initial root final system before the
   image is loaded into its final location. In a two-stage boot, these scripts
-  are executed in the Dracut initramfs.
+  are executed in the Dracut initramfs. Scripts run in lexical order; if one
+  exits non-zero, the remaining scripts are skipped and the node stops
+  booting.
 
 - **/warewulf/init.d/:** executed in the final root file system but before
   calling ``init``.
@@ -255,6 +257,21 @@ allow configuration of some settings without a reboot.
 wwclient contacts the ``ipaddr`` value from ``warewulf.conf`` by default. This
 can be overridden by specifying a ``WW_IPADDR`` environment variable, which can
 be set via an overlay in ``/etc/default/wwclient``.
+
+wwclient applies the runtime overlay to ``/`` only when it is run as
+``/warewulf/wwclient`` (``<wwclientdir>/wwclient``), as the ``wwclient`` systemd
+service does. Run by any other name, such as ``./wwclient`` or a ``wwclient``
+found on ``PATH``, it applies the overlay to ``/warewulf/wwclient-test``
+instead, for testing.
+
+.. warning::
+
+   ``/warewulf/wwclient-test`` is not a sandbox. wwclient extracts the runtime
+   overlay with the node's ``cpio``, which writes an archive member with an
+   absolute path, a ``..`` component, or a symbolic link in its path outside
+   ``/warewulf/wwclient-test``.
+   Run wwclient, in either mode, only against a Warewulf server you trust, and
+   enable :doc:`TLS </server/security>` so that wwclient verifies the server.
 
 The default wwclient overlay contains a ``wwclient`` executable compiled for the
 same architecture as the Warewulf server. Architecture-specific wwclient.aarch64
@@ -285,6 +302,10 @@ configured network interfaces, typically based on a known MAC address.
 
 - systemd.netname
 - udev.netname
+
+Neither overlay names a network device of type ``bond``: a bond usually takes
+its MAC address from one of its member interfaces, so a rule for the bond would
+also match that interface.
 
 .. _dns:
 
@@ -358,6 +379,11 @@ Two SSH overlays configure host keys (one set for all nodes in the cluster) and
 - ssh.authorized_keys
 - ssh.host_keys
 
+**ssh.host_keys** provisions only the host keys that exist in
+``/etc/warewulf/keys``. ``wwctl configure ssh`` generates them for the types
+listed under ``ssh: key types`` in ``warewulf.conf``. A key type with no key
+file is skipped instead of being written as an empty file.
+
 .. _Syncuser:
 
 syncuser
@@ -415,6 +441,10 @@ before the image is loaded) include Ignition in the Dracut image.
 .. code-block:: shell
 
    wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --add ignition --regenerate-all
+
+If Ignition fails during Dracut, the node stops booting rather than continuing
+with unprovisioned disks. If the ``ignition`` command is not present in the
+Dracut image, the node continues to boot without running it.
 
 debug
 -----

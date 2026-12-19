@@ -1,7 +1,9 @@
 package warewulfd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/netip"
 	"os"
@@ -16,7 +18,9 @@ import (
 )
 
 // noListFileSystem wraps http.FileSystem and returns os.ErrNotExist for
-// directories, disabling directory listing.
+// directories, disabling directory listing. Any error other than a permission
+// error is also reported as os.ErrNotExist, so that a path refused by an
+// os.Root is answered with 404 like a missing file.
 type noListFileSystem struct {
 	http.FileSystem
 }
@@ -24,7 +28,7 @@ type noListFileSystem struct {
 func (fs noListFileSystem) Open(name string) (http.File, error) {
 	f, err := fs.FileSystem.Open(name)
 	if err != nil {
-		return nil, err
+		return nil, notExist(err)
 	}
 
 	stat, err := f.Stat()
@@ -39,6 +43,16 @@ func (fs noListFileSystem) Open(name string) (http.File, error) {
 	}
 
 	return f, nil
+}
+
+// notExist returns err unchanged if it is nil, a not-exist error or a
+// permission error, and otherwise logs it and returns os.ErrNotExist.
+func notExist(err error) error {
+	if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	wwlog.Debug("files: %s", err)
+	return os.ErrNotExist
 }
 
 // resolveFilesPath safely resolves a request path to a file within filesDir.
@@ -150,6 +164,24 @@ func HandleFiles(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// Every file is opened through root, which follows symlinks only while
+	// they stay within filesDir.
+	root, err := os.OpenRoot(filesDir)
+	if err != nil {
+		wwlog.Error("files: %s", err)
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	statInRoot := func(path string) error {
+		rel, err := filepath.Rel(filesDir, path)
+		if err != nil {
+			return err
+		}
+		_, err = root.Stat(rel)
+		return notExist(err)
+	}
+
 	// --- Serve the file ---
 	_, render := req.URL.Query()["render"]
 	if render {
@@ -165,17 +197,17 @@ func HandleFiles(w http.ResponseWriter, req *http.Request) {
 
 		if !strings.HasSuffix(filePath, ".ww") {
 			wwFilePath := filePath + ".ww"
-			if _, err := os.Stat(wwFilePath); err == nil {
+			if err := statInRoot(wwFilePath); err == nil {
 				wwlog.Debug("files: using .ww suffix for %s", filePath)
 				filePath = wwFilePath
-			} else if _, err := os.Stat(filePath); err == nil {
+			} else if err := statInRoot(filePath); err == nil {
 				http.Error(w, "render requires a .ww template file", http.StatusBadRequest)
 				return
 			} else {
 				http.Error(w, "not found", http.StatusNotFound)
 				return
 			}
-		} else if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		} else if err := statInRoot(filePath); err != nil {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
@@ -216,7 +248,7 @@ func HandleFiles(w http.ResponseWriter, req *http.Request) {
 		}
 		wwlog.Info("files: rendered %s for node %s", filePath, remoteNode.Id())
 	} else {
-		fs := noListFileSystem{http.Dir(filesDir)}
-		http.StripPrefix("/files/", http.FileServer(fs)).ServeHTTP(w, req)
+		files := noListFileSystem{http.FS(root.FS())}
+		http.StripPrefix("/files/", http.FileServer(files)).ServeHTTP(w, req)
 	}
 }

@@ -11,6 +11,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
   server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
   reads `warewulf.conf`. #2228
+- Document that `wwclient` applies the runtime overlay to
+  `/warewulf/wwclient-test` when it is not run as `/warewulf/wwclient`, and
+  that this test mode is not a sandbox: an archive member with an absolute
+  path, a `..` component, or a symbolic link in its path is extracted outside
+  it. Reported by WATARU KOKUBO. #2418
+
+### Changed
+
+- `/files/` follows only relative symbolic links that stay inside the files
+  directory. An absolute symbolic link is no longer followed, even when it
+  points inside the files directory, and a link that leads outside it returns
+  `404 Not Found`, both for raw files and with `?render`. Replace absolute links
+  with relative ones. Reported by WATARU KOKUBO. #2416
+- The security guide explains that without TLS, anything that can answer a
+  node's requests can supply its runtime overlay, and that TLS protects runtime
+  overlay updates but not the boot itself. Sites on v4.7.0 or later should
+  enable TLS (`warewulf:tls: true`). #2417
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
+  halts or drops to its emergency shell; in a single-stage boot, the node
+  reboots after one minute and retries. Previously the failure was ignored and
+  boot continued. #2089 #2337
 
 ### Fixed
 
@@ -25,11 +47,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
   with `bind-interfaces` binds, every interface. It falls back to `interface=*`
   when no interface that is up holds the address. #2228
+- The `wwinit` dracut module unmounts the additional file systems it mounts for
+  image extraction before `switch_root`, and their systemd mount units mount
+  them after boot. Before this fix, the block device stayed busy after
+  `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
+  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333,
+  #2423
+- `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
+  copies them into place, by setting their owner before their mode. #2420
+- Overlay and node image builds write each image to a temporary file and
+  rename it into place, so `warewulfd` never serves a partially built image
+  while a rebuild is in progress. A rebuild briefly needs disk space for both
+  the old and the new image and compressed image. A rebuilt image keeps the
+  mode of the image it replaces. `warewulfd` builds one node's overlays at a
+  time, whether a node's request or the API starts the build, and serves the
+  previous overlay if an autobuild fails. Reported by WATARU KOKUBO. #2415
+- The `udev.netname` and `systemd.netname` overlays no longer write a rule
+  naming a bond network device by its `hwaddr`, which could give the bond
+  member with the same MAC address the bond's name instead of its own. #2049
+  #2431
+- `wwctl overlay edit` reports the file system error when it can't save the
+  edited file, instead of `%!s(<nil>)`. #2411
+- Two-stage boot passes `root=wwinit` again when the node's root is
+  `initramfs` (the default), `tmpfs` or unset, so images built with
+  `warewulf-dracut` v4.6.1 or earlier boot again. #2099 #2408
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
-  loads on aarch64. #2306
+  loads on aarch64. #2306 #2406
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
   to aarch64 PXE clients when `grubboot` is enabled; they previously received
-  no boot file. #2306
+  no boot file. #2306 #2406
+- Building or showing the ignition overlay logs an error naming the disk,
+  partition and value when a partition number, size or start is not an integer
+  (such as `--partsize 20G`), instead of only a debug message that no disks are
+  present. A partition's start is now read from `start_mib` rather than
+  `size_mib`. #2022 #2394
+- The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
+  as empty strings so the boot script skips them. #1530 #2407
+- The `ssh.host_keys` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978 #2430
 
 ## v4.7.2, 2026-11-01
 

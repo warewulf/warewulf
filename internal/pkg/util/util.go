@@ -5,15 +5,18 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -420,101 +423,78 @@ func CpioCreate(
 	return FirstError(err, <-err_in)
 }
 
-/*
-******************************************************************************
-
-	Compress a file using gzip or pigz
-*/
-func FileGz(
-	file string,
-) (err error) {
-	file_gz := file + ".gz"
-
-	if IsFile(file_gz) {
-		err := os.Remove(file_gz)
-		if err != nil {
-			return fmt.Errorf("could not remove existing file: %s: %w", file_gz, err)
-		}
-	}
-
+// compressTo writes a gzip-compressed copy of src to dst using pigz or gzip.
+func compressTo(src string, dst string) error {
 	compressor, err := exec.LookPath("pigz")
 	if err != nil {
 		wwlog.Verbose("Could not locate PIGZ")
 		compressor, err = exec.LookPath("gzip")
 		if err != nil {
 			wwlog.Verbose("Could not locate GZIP")
-			return fmt.Errorf("no compressor program for image file: %s: %w", file_gz, err)
+			return fmt.Errorf("no compressor program for image file: %s: %w", src, err)
 		}
 	}
-
 	wwlog.Verbose("Using compressor program: %s", compressor)
 
-	proc := exec.Command(
-		compressor,
-		"--keep",
-		file)
-
-	out, err := proc.CombinedOutput()
-	if len(out) > 0 {
-		outStr := string(out[:])
-		if err != nil && strings.HasSuffix(compressor, "gzip") && strings.Contains(outStr, "unrecognized option") {
-			var gzippedFile *os.File
-			var gzipStderr io.ReadCloser
-
-			/* Older version of gzip, try it another way: */
-			wwlog.Verbose("%s does not recognize the --keep flag, trying redirected stdout", compressor)
-
-			/* Open the output file for writing: */
-			gzippedFile, err = os.Create(file_gz)
-			if err != nil {
-				return fmt.Errorf("unable to open compressed image file for writing: %s: %w", file_gz, err)
-			}
-
-			/* We'll execute gzip with output to stdout and attach stdout to the compressed file we just
-			   created:
-			*/
-			proc = exec.Command(
-				compressor,
-				"--stdout",
-				file)
-			proc.Stdout = gzippedFile
-			gzipStderr, err = proc.StderrPipe()
-			if err != nil {
-				return fmt.Errorf("unable to open stderr pipe for compression program: %s: %w", compressor, err)
-			}
-
-			/* Execute the command: */
-			err = proc.Start()
-			if err != nil {
-				_ = proc.Wait()
-				_ = gzippedFile.Close()
-				_ = os.Remove(file_gz)
-				err = fmt.Errorf("unable to successfully execute compression program: %s: %w", compressor, err)
-			} else {
-				err = proc.Wait()
-				if cerr := gzippedFile.Close(); cerr != nil {
-					wwlog.Warn("failed to close compressed image file %s: %s", file_gz, cerr)
-				}
-				if err != nil {
-					_ = os.Remove(file_gz)
-					err = fmt.Errorf("unable to successfully create compressed image file: %s: %w", file_gz, err)
-				} else {
-					wwlog.Verbose("Successfully compressed image file: %s", file_gz)
-				}
-			}
-			out, _ = io.ReadAll(gzipStderr)
-		}
-		wwlog.Debug(string(out))
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return fmt.Errorf("unable to open compressed image file for writing: %s: %w", dst, err)
 	}
-
-	return err
+	var stderr strings.Builder
+	proc := exec.Command(compressor, "--stdout", src)
+	proc.Stdout = out
+	proc.Stderr = &stderr
+	err = proc.Run()
+	if cerr := out.Close(); err == nil && cerr != nil {
+		err = cerr
+	}
+	if stderr.Len() > 0 {
+		wwlog.Debug("%s: %s", compressor, stderr.String())
+	}
+	if err != nil {
+		return fmt.Errorf("unable to compress %s with %s: %w", src, compressor, err)
+	}
+	return nil
 }
 
-/*
-******************************************************************************
+// createTempFor creates an empty temporary file in the same directory as path,
+// so that it can later be renamed over path. The file takes the mode of
+// modeFrom if that exists, and otherwise 0666 less the umask.
+func createTempFor(path string, modeFrom string) (string, error) {
+	dir, base := filepath.Split(path)
+	for {
+		name := filepath.Join(dir, "."+base+"."+strconv.FormatUint(rand.Uint64(), 36))
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("could not create temporary file for %s: %w", path, err)
+		}
+		if info, statErr := os.Stat(modeFrom); statErr == nil {
+			err = f.Chmod(info.Mode().Perm())
+		}
+		err = FirstError(err, f.Close())
+		if err != nil {
+			removeIfExists(name)
+			return "", fmt.Errorf("could not create temporary file for %s: %w", path, err)
+		}
+		return name, nil
+	}
+}
 
-	Create an archive using cpio
-*/
+// removeIfExists removes path, logging any failure other than its absence.
+func removeIfExists(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		wwlog.Warn("could not remove temporary file %s: %s", path, err)
+	}
+}
+
+// BuildFsImage creates imagePath and imagePath.gz from rootfsPath. Both are
+// built as temporary files beside their destinations and renamed into place,
+// so an existing image is replaced only by a complete one. A rebuilt image
+// keeps the mode of the image it replaces, and imagePath.gz takes the mode of
+// imagePath.
 func BuildFsImage(
 	name string,
 	rootfsPath string,
@@ -540,23 +520,44 @@ func BuildFsImage(
 		return fmt.Errorf("failed discovering files for %s: %s: %w", name, rootfsPath, err)
 	}
 
+	tmpImage, err := createTempFor(imagePath, imagePath)
+	if err != nil {
+		return fmt.Errorf("failed creating image for %s: %w", name, err)
+	}
+	defer removeIfExists(tmpImage)
+
 	err = CpioCreate(
 		rootfsPath,
 		files,
-		imagePath,
+		tmpImage,
 		format,
 		cpio_args...)
 	if err != nil {
 		return fmt.Errorf("failed creating image for %s: %s: %w", name, imagePath, err)
 	}
 
-	wwlog.Info("Created image for %s: %s", name, imagePath)
+	tmpGz, err := createTempFor(imagePath+".gz", tmpImage)
+	if err != nil {
+		return fmt.Errorf("failed to compress image for %s: %w", name, err)
+	}
+	defer removeIfExists(tmpGz)
 
-	err = FileGz(imagePath)
+	err = compressTo(tmpImage, tmpGz)
 	if err != nil {
 		return fmt.Errorf("failed to compress image for %s: %s: %w", name, imagePath+".gz", err)
 	}
 
+	// Rename the image last. Freshness checks look only at the image, so a
+	// failure here leaves it stale and the next build replaces both.
+	err = os.Rename(tmpGz, imagePath+".gz")
+	if err != nil {
+		return fmt.Errorf("failed to compress image for %s: %s: %w", name, imagePath+".gz", err)
+	}
+	err = os.Rename(tmpImage, imagePath)
+	if err != nil {
+		return fmt.Errorf("failed creating image for %s: %s: %w", name, imagePath, err)
+	}
+	wwlog.Info("Created image for %s: %s", name, imagePath)
 	wwlog.Info("Compressed image for %s: %s", name, imagePath+".gz")
 
 	return nil

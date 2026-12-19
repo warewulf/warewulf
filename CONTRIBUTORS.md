@@ -61,3 +61,4 @@
 - Logan Enright <lenright@ciq.com> [loag-ciq](https://github.com/loag-ciq)
 - Ekdanai Kummee [@raven-clown](https://github.com/raven-clown)
 - Shu Yang [@MemoryController](https://github.com/MemoryController)
+- Kane Nguyen [@KaneNguyen03](https://github.com/KaneNguyen03)

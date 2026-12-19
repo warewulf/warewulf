@@ -1,1 +1,6 @@
-{{Include "keys/ssh_host_ed25519_key.pub"}}
+{{- $key := Include "keys/ssh_host_ed25519_key.pub" -}}
+{{- if eq $key "" -}}
+{{ abort }}
+{{- else -}}
+{{ $key }}
+{{- end }}
