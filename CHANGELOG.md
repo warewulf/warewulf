@@ -154,6 +154,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   and these files sit unprotected on a node's EFI partition. #2348
 - `warewulfd` no longer records requests that do not identify a configured
   node in `wwctl node status`, on any route. #2348
+- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
+  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
+  halts or drops to its emergency shell; in a single-stage boot, the node
+  reboots after one minute and retries. Previously the failure was ignored and
+  boot continued. #2089 #2337
 
 ### Fixed
 
@@ -251,11 +256,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   node's requests can supply its runtime overlay, and that TLS protects runtime
   overlay updates but not the boot itself. Sites on v4.7.0 or later should
   enable TLS (`warewulf:tls: true`). #2417
-- Node boot now stops when a `wwinit.d` script fails, such as when Ignition,
-  `sfdisk`, or `mkfs` fails to set up a disk. In a two-stage boot, dracut
-  halts or drops to its emergency shell; in a single-stage boot, the node
-  reboots after one minute and retries. Previously the failure was ignored and
-  boot continued. #2089 #2337
 
 ### Fixed
 
