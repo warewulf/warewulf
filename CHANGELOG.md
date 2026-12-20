@@ -242,18 +242,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   0.49.0 to 0.50.0 #2354
 - Bump go.podman.io/storage from 1.65.0 to 1.65.1 #2356
 
-## v4.7.3, unreleased
+## v4.7.3, 2026-12-22
 
 ### Added
 
 - Templates can use `.Interface` and `.Interface6`, the names of the Warewulf
-  server interfaces that hold `ipaddr` and `ipaddr6`, detected when `wwctl`
-  reads `warewulf.conf`. #2228
+  server interfaces that hold `ipaddr` and `ipaddr6`. #2228
 - Document that `wwclient` applies the runtime overlay to
-  `/warewulf/wwclient-test` when it is not run as `/warewulf/wwclient`, and
-  that this test mode is not a sandbox: an archive member with an absolute
-  path, a `..` component, or a symbolic link in its path is extracted outside
-  it. Reported by WATARU KOKUBO. #2418
+  `/warewulf/wwclient-test` when it is not run as `/warewulf/wwclient`, and that
+  an archive member with an absolute path, a `..` component, or a symbolic link
+  in its path may be extracted outside it. #2418
 - `wwctl upgrade nodes` warns about partitions that set `start_mib` and
   `size_mib` to different values, whose placement changes in v4.7.3. #2022
 
@@ -261,42 +259,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - `/files/` follows only relative symbolic links that stay inside the files
   directory. An absolute symbolic link is no longer followed, even when it
-  points inside the files directory, and a link that leads outside it returns
-  `404 Not Found`, both for raw files and with `?render`. Replace absolute links
-  with relative ones. Reported by WATARU KOKUBO. #2416
-- The security guide explains that without TLS, anything that can answer a
-  node's requests can supply its runtime overlay, and that TLS protects runtime
-  overlay updates but not the boot itself. Sites on v4.7.0 or later should
-  enable TLS (`warewulf:tls: true`). #2417
+  points inside the files directory. #2416
+- The security guide explains that, without TLS, anything that can answer a
+  node's requests can supply its runtime overlay and that TLS protects runtime
+  overlay updates but not the boot itself. #2417
 
 ### Fixed
 
-- The `warewulf` firewalld service now opens the default TLS port (9874), so
-  nodes can fetch overlays when `tls: true` is set. #2326
+- The `warewulf` firewalld service now opens the default TLS port (9874). #2326
 - The `host` overlay's dnsmasq configuration now supplies an iPXE boot file to
   legacy BIOS PXE clients. #1336
-- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
+- `wwctl image syncuser` identifies UID and GID collisions in warnings and
+  errors. #1962
 - Two-stage boot now finds the initramfs when its distribution tag contains
   a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
 - The `host` overlay names the interface that holds `ipaddr6` in
-  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer serves, or
-  with `bind-interfaces` binds, every interface. It falls back to `interface=*`
-  when no interface that is up holds the address. #2228
+  `ww4-listen.conf` instead of `interface=*`, so `dnsmasq` no longer uses every
+  interface. It falls back to `interface=*` when no active interface holds the
+  address. #2228
 - The `wwinit` dracut module unmounts the additional file systems it mounts for
   image extraction before `switch_root`, and their systemd mount units mount
-  them after boot. Before this fix, the block device stayed busy after
-  `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
-  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333
-  #2423
-- `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
-  copies them into place, by setting their owner before their mode. #2420
-- Overlay and node image builds write each image to a temporary file and
-  rename it into place, so `warewulfd` never serves a partially built image
-  while a rebuild is in progress. A rebuild briefly needs disk space for both
-  the old and the new image and compressed image. A rebuilt image keeps the
-  mode of the image it replaces. `warewulfd` builds one node's overlays at a
-  time, whether a node's request or the API starts the build, and serves the
-  previous overlay if an autobuild fails. Reported by WATARU KOKUBO. #2415
+  them after boot. Before this fix, the block device stayed busy after `umount`,
+  so `mkfs` and `wipefs` failed, and `MountOptions` were ignored. #2333 #2423
+- `wwclient` sets owner before mode to preserve setuid and setgid bits of
+  runtime overlay files. #2420
+- Overlay and node image builds write each image to a temporary file and rename
+  it into place, so `warewulfd` never serves a partially built image while a
+  rebuild is in progress. #2415
 - The `udev.netname` and `systemd.netname` overlays no longer write a rule
   naming a bond network device by its `hwaddr`, which could give the bond
   member with the same MAC address the bond's name instead of its own. #2049
@@ -310,23 +299,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
   to aarch64 PXE clients when `grubboot` is enabled; they previously received
   no boot file. #2306
-- Building or showing the ignition overlay logs an error naming the disk,
+- A partition's start is now read from `start_mib` rather than `size_mib`.
+  Building or showing the ignition overlay logs an error naming the disk,
   partition and value when a partition number, size or start is not an integer
   (such as `--partsize 20G`), instead of only a debug message that no disks are
-  present. A partition's start is now read from `start_mib` rather than
-  `size_mib`. #2022
+  present. #2022
 - The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
   as empty strings so the boot script skips them. #1530
 - The `ssh.host_keys` overlay no longer writes empty host key files for key
   types that have not been generated. #1978
-- `nodes.conf` is written atomically, through a temporary file that replaces
-  it, so an interrupted write no longer leaves it truncated. The file keeps its
-  permissions, owner, group, and SELinux label, and a symlinked `nodes.conf`
-  stays a symlink. A newly created `nodes.conf` is mode 0600, and a symlink to
-  a missing file is an error. Saving `nodes.conf` now needs write access to the
-  directory that holds it and permission to give the new file the old file's
-  owner and group. When `wwctl node edit` or `wwctl profile edit` cannot save,
-  it keeps the edited file and prints its path. #2324
+- `nodes.conf` is written atomically through a temporary file, so an interrupted
+  write no longer leaves it truncated. #2324
 
 ## v4.7.2, 2026-11-01
 
