@@ -1,0 +1,127 @@
+====================
+v4.7.3 Release Notes
+====================
+
+v4.7.3 is a bug-fix release in the v4.7.x series.
+
+Significant changes are described below. Additional changes are listed in the
+`CHANGELOG`_.
+
+.. _CHANGELOG: https://github.com/warewulf/warewulf/blob/main/CHANGELOG.md
+
+Partitions that set ``start_mib``
+=================================
+
+**Check for partitions that set** ``start_mib`` **before upgrading.**
+
+Warewulf v4.7.2 and earlier ignored a partition's ``start_mib`` when building
+the Ignition disk configuration, and erroneously used its ``size_mib`` as the
+partition start instead. v4.7.3 fixes this to use ``start_mib``. #2022
+
+Only partitions that set ``start_mib``, directly or through a profile, on nodes
+that use the ``ignition`` overlay are affected. The ``sfdisk`` overlay was not
+affected. **It is important to review your partition configurations before
+upgrading:**
+
+- **If both** ``start_mib`` **and** ``size_mib`` **are set, and to different
+  values:** partitions created by earlier versions start at ``size_mib``. On the
+  first boot after upgrading, if the partition sets ``wipe_partition_entry:
+  true`` or its disk sets ``wipe_table: true``, Ignition recreates the partition
+  at ``start_mib``, and its data is lost. Otherwise Ignition reports that the
+  existing partition does not match and stops, and the node boots without its
+  Ignition-managed partitions. This includes partitions that set ``start_mib:
+  0``. (File systems with ``wipe_filesystem: true`` are already recreated on
+  every boot.)
+- **If** ``start_mib`` **is set but not** ``size_mib``: earlier versions
+  rendered no Ignition disk configuration for these nodes. They now receive the
+  configured disk configuration correctly.
+
+Before rebuilding overlays and rebooting nodes, check your configuration:
+
+.. code-block:: shell
+
+   wwctl upgrade nodes --add-defaults=false --replace-overlays=false --output-path=-
+
+This warns about each node and profile partition that sets ``start_mib`` and
+``size_mib`` to different values, naming any ``wipe_table``,
+``wipe_partition_entry``, or ``wipe_filesystem`` setting that could recreate it.
+Alternatively, search ``nodes.conf`` for ``start_mib``. For each affected
+partition, either set ``start_mib`` to the partition's current offset (its
+``size_mib`` value), or remove the wipe settings until the node has booted on
+v4.7.3.
+
+File systems mounted for image extraction
+=========================================
+
+The ``wwinit`` dracut module mounts additional file systems for image
+extraction during two-stage boot. It now unmounts them before
+``switch_root``, and their systemd mount units mount them again after boot.
+Previously the block device stayed busy, so ``mkfs`` and ``wipefs`` failed, and
+the file systems' ``mount_options`` were ignored. #2333 #2423
+
+**Images must install the updated** ``warewulf-dracut`` **package and rebuild
+their initramfs** for the fix to take effect. After boot, the file systems are
+mounted by the ``ignition`` or ``fstab`` overlay, both of which are in the
+default profile.
+
+Hardening
+=========
+
+- ``/files/`` follows only relative symbolic links that stay inside the files
+  directory. An absolute symbolic link is no longer followed, even when it
+  points inside the files directory, and a link that leads outside it returns
+  ``404 Not Found``, both for raw files and with ``?render``. **Replace
+  absolute links with relative ones.** #2416
+- Overlay and node image builds write each image to a temporary file and
+  rename it into place, so ``warewulfd`` never serves a partially built image.
+  ``warewulfd`` builds one node's overlays at a time, and serves the previous
+  overlay if an autobuild fails. A rebuild briefly needs disk space for both
+  the old and the new image, and compressing an image needs a ``gzip`` that
+  supports ``--keep`` (1.6 or later). #2415
+- ``nodes.conf`` is written atomically, through a temporary file that replaces
+  it on each update, so an interrupted write no longer leaves it truncated.
+  Saving ``nodes.conf`` now needs write access to the directory that holds it,
+  and a user other than root can save it only if they own it. A newly created
+  ``nodes.conf`` is mode 0600. #2324
+- ``wwclient`` keeps the setuid and setgid bits of runtime overlay files.
+  Overlays that carry these bits now keep them on nodes. #2420
+
+Network boot
+============
+
+- With ``ipaddr6`` set, the ``host`` overlay's ``ww4-listen.conf`` names the
+  interface that holds that address instead of ``interface=*``, so ``dnsmasq``
+  no longer serves every interface. The interface is detected when ``wwctl
+  configure`` runs, and it falls back to ``interface=*`` if no active interface
+  holds the address. Run ``wwctl configure`` again if the interface changes.
+  (Templates can now use these new ``.Interface`` and ``.Interface6`` values
+  generally.) #2228
+- Unless ``grubboot`` is set, ``dnsmasq`` gives legacy BIOS PXE clients the
+  iPXE binary configured for ``00:00`` (``undionly.kpxe`` by default). BIOS
+  machines on the provisioning network that previously received no boot file
+  now load iPXE. #1336
+- ``wwctl configure tftp`` also installs GRUB as ``grubaa64.efi``, and with
+  ``grubboot`` set, aarch64 PXE clients receive ``warewulf/shim.efi``. #2306
+- The ``warewulf`` firewalld service opens the default TLS port, 9874.
+  ``warewulfd`` listens there only when ``tls: true`` is set. #2326
+- Two-stage boot passes ``root=wwinit`` again when the node's root is
+  ``initramfs`` (the default), ``tmpfs``, or unset, so images built with
+  ``warewulf-dracut`` v4.6.1 or earlier boot again. #2099
+- Two-stage boot finds the initramfs when its distribution tag contains a
+  version-like suffix, such as Rocky Linux's ``el9_9.0.1``. #2357
+
+Other fixes
+===========
+
+- The ``udev.netname`` and ``systemd.netname`` overlays no longer name a bond
+  by its ``hwaddr``, which could give the bond's member the bond's name. #2049
+- ``wwctl overlay edit`` reports the file system error when it can't save the
+  edited file. #2411
+- The ``wwinit`` overlay renders unset IPMI address, netmask, and gateway
+  fields as empty, so the boot script skips them. #1530
+- The ``ssh.host_keys`` overlay no longer writes empty host key files for key
+  types that have not been generated. #1978
+- ``wwctl image syncuser`` distinguishes UID and GID collisions in its warnings
+  and errors. #1962
+
+See the `CHANGELOG`_ for the full list.
