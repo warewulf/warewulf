@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -61,9 +62,11 @@ func (legacy *NodesYaml) Upgrade(addDefaults bool, replaceOverlays bool, warewul
 	}
 	for name, profile := range legacy.NodeProfiles {
 		upgraded.NodeProfiles[name] = profile.Upgrade(addDefaults, replaceOverlays)
+		warnStartMiB("profile", name, upgraded.NodeProfiles[name].Disks, upgraded.NodeProfiles[name].FileSystems)
 	}
 	for name, node := range legacy.Nodes {
 		upgraded.Nodes[name] = node.Upgrade(addDefaults, replaceOverlays)
+		warnStartMiB("node", name, upgraded.Nodes[name].Disks, upgraded.Nodes[name].FileSystems)
 		if addDefaults && !slices.Contains(upgraded.Nodes[name].Profiles, "default") {
 			wwlog.Warn("node %s does not include the default profile: verify default settings manually", name)
 		}
@@ -733,6 +736,41 @@ func (legacy *Disk) Upgrade() (upgraded *node.Disk) {
 		}
 	}
 	return
+}
+
+// warnStartMiB warns about partitions whose placement changes in v4.7.3.
+//
+// Warewulf v4.7.2 and earlier ignored a partition's start_mib when building
+// its Ignition configuration and parsed the start from size_mib instead. A
+// partition that sets both may therefore have been created at size_mib.
+func warnStartMiB(kind, name string, disks map[string]*node.Disk, fileSystems map[string]*node.FileSystem) {
+	for _, diskName := range slices.Sorted(maps.Keys(disks)) {
+		disk := disks[diskName]
+		if disk == nil {
+			continue
+		}
+		for _, partName := range slices.Sorted(maps.Keys(disk.Partitions)) {
+			part := disk.Partitions[partName]
+			if part == nil || part.StartMiB == "" || part.SizeMiB == "" || part.StartMiB == part.SizeMiB {
+				continue
+			}
+			var wipes []string
+			if disk.WipeTable() {
+				wipes = append(wipes, "wipe_table")
+			}
+			if part.WipePartitionEntry() {
+				wipes = append(wipes, "wipe_partition_entry")
+			}
+			if fs, ok := fileSystems["/dev/disk/by-partlabel/"+partName]; ok && fs != nil && fs.WipeFileSystem() {
+				wipes = append(wipes, "wipe_filesystem")
+			}
+			var risk string
+			if len(wipes) > 0 {
+				risk = fmt.Sprintf(" (%s set: the partition may be recreated and its data lost)", strings.Join(wipes, ", "))
+			}
+			wwlog.Warn("%s %s: disk %s: partition %s: Warewulf v4.7.2 and earlier placed this partition at size_mib (%s) instead of start_mib (%s); v4.7.3 and later use start_mib%s; affects nodes using the ignition overlay; see the v4.7.3 release notes", kind, name, diskName, partName, part.SizeMiB, part.StartMiB, risk)
+		}
+	}
 }
 
 type Partition struct {
