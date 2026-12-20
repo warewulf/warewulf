@@ -286,7 +286,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   image extraction before `switch_root`, and their systemd mount units mount
   them after boot. Before this fix, the block device stayed busy after
   `umount`, so `mkfs` and `wipefs` failed, and `MountOptions` were ignored.
-  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333,
+  Rebuild the initramfs with the updated `warewulf-dracut` package. #2333
   #2423
 - `wwclient` keeps the setuid and setgid bits of runtime overlay files when it
   copies them into place, by setting their owner before their mode. #2420
@@ -300,26 +300,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The `udev.netname` and `systemd.netname` overlays no longer write a rule
   naming a bond network device by its `hwaddr`, which could give the bond
   member with the same MAC address the bond's name instead of its own. #2049
-  #2431
 - `wwctl overlay edit` reports the file system error when it can't save the
   edited file, instead of `%!s(<nil>)`. #2411
 - Two-stage boot passes `root=wwinit` again when the node's root is
   `initramfs` (the default), `tmpfs` or unset, so images built with
-  `warewulf-dracut` v4.6.1 or earlier boot again. #2099 #2408
+  `warewulf-dracut` v4.6.1 or earlier boot again. #2099
 - `wwctl configure tftp` also installs GRUB as `grubaa64.efi`, which shim
-  loads on aarch64. #2306 #2406
+  loads on aarch64. #2306
 - The `host` overlay's dnsmasq configuration now supplies `warewulf/shim.efi`
   to aarch64 PXE clients when `grubboot` is enabled; they previously received
-  no boot file. #2306 #2406
+  no boot file. #2306
 - Building or showing the ignition overlay logs an error naming the disk,
   partition and value when a partition number, size or start is not an integer
   (such as `--partsize 20G`), instead of only a debug message that no disks are
   present. A partition's start is now read from `start_mib` rather than
-  `size_mib`. #2022 #2394
+  `size_mib`. #2022
 - The `wwinit` overlay renders unset IPMI address, netmask, and gateway fields
-  as empty strings so the boot script skips them. #1530 #2407
+  as empty strings so the boot script skips them. #1530
 - The `ssh.host_keys` overlay no longer writes empty host key files for key
-  types that have not been generated. #1978 #2430
+  types that have not been generated. #1978
 - `nodes.conf` is written atomically, through a temporary file that replaces
   it, so an interrupted write no longer leaves it truncated. The file keeps its
   permissions, owner, group, and SELinux label, and a symlinked `nodes.conf`
