@@ -123,8 +123,12 @@ shellcheck: ## Check shell scripts for portability
 	    && $(SHELLCHECK) --severity=warning $$files
 
 .PHONY: deadcode
+# Capture output and status separately: piping the tool into wc would hide a
+# panic or other nonzero exit behind an empty line count.
 deadcode: $(config) ## Check for unused code
-	test $$($(GOLANG_DEADCODE) -test ./... | tee /dev/stderr | wc -l) = 0
+	@out=$$($(GOLANG_DEADCODE) -test ./... 2>&1); status=$$?; \
+	if [ -n "$$out" ]; then printf '%s\n' "$$out" >&2; fi; \
+	test $$status = 0 && test -z "$$out"
 
 .PHONY: vet
 vet: $(config) ## Check for invalid code
