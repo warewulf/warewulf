@@ -7,6 +7,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
+Environment=WAREWULFCONF=/etc/warewulf/warewulf.conf
 EnvironmentFile=-/etc/default/wwclient
 ExecStart=/warewulf/wwclient
 ExecReload=/bin/kill -s SIGHUP "$MAINPID"
