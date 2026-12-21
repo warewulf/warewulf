@@ -170,6 +170,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   of `<nil>`. #1786 #2398
 - `wwctl` prints command usage for missing or extra arguments and unknown
   flags. Runtime errors remain a single line, as before.
+- `wwclient` reads the `warewulf.conf` that the `wwinit` overlay puts on the
+  node at `/etc/warewulf/warewulf.conf`. It looked under the server's
+  `SYSCONFDIR` instead, so it failed to start on nodes of a server built with
+  another prefix, such as `PREFIX=/usr/local`. The `wwclient` overlay sets this
+  path as the default `WAREWULFCONF`, so a `WAREWULFCONF` set in
+  `/etc/default/wwclient` still takes precedence. #1920
 
 - Two-stage boot now finds the initramfs when its distribution tag contains
   a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
