@@ -50,6 +50,21 @@ partition, either set ``start_mib`` to the partition's current offset (its
 ``size_mib`` value), or remove the wipe settings until the node has booted on
 v4.7.3.
 
+Security
+========
+
+`GHSA-p2xf-r6jw-65ph`_, published on 2026-12-16, describes a vulnerability
+that was fixed in v4.7.2 (#2295). In v4.7.1 and earlier, ``warewulfd`` stored
+the hardware address from an unauthenticated discovery request without
+validating it. With ``dhcp.template: static``, ``wwctl configure dhcp`` then
+wrote that value into ``dhcpd.conf``, where it could add a statement that
+``dhcpd`` runs as root. **Sites still running v4.7.1 or earlier should
+upgrade.**
+
+Reported by WATARU KOKUBO.
+
+.. _GHSA-p2xf-r6jw-65ph: https://github.com/warewulf/warewulf/security/advisories/GHSA-p2xf-r6jw-65ph
+
 File systems mounted for image extraction
 =========================================
 
