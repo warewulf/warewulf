@@ -1,11 +1,14 @@
 package upgrade
 
 import (
+	"bytes"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 var nodesYamlUpgradeTests = []struct {
@@ -1206,6 +1209,109 @@ func Test_UpgradeNodesYaml(t *testing.T) {
 			upgradedYaml, err := upgraded.Dump()
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.upgradedYaml, string(upgradedYaml))
+		})
+	}
+}
+
+func Test_UpgradeWarnsStartMiB(t *testing.T) {
+	tests := map[string]struct {
+		legacyYaml string
+		warnings   []string
+	}{
+		"no start_mib": {
+			legacyYaml: `
+nodes:
+  n1:
+    disks:
+      /dev/vda:
+        wipe_table: true
+        partitions:
+          scratch:
+            number: "1"
+            size_mib: "1024"
+            wipe_partition_entry: true
+`,
+		},
+		"start_mib equal to size_mib": {
+			legacyYaml: `
+nodes:
+  n1:
+    disks:
+      /dev/vda:
+        partitions:
+          scratch:
+            number: "1"
+            size_mib: "1024"
+            start_mib: "1024"
+`,
+		},
+		"start_mib and size_mib differ, with wipe settings": {
+			legacyYaml: `
+nodes:
+  n1:
+    disks:
+      /dev/vda:
+        wipe_table: true
+        partitions:
+          scratch:
+            number: "1"
+            size_mib: "1024"
+            start_mib: "1"
+            wipe_partition_entry: true
+    filesystems:
+      /dev/disk/by-partlabel/scratch:
+        format: ext4
+        path: /scratch
+        wipe_filesystem: true
+`,
+			warnings: []string{
+				"node n1: disk /dev/vda: partition scratch: Warewulf v4.7.2 and earlier placed this partition at size_mib (1024) instead of start_mib (1); v4.7.3 and later use start_mib (wipe_table, wipe_partition_entry, wipe_filesystem set: the partition may be recreated and its data lost); affects nodes using the ignition overlay; see the v4.7.3 release notes",
+			},
+		},
+		"start_mib without size_mib": {
+			legacyYaml: `
+nodes:
+  n1:
+    disks:
+      /dev/vda:
+        partitions:
+          scratch:
+            number: "1"
+            start_mib: "1"
+`,
+		},
+		"profile": {
+			legacyYaml: `
+nodeprofiles:
+  p1:
+    disks:
+      /dev/vda:
+        partitions:
+          swap:
+            number: "2"
+            size_mib: "4096"
+            start_mib: "0"
+`,
+			warnings: []string{
+				"profile p1: disk /dev/vda: partition swap: Warewulf v4.7.2 and earlier placed this partition at size_mib (4096) instead of start_mib (0); v4.7.3 and later use start_mib; affects nodes using the ignition overlay; see the v4.7.3 release notes",
+			},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			buf := new(bytes.Buffer)
+			wwlog.SetLogWriter(buf)
+			defer func() {
+				wwlog.SetLogWriterInfo(os.Stdout)
+				wwlog.SetLogWriterErr(os.Stderr)
+			}()
+			legacy, err := ParseNodes([]byte(tt.legacyYaml))
+			assert.NoError(t, err)
+			legacy.Upgrade(false, false, nil)
+			for _, warning := range tt.warnings {
+				assert.Contains(t, buf.String(), warning)
+			}
+			assert.Equal(t, len(tt.warnings), bytes.Count(buf.Bytes(), []byte("see the v4.7.3 release notes")))
 		})
 	}
 }

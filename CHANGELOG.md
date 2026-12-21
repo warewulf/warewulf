@@ -250,6 +250,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   that this test mode is not a sandbox: an archive member with an absolute
   path, a `..` component, or a symbolic link in its path is extracted outside
   it. Reported by WATARU KOKUBO. #2418
+- `wwctl upgrade nodes` warns about partitions that set `start_mib` and
+  `size_mib` to different values, whose placement changes in v4.7.3. #2022
 
 ### Changed
 
