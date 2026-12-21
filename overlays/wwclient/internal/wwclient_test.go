@@ -58,5 +58,6 @@ Filename: warewulf/init.d/80-wwclient
 test -e /usr/lib/systemd/systemd && exit 0
 echo "Starting wwclient"
 if [ -r /etc/default/wwclient ]; then . /etc/default/wwclient; fi
+export WAREWULFCONF="${WAREWULFCONF:-/etc/warewulf/warewulf.conf}"
 nohup /warewulf/wwclient >/var/log/wwclient.log 2>&1 </dev/null &
 `
