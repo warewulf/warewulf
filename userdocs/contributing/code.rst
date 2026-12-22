@@ -99,8 +99,12 @@ Some files are generated. Edit their sources and let ``make`` regenerate them:
   (``make config``).
 * ``userdocs/reference/`` and ``docs/man/man1/`` come from ``wwctl`` itself
   (``make docs``).
-* ``LICENSE_DEPENDENCIES.md`` comes from
-  ``scripts/update-license-dependencies.sh``; CI checks that it is current.
+* ``LICENSE_DEPENDENCIES.md`` and ``third-party/`` (each dependency's license
+  and notice files) come from ``scripts/licenses.sh`` (``make licenses``).
+  ``make dist`` generates them into the source tarball; they are not kept in
+  git. Licenses that go-licenses cannot identify are recorded in
+  ``scripts/license-overrides.csv``, with their texts in
+  ``scripts/license-texts/``.
 
 ``make`` targets that need the generated files create them. Run ``make config``
 first if you call ``go`` directly.
@@ -108,8 +112,8 @@ first if you call ``go`` directly.
 Checks
 ======
 
-CI (``.github/workflows/testsuite.yml``) runs the same targets you can run
-locally:
+CI (``.github/workflows/testsuite.yml`` and ``licenses.yml``) runs the same
+targets you can run locally:
 
 .. code-block:: shell
 
@@ -117,6 +121,7 @@ locally:
    make lint vet staticcheck deadcode shellcheck
    make test
    make test-tpmsim
+   make licensecheck
 
 ``test-tpmsim`` runs the TPM attestation tests against a software TPM, so it
 needs ``swtpm`` installed; without it the tests are skipped. The other TPM
