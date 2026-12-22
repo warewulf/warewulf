@@ -183,18 +183,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   another prefix, such as `PREFIX=/usr/local`. The `wwclient` overlay sets this
   path as the default `WAREWULFCONF`, so a `WAREWULFCONF` set in
   `/etc/default/wwclient` still takes precedence. #1920
-
-- Two-stage boot now finds the initramfs when its distribution tag contains
-  a version-like suffix, such as Rocky Linux's `el9_9.0.1`. #2357
-
 - IPv4 PXE can serve x86_64 and aarch64 shim and GRUB binaries installed on
   the same server. aarch64 clients load `warewulf/aarch64/shim.efi` with
   `grubaa64.efi` and `grub.efi` alongside it. #2306
-- `wwctl image syncuser` identifies UID and GID collisions in warnings and errors. #1962
-
 - Overlay builds now preserve literal backslashes in template filenames, including
   escaped systemd mount unit names. #2216
-
 - The `dracut_static` iPXE entry configures a static IPv6 address for a
   network device that has an `ipaddr6` and a `prefixlen6`. A dual-stack device
   gets the address family the node booted over. #2311
