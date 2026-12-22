@@ -8,7 +8,9 @@ GO_TOOLS_VENDOR := $(addprefix vendor/, $(GO_TOOLS))
 # new as the one that builds the code they check, so they are built from source
 # with the local toolchain and installed under a path naming both versions:
 # changing either rebuilds them.
-TOOLS_GO_VERSION := $(firstword $(shell go env GOVERSION))
+# Colons in the Go version (e.g. go1.27.5-X:nodwarf5 on Fedora) would be
+# read as make rule separators in target paths, so replace them.
+TOOLS_GO_VERSION := $(subst :,-,$(firstword $(shell go env GOVERSION)))
 
 GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT := $(TOOLS_DIR)/golangci-lint-$(GOLANGCI_LINT_VERSION)-$(TOOLS_GO_VERSION)/golangci-lint
