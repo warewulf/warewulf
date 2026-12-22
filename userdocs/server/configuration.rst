@@ -27,6 +27,8 @@ Re-run both of these commands when making changes to ``warewulf.conf``.
    warewulf:
      port: 9873
      secure: true
+     tls: true
+     tls port: 9874
      update interval: 60
      autobuild overlays: true
      host overlay: true
@@ -88,6 +90,8 @@ warewulf
    warewulf:
      port: 9873
      secure: true
+     tls: true
+     tls port: 9874
      update interval: 60
      autobuild overlays: true
      host overlay: true
@@ -174,6 +178,16 @@ warewulf
   folding changes which routes are secured, ``warewulf:secure`` becomes a list.
   For example, ``all`` with ``secure files: false`` becomes ``[runtime,
   system]``, which does not include routes added in later releases.
+
+* ``warewulf:tls``: Whether ``warewulfd`` serves HTTPS on ``tls port`` and
+  ``wwclient`` fetches the runtime overlay over it, verifying the server's
+  certificate. Defaults to ``true`` from Warewulf v4.8.0, and to ``false``
+  before. When TLS is enabled, ``warewulfd`` creates a key and self-signed
+  certificate in ``/etc/warewulf/tls/`` if none exist. When it is disabled,
+  ``warewulfd``, ``wwctl configure``, and ``wwctl check`` warn. See
+  :doc:`security`.
+
+* ``warewulf:tls port``: The port for HTTPS. Defaults to ``9874``.
 
 * ``warewulf:update interval``: This defines the frequency (in seconds) with
   which the Warewulf client on the compute node fetches overlay updates.

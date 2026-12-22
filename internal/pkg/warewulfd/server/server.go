@@ -15,6 +15,7 @@ import (
 	"syscall"
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/configure"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd/api"
@@ -113,6 +114,15 @@ func RunServer() error {
 	httpHandler := configureRootHandler(apiHandler)
 
 	errChan := make(chan error, 2)
+
+	// Create a key and self-signed certificate if TLS is enabled and none
+	// exist yet, so that enabling TLS by default does not stop warewulfd from
+	// starting; and warn if TLS is disabled.
+	if created, err := configure.TLS(false); err != nil {
+		return fmt.Errorf("could not create TLS keys: %w", err)
+	} else if created {
+		wwlog.Warn("created TLS keys; rebuild overlays (wwctl overlay build) and reboot nodes so that they receive the certificate")
+	}
 
 	if conf.Warewulf.TLSEnabled() {
 		key := path.Join(conf.Paths.Sysconfdir, "warewulf", "tls", "warewulf.key")

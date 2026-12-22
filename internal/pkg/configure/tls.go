@@ -18,12 +18,20 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
-// TLS ensures TLS keys exist if TLS is enabled.
-// If force is true, regenerates even if keys already exist.
-// Returns true if new keys were generated.
+// WarnTLSDisabled logs warewulfconf.TLSDisabledWarning.
+func WarnTLSDisabled() {
+	wwlog.Warn("%s", warewulfconf.TLSDisabledWarning)
+}
+
+// TLS ensures TLS keys exist if TLS is enabled, and warns if it is disabled.
+// Without force, it generates a key and certificate only when neither exists,
+// and returns an error, changing nothing, when only one of them exists, so
+// that it never replaces an existing key or certificate. If force is true, it
+// regenerates both. Returns true if new keys were generated.
 func TLS(force bool) (bool, error) {
 	conf := warewulfconf.Get()
 	if !conf.Warewulf.TLSEnabled() {
+		WarnTLSDisabled()
 		return false, nil
 	}
 
@@ -31,9 +39,17 @@ func TLS(force bool) (bool, error) {
 	keyFile := path.Join(keystore, "warewulf.key")
 	certFile := path.Join(keystore, "warewulf.crt")
 
-	if !force && util.IsFile(keyFile) && util.IsFile(certFile) {
-		wwlog.Info("TLS keys already exist in %s", keystore)
-		return false, nil
+	if !force {
+		keyExists, certExists := util.IsFile(keyFile), util.IsFile(certFile)
+		switch {
+		case keyExists && certExists:
+			wwlog.Info("TLS keys already exist in %s", keystore)
+			return false, nil
+		case keyExists:
+			return false, fmt.Errorf("%s exists but %s does not: restore it, or regenerate both with 'wwctl configure tls --force'", keyFile, certFile)
+		case certExists:
+			return false, fmt.Errorf("%s exists but %s does not: restore it, or regenerate both with 'wwctl configure tls --force'", certFile, keyFile)
+		}
 	}
 
 	if err := GenTLSKeys(); err != nil {

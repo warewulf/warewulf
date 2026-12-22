@@ -104,13 +104,19 @@ done
 # Source config from system overlay for TLS settings
 . /tmp/wwinit/warewulf/config
 cert_file="/tmp/wwinit/warewulf/tls/warewulf.crt"
-if [ "${WWTLS}" = "true" ] && [ -f "$cert_file" ]; then
-    # TLS enabled: build HTTPS base URL using server address from kernel cmdline
-    # (mirrors wwclient URL construction in internal/app/wwclient/root.go)
-    tls_base="https://${WWIPADDR}:${WWTLSPORT}"
-    get_stage "runtime" "${tls_base}" "${cert_file}" || warn "warewulf: unable to load runtime overlay over HTTPS (ignored)"
+if [ "${WWTLS}" = "true" ]; then
+    if [ -f "$cert_file" ]; then
+        # TLS enabled: build HTTPS base URL using server address from kernel cmdline
+        # (mirrors wwclient URL construction in internal/app/wwclient/root.go)
+        tls_base="https://${WWIPADDR}:${WWTLSPORT}"
+        get_stage "runtime" "${tls_base}" "${cert_file}" || warn "warewulf: unable to load runtime overlay over HTTPS (ignored)"
+    else
+        # The server requires TLS for the runtime overlay and refuses it over
+        # HTTP, so do not fall back to HTTP, as wwclient does not.
+        warn "warewulf: TLS is enabled but the system overlay has no server certificate; not loading the runtime overlay (rebuild overlays with 'wwctl overlay build' and reboot)"
+    fi
 else
-    # No TLS: fetch runtime over HTTP
+    # TLS disabled on the server: fetch runtime over HTTP
     get_stage "runtime" || warn "warewulf: unable to load runtime overlay (ignored)"
 fi
 
