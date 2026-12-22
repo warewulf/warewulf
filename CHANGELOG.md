@@ -103,6 +103,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   detect an outdated initramfs.
 - A security policy (`SECURITY.md`) describing supported versions and how to
   report vulnerabilities privately. #2317
+- `wwctl image initfs build` builds the initramfs for two-stage boot in an
+  image with dracut and the server's `wwinit` module, which it binds into the
+  image for the build, so the image no longer needs `warewulf-dracut`. It
+  builds for the image's default kernel, or for the kernels named with
+  `--kernel` or all kernels with `--all`, and passes options after `--` to
+  dracut. `wwctl image initfs list` shows the initramfs that warewulfd serves
+  for each kernel. `initrd` and `initramfs` are aliases for `initfs`. #2023
 
 ### Changed
 
