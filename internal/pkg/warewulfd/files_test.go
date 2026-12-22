@@ -155,6 +155,12 @@ func Test_HandleFiles_NoNode(t *testing.T) {
 		HandleFiles(w, req)
 		assert.Equal(t, http.StatusUnauthorized, w.Result().StatusCode)
 	})
+	t.Run("invalid wwid", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/files/test.txt?wwid=not-a-mac", nil)
+		w := httptest.NewRecorder()
+		HandleFiles(w, req)
+		assert.Equal(t, http.StatusBadRequest, w.Result().StatusCode)
+	})
 }
 
 func Test_HandleFiles_Render(t *testing.T) {

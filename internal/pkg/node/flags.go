@@ -225,6 +225,18 @@ func createFlags(baseCmd *cobra.Command,
 					net.IP{}, // empty default!
 					myType.Tag.Get("comment"))
 			}
+		} else if myType.Type == reflect.TypeOf(HardwareAddr{}) {
+			ptr := myVal.Addr().Interface().(*HardwareAddr)
+			if myType.Tag.Get("sopt") != "" {
+				baseCmd.PersistentFlags().VarP(&hardwareAddrFlag{ptr: ptr},
+					myType.Tag.Get("lopt"),
+					myType.Tag.Get("sopt"),
+					myType.Tag.Get("comment"))
+			} else {
+				baseCmd.PersistentFlags().Var(&hardwareAddrFlag{ptr: ptr},
+					myType.Tag.Get("lopt"),
+					myType.Tag.Get("comment"))
+			}
 		} else if myType.Type == reflect.TypeOf((*bool)(nil)) {
 			// Handle *bool type for nullable booleans
 			ptr := myVal.Addr().Interface().(**bool)

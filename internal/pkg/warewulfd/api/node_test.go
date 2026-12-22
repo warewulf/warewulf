@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -425,6 +426,66 @@ nodeprofiles: {}
 nodes: {}
 `,
 	},
+}
+
+func TestNodeAPIHwaddr(t *testing.T) {
+	const initConf = `
+nodeprofiles: {}
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: aa:aa:aa:aa:aa:aa
+`
+	tests := map[string]struct {
+		hwaddr     string
+		status     int
+		resultConf string
+	}{
+		"canonical form is stored": {
+			hwaddr: "BBBB.BBBB.BBBB",
+			status: http.StatusOK,
+			resultConf: `
+nodeprofiles: {}
+nodes:
+  n1:
+    network devices:
+      default:
+        hwaddr: bb:bb:bb:bb:bb:bb
+`,
+		},
+		"invalid hwaddr is rejected": {
+			hwaddr:     "00:00:00:00:00:01;\n}",
+			status:     http.StatusBadRequest,
+			resultConf: initConf,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			warewulfd.SetNoDaemon()
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("/etc/warewulf/nodes.conf", initConf)
+
+			allowedNets := []net.IPNet{{IP: net.IPv4(127, 0, 0, 0), Mask: net.CIDRMask(8, 32)}}
+			srv := httptest.NewServer(Handler(nil, allowedNets))
+			defer srv.Close()
+
+			body, err := json.Marshal(map[string]any{
+				"node": map[string]any{
+					"network devices": map[string]any{"default": map[string]any{"hwaddr": tt.hwaddr}},
+				},
+			})
+			assert.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPatch, srv.URL+"/api/nodes/n1", bytes.NewBuffer(body))
+			assert.NoError(t, err)
+			resp, err := http.DefaultTransport.RoundTrip(req)
+			assert.NoError(t, err)
+			assert.NoError(t, resp.Body.Close())
+			assert.Equal(t, tt.status, resp.StatusCode)
+			assert.YAMLEq(t, tt.resultConf, env.ReadFile("/etc/warewulf/nodes.conf"))
+		})
+	}
 }
 
 func TestNodeAPI(t *testing.T) {

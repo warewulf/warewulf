@@ -85,7 +85,7 @@ type NetDev struct {
 	Type       string            `yaml:"type,omitempty"       json:"type,omitempty"       lopt:"type"       sopt:"T" comment:"device type of given network"                       scope:"net"`
 	OnBoot     wwtype.WWbool     `yaml:"onboot,omitempty"     json:"onbot,omitempty"      lopt:"onboot"              comment:"network device (true/false)"                          scope:"net"`
 	Device     string            `yaml:"device,omitempty"     json:"device,omitempty"     lopt:"netdev"     sopt:"N" comment:"the device for given network"                         scope:"net"`
-	Hwaddr     string            `yaml:"hwaddr,omitempty"     json:"hwaddr,omitempty"     lopt:"hwaddr"     sopt:"H" comment:"the device's HW address for given network" type:"MAC" scope:"net"`
+	HwaddrP    HardwareAddr      `yaml:"hwaddr,omitempty"     json:"hwaddr,omitempty"     lopt:"hwaddr"     sopt:"H" comment:"the device's HW address for given network" type:"MAC" scope:"net" name:"Hwaddr"`
 	Ipaddr     net.IP            `yaml:"ipaddr,omitempty"     json:"ipaddr,omitempty"     lopt:"ipaddr"     sopt:"I" comment:"IPv4 address in given network" type:"IP"              scope:"net"`
 	Netmask    net.IP            `yaml:"netmask,omitempty"    json:"netmask,omitempty"    lopt:"netmask"    sopt:"M" comment:"the network's netmask" type:"IP"                      scope:"net"`
 	Gateway    net.IP            `yaml:"gateway,omitempty"    json:"gateway,omitempty"    lopt:"gateway"    sopt:"G" comment:"the node's IPv4 network device gateway" type:"IP"     scope:"net"`

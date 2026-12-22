@@ -184,6 +184,14 @@ By default, network configurations are applied to a "default" network interface.
     --ipaddr=10.0.2.1 \
     --netmask=255.255.255.0
 
+A hardware address (``--hwaddr``) must be a valid MAC address: Ethernet,
+EUI-64, or InfiniBand, in any notation that Go's ``net.ParseMAC`` accepts, such
+as ``00-00-00-00-00-01`` or ``0000.0000.0001``. Warewulf stores and renders it
+in lower-case, colon-separated form (``00:00:00:00:00:01``). Any other value is
+rejected by ``wwctl node set`` and the REST API. An invalid value already in
+``nodes.conf``, or given in ``wwctl node edit`` or ``wwctl node import``, is
+logged and ignored. ``--hwaddr=UNDEF`` removes it.
+
 Network interface configuration is covered in more detail :ref:`in its own
 section. <node-network>`
 

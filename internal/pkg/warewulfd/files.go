@@ -100,10 +100,14 @@ func authenticateNode(w http.ResponseWriter, req *http.Request) (node.Node, bool
 
 	var hwaddr string
 	if len(req.URL.Query()["wwid"]) > 0 {
-		hwaddr = parseHwaddr(req.URL.Query()["wwid"][0])
+		if hwaddr, err = parseHwaddr(req.URL.Query()["wwid"][0]); err != nil {
+			wwlog.Denied("%s from %s", err, ipaddr)
+			http.Error(w, "invalid wwid", http.StatusBadRequest)
+			return node.Node{}, false
+		}
 	}
 	if hwaddr == "" {
-		if mac := parseHwaddr(ArpFind(ipaddr)); mac != "" {
+		if mac, err := parseHwaddr(ArpFind(ipaddr)); err == nil && mac != "" {
 			hwaddr = mac
 			wwlog.Verbose("using %s from arp cache for %s", hwaddr, ipaddr)
 		}

@@ -195,7 +195,7 @@ func (config *NodesYaml) FindDiscoverableNode(assetkey string) (Node, string, er
 			return node, node.PrimaryNetDev, nil
 		}
 		for netdev, dev := range node.NetDevs {
-			if dev.Hwaddr != "" {
+			if len(dev.HwaddrP) != 0 {
 				return node, netdev, nil
 			}
 		}

@@ -2,6 +2,7 @@ package warewulfd
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -78,10 +79,19 @@ type parsedRequest struct {
 	compress   string
 }
 
-func parseHwaddr(hwaddr string) string {
-	hwaddr = strings.ReplaceAll(hwaddr, "-", ":")
-	hwaddr = strings.ToLower(hwaddr)
-	return hwaddr
+// parseHwaddr returns hwaddr in canonical form: lower-case hexadecimal octets
+// separated by colons, whichever notation net.ParseMAC accepted. An empty
+// hwaddr is returned unchanged; anything else that is not a hardware address
+// is an error.
+func parseHwaddr(hwaddr string) (string, error) {
+	if hwaddr == "" {
+		return "", nil
+	}
+	mac, err := net.ParseMAC(hwaddr)
+	if err != nil {
+		return "", fmt.Errorf("invalid hardware address %q", hwaddr)
+	}
+	return mac.String(), nil
 }
 
 // parseRequest extracts provisioning parameters from an HTTP request. The
@@ -92,6 +102,7 @@ func parseHwaddr(hwaddr string) string {
 // See userdocs/server/routes.rst for more information.
 func parseRequest(req *http.Request) (parsedRequest, error) {
 	var ret parsedRequest
+	var err error
 
 	path_parts := strings.Split(req.URL.Path, "/")
 
@@ -127,7 +138,9 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 			// /efiboot/{file}: no wwid in path; identified via ARP
 			ret.efifile = strings.Join(path_parts[2:], "/")
 		} else {
-			ret.hwaddr = parseHwaddr(path_parts[2])
+			if ret.hwaddr, err = parseHwaddr(path_parts[2]); err != nil {
+				return ret, err
+			}
 		}
 	}
 
@@ -145,10 +158,12 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 	}
 
 	if ret.hwaddr == "" && len(req.URL.Query()["wwid"]) > 0 {
-		ret.hwaddr = parseHwaddr(req.URL.Query()["wwid"][0])
+		if ret.hwaddr, err = parseHwaddr(req.URL.Query()["wwid"][0]); err != nil {
+			return ret, err
+		}
 	}
 	if ret.hwaddr == "" {
-		if hwaddr := parseHwaddr(ArpFind(ret.ipaddr)); hwaddr != "" {
+		if hwaddr, err := parseHwaddr(ArpFind(ret.ipaddr)); err == nil && hwaddr != "" {
 			ret.hwaddr = hwaddr
 			wwlog.Verbose("using %s from arp cache for %s", ret.hwaddr, ret.ipaddr)
 		}

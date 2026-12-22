@@ -30,6 +30,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   node's requests can supply its runtime overlay, and that TLS protects runtime
   overlay updates but not the boot itself. Sites on v4.7.0 or later should
   enable TLS (`warewulf:tls: true`). #2417
+- A network device's `hwaddr` is now a hardware address type rather than free
+  text. Any notation that `net.ParseMAC` accepts is stored and rendered in
+  lower-case, colon-separated form. Any other value is rejected by `wwctl node
+  set` and the REST API; in `nodes.conf`, or in YAML given to `wwctl node edit`
+  or `wwctl node import`, it is logged, ignored, and dropped when the file is
+  next saved. `wwctl upgrade nodes` removes invalid values from an existing
+  `nodes.conf`, and `--hwaddr=UNDEF` still removes an address. Templates still
+  see `.Hwaddr` as a string, now always in canonical form, and the REST API
+  still reads and writes it as a string.
 
 ### Fixed
 
@@ -99,6 +108,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   node with its profiles no longer modifies the stored node. GHSA-mxgx-q2j2-cqc6
 - A discoverable node with an asset key is discovered only by a request with a
   matching asset key. GHSA-mxgx-q2j2-cqc6
+- `warewulfd` normalizes every hardware address it receives (in a route path,
+  `?wwid=`, or the ARP cache) to lower-case, colon-separated form, and rejects
+  a `wwid` that is not a hardware address with `400 Bad Request`. Discovery
+  therefore stores only canonical addresses, node hardware addresses stored in
+  another notation now match requests, and they are rendered into DHCP and
+  other host configuration in canonical form. GHSA-4ffv-4hfj-8f87
 
 ## v4.7.2, 2026-11-01
 

@@ -1047,6 +1047,22 @@ func TestRenderTemplate(t *testing.T) {
 			},
 		},
 		{
+			name: "Hardware address as a string",
+			template: `{{ $nd := .NetDevs.default }}{{ $nd.Hwaddr | upper }} {{ replace ":" "-" $nd.Hwaddr }} ` +
+				`{{ hasPrefix "02:00" $nd.Hwaddr }} {{ eq $nd.Hwaddr "02:00:00:aa:bb:01" }} ` +
+				`{{ if .NetDevs.empty.Hwaddr }}set{{ else }}unset{{ end }}`,
+			data: TemplateStruct{Node: node.Node{Profile: node.Profile{NetDevs: map[string]*node.NetDev{
+				"default": {HwaddrP: mustHardwareAddr(t, "0200.00AA.BB01")},
+				"empty":   {},
+			}}}},
+			validate: func(t *testing.T, rt *RenderedTemplate, err error) {
+				assert.NoError(t, err)
+				if assert.NotNil(t, rt) {
+					assert.Equal(t, "02:00:00:AA:BB:01 02-00-00-aa-bb-01 true true unset", rt.Files[0].Buffer.String())
+				}
+			},
+		},
+		{
 			name:     "Sprig functions",
 			template: `{{ "hello" | upper }}`,
 			validate: func(t *testing.T, rt *RenderedTemplate, err error) {
@@ -1156,4 +1172,13 @@ func readCpio(name string) (headers map[string]*cpio.Header, err error) {
 		}
 		headers[header.Name] = header
 	}
+}
+
+func mustHardwareAddr(t *testing.T, s string) node.HardwareAddr {
+	t.Helper()
+	addr, err := node.ParseHardwareAddr(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return addr
 }
