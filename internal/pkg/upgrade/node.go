@@ -61,10 +61,12 @@ func (legacy *NodesYaml) Upgrade(addDefaults bool, replaceOverlays bool, warewul
 		logIgnore("WW_INTERNAL", legacy.WWInternal, "obsolete")
 	}
 	for name, profile := range legacy.NodeProfiles {
+		reportInvalidHwaddrs("profile", name, profile.NetDevs)
 		upgraded.NodeProfiles[name] = profile.Upgrade(addDefaults, replaceOverlays)
 		warnStartMiB("profile", name, upgraded.NodeProfiles[name].Disks, upgraded.NodeProfiles[name].FileSystems)
 	}
 	for name, node := range legacy.Nodes {
+		reportInvalidHwaddrs("node", name, node.NetDevs)
 		upgraded.Nodes[name] = node.Upgrade(addDefaults, replaceOverlays)
 		warnStartMiB("node", name, upgraded.Nodes[name].Disks, upgraded.Nodes[name].FileSystems)
 		if addDefaults && !slices.Contains(upgraded.Nodes[name].Profiles, "default") {
@@ -638,6 +640,20 @@ func (legacy *KernelConf) Upgrade(imageName string) (upgraded *node.KernelConf) 
 	return
 }
 
+// reportInvalidHwaddrs logs each network device in netDevs whose hwaddr is
+// not a hardware address, and which NetDev.Upgrade therefore removes. kind and
+// name identify the node or profile.
+func reportInvalidHwaddrs(kind string, name string, netDevs map[string]*NetDev) {
+	for netName, netDev := range netDevs {
+		if netDev == nil {
+			continue
+		}
+		if _, err := node.ParseHardwareAddr(netDev.Hwaddr); err != nil {
+			wwlog.Warn("%s %s network device %s: removing hwaddr %q, which is not a hardware address", kind, name, netName, netDev.Hwaddr)
+		}
+	}
+}
+
 type NetDev struct {
 	Default    string            `yaml:"default"`
 	Device     string            `yaml:"device,omitempty"`
@@ -665,7 +681,8 @@ func (legacy *NetDev) Upgrade(addDefaults bool) (upgraded *node.NetDev) {
 	upgraded.Device = legacy.Device
 	upgraded.Gateway = net.ParseIP(legacy.Gateway)
 	upgraded.Gateway6 = net.ParseIP(legacy.Gateway6)
-	upgraded.Hwaddr = legacy.Hwaddr
+	// An invalid hwaddr is dropped, and reported by reportInvalidHwaddrs.
+	upgraded.HwaddrP, _ = node.ParseHardwareAddr(legacy.Hwaddr)
 	upgraded.Ipaddr = net.ParseIP(legacy.Ipaddr)
 	if legacy.Ip6addr != "" {
 		if legacy.Ipaddr6 != legacy.Ip6addr {

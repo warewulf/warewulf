@@ -9,8 +9,13 @@ resources over HTTP. Each resource type has a dedicated route, and nodes are
 identified by their Warewulf ID (``wwid``).
 
 ``{wwid}`` is typically the node's default MAC address: a colon-separated
-hexadecimal string, e.g., ``aa:bb:cc:dd:ee:ff``. Dashes are accepted in place
-of colons and are normalized automatically.
+hexadecimal string, e.g., ``aa:bb:cc:dd:ee:ff``. Any notation that Go's
+``net.ParseMAC`` accepts is also accepted, including dashes
+(``aa-bb-cc-dd-ee-ff``), dotted groups (``aabb.ccdd.eeff``), upper case, and
+EUI-64 and InfiniBand addresses. ``warewulfd`` normalizes the ``wwid`` to
+lower-case, colon-separated form before looking up the node, and matches it
+against node hardware addresses normalized the same way. A ``wwid`` that is not
+a hardware address is rejected with ``400 Bad Request``.
 
 .. note::
 

@@ -1,23 +1,24 @@
 package node
 
 import (
+	"bytes"
 	"errors"
 	"net"
 	"reflect"
-	"strings"
 )
 
 /*
 Gets a node by its hardware(mac) address
 */
 func (config *NodesYaml) FindByHwaddr(hwa string) (Node, error) {
-	if _, err := net.ParseMAC(hwa); err != nil {
+	mac, err := ParseHardwareAddr(hwa)
+	if err != nil || len(mac) == 0 {
 		return Node{}, errors.New("invalid hardware address: " + hwa)
 	}
 	nodeList, _ := config.FindAllNodes()
 	for _, node := range nodeList {
 		for _, dev := range node.NetDevs {
-			if strings.EqualFold(dev.Hwaddr, hwa) {
+			if bytes.Equal(dev.HwaddrP, mac) {
 				return node, nil
 			}
 		}
@@ -86,6 +87,11 @@ func ObjectIsEmpty(obj interface{}) bool {
 		} else if varType.Field(i).Type == reflect.TypeOf(net.IP{}) {
 			val := varVal.Field(i).Interface().(net.IP)
 			if len(val) != 0 && !val.IsUnspecified() {
+				return false
+			}
+		} else if varType.Field(i).Type == reflect.TypeOf(HardwareAddr{}) {
+			// An empty but non-nil address is an explicit unset.
+			if !varVal.Field(i).IsNil() {
 				return false
 			}
 		}

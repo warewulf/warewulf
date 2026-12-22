@@ -78,7 +78,7 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 				if len(n.NetDevs) > 0 {
 					for name := range n.NetDevs {
 						t.AddLine(table.Prep([]string{n.Id(), name,
-							n.NetDevs[name].Hwaddr,
+							n.NetDevs[name].Hwaddr(),
 							ipString(n.NetDevs[name].Ipaddr),
 							ipString(n.NetDevs[name].Gateway),
 							n.NetDevs[name].Device})...)
