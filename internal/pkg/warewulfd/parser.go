@@ -44,7 +44,9 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		}
 	}
 
-	remoteNode, err := GetOrDiscoverNode(rinfo.hwaddr, conf.Warewulf.AutobuildOverlays())
+	// Discovery claims a discoverable node that has an asset key only for a
+	// request that presents that key.
+	remoteNode, err := GetOrDiscoverNode(rinfo.hwaddr, rinfo.assetkey, conf.Warewulf.AutobuildOverlays())
 	if err != nil && err != node.ErrNoUnconfigured {
 		wwlog.ErrorExc(err, "")
 		w.WriteHeader(http.StatusServiceUnavailable)

@@ -54,7 +54,8 @@ Most provisioning routes accept the following query parameters:
 
 * ``assetkey``: Hardware asset tag. If the node has an ``AssetKey`` configured
   in ``nodes.conf``, the server requires this parameter to match before serving
-  any content. See :ref:`Security <server-routes-security>` below.
+  any content, and before discovering the node. See
+  :ref:`Security <server-routes-security>` below.
 
 * ``uuid``: System UUID of the requesting node. Accepted for logging purposes.
 
@@ -338,9 +339,12 @@ receive ``401 Unauthorized``. The asset key is typically a hardware-level
 firmware string (an "asset tag") that is accessible only with root or physical
 access.
 
+A discoverable node that has an asset key is discovered only by a request with
+a matching ``?assetkey=``.
+
 .. code-block:: console
 
-   # wwctl node set node01 --assetkey "SYSTEM-ASSET-TAG"
+   # wwctl node set node01 --asset "SYSTEM-ASSET-TAG"
 
 Secure mode
 -----------

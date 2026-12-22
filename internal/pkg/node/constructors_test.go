@@ -125,14 +125,20 @@ func Test_Primary_Network(t *testing.T) {
 var findDiscoverableNodeTests = []struct {
 	description          string
 	discoverable_nodes   []string
+	asset_keys           map[string]string
+	request_asset_key    string
 	discovered_node      string
 	discovered_interface string
 	succeed              bool
 }{
-	{"no discoverable nodes", []string{}, "", "", false},
-	{"all nodes discoverable", []string{"test_node1", "test_node2", "test_node3", "test_node4"}, "test_node1", "net0", true},
-	{"discover primary", []string{"test_node2"}, "test_node2", "net1", true},
-	{"discovery without primary", []string{"test_node3"}, "test_node3", "net0", true},
+	{"no discoverable nodes", []string{}, nil, "", "", "", false},
+	{"all nodes discoverable", []string{"test_node1", "test_node2", "test_node3", "test_node4"}, nil, "", "test_node1", "net0", true},
+	{"discover primary", []string{"test_node2"}, nil, "", "test_node2", "net1", true},
+	{"discovery without primary", []string{"test_node3"}, nil, "", "test_node3", "net0", true},
+	{"asset key required", []string{"test_node2"}, map[string]string{"test_node2": "key2"}, "", "", "", false},
+	{"asset key mismatch", []string{"test_node2"}, map[string]string{"test_node2": "key2"}, "wrong", "", "", false},
+	{"asset key match", []string{"test_node2"}, map[string]string{"test_node2": "key2"}, "key2", "test_node2", "net1", true},
+	{"asset key skips to the next node", []string{"test_node2", "test_node3"}, map[string]string{"test_node2": "key2"}, "", "test_node3", "net0", true},
 }
 
 func Test_FindDiscoverableNode(t *testing.T) {
@@ -142,7 +148,10 @@ func Test_FindDiscoverableNode(t *testing.T) {
 			for _, node := range tt.discoverable_nodes {
 				config.Nodes[node].Discoverable = "true"
 			}
-			discovered_node, discovered_interface, err := config.FindDiscoverableNode()
+			for node, key := range tt.asset_keys {
+				config.Nodes[node].AssetKey = key
+			}
+			discovered_node, discovered_interface, err := config.FindDiscoverableNode(tt.request_asset_key)
 			if !tt.succeed {
 				assert.Error(t, err)
 			} else {

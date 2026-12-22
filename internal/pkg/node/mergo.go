@@ -139,7 +139,11 @@ func (config *NodesYaml) MergeNode(id string) (node Node, fields fieldMap, err e
 	if err != nil {
 		return node, fields, err
 	}
-	originalNode := node
+	// GetNodeOnly returns a shallow copy that shares maps and network devices
+	// with the stored node. Copy it deeply, as profiles are below, so that
+	// merging never modifies the stored node and concurrent readers do not
+	// race.
+	originalNode := deepcopy.Copy(node).(Node)
 	node = Node{}
 
 	fields = make(fieldMap)

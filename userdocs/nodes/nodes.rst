@@ -201,6 +201,16 @@ with any other hardware address are treated as coming from an unknown node.
 Once a node has been discovered its "discoverable" field is automatically
 cleared.
 
+Any request that reaches the Warewulf server from an unknown hardware address
+can claim a discoverable node, so mark nodes discoverable only while you are
+adding them. To restrict which machine can claim a discoverable node, set its
+asset key first: a discoverable node with an asset key is discovered only by a
+request with a matching asset tag.
+
+.. code-block:: shell
+
+   wwctl node set n1 --asset "SYSTEM-ASSET-TAG" --discoverable=true
+
 Tags
 ====
 
