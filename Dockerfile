@@ -86,7 +86,7 @@ RUN zypper  -n install \
 
 CMD  [ "/usr/sbin/init" ]
 
-EXPOSE 67/udp 68/udp 69/udp 80 9873
+EXPOSE 67/udp 68/udp 69/udp 80 9873 9874
 
 LABEL INSTALL="/usr/bin/docker run --env IMAGE=IMAGE --rm --privileged -v /:/host IMAGE /bin/bash /container/label-install"
 LABEL UNINSTALL="/usr/bin/docker run --rm --privileged -v /:/host IMAGE /bin/bash /container/label-uninstall"

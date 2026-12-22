@@ -2,6 +2,7 @@ ipaddr: 10.0.0.1
 netmask: 255.255.252.0
 warewulf:
   secure: false
+  tls: true
   update interval: 60
   autobuild overlays: true
   host overlay: true

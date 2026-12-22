@@ -21,6 +21,16 @@ Both upgrade commands support specifying ``--output-path=-`` to print the
 upgraded configuration file to standard out for inspection before replacing the
 configuration files.
 
+Two-stage boot images
+=====================
+
+Images that use two-stage boot carry Warewulf's dracut module, from the
+``warewulf-dracut`` package, in their initramfs. Keep that package at the same
+version as the Warewulf server: after upgrading the server, install the matching
+``warewulf-dracut`` in each such image and rebuild its initramfs, as described
+in :ref:`booting with dracut`. Rebuilding overlays does not update the
+initramfs.
+
 Per-service host overlays
 =========================
 
@@ -79,3 +89,32 @@ node or the profile that the log names:
 
    # wwctl node set <node> --netname=<netdev> --hwaddr=<address>
    # wwctl profile set <profile> --netname=<netdev> --hwaddr=<address>
+
+TLS on by default
+=================
+
+From Warewulf v4.8.0, ``warewulf:tls`` defaults to ``true``. Package upgrades do
+not replace an existing ``warewulf.conf``, so a site that never set ``tls``
+changes from plain HTTP to TLS on upgrade:
+
+* ``warewulfd`` creates a key and self-signed certificate in
+  ``/etc/warewulf/tls/`` when it starts, if none exist, and serves HTTPS on
+  ``warewulf:tls port`` (default ``9874``). Make sure the firewall permits that
+  port; the ``warewulf`` ``firewalld`` service opens it.
+* ``warewulfd`` refuses the runtime overlay over plain HTTP. Running nodes learn
+  about TLS, and receive the certificate, from the system overlay, so they stop
+  receiving runtime overlay updates until their overlays are rebuilt and they
+  are rebooted:
+
+  .. code-block:: console
+
+     # wwctl overlay build
+     # wwctl power cycle <nodes>
+
+  Until a node is rebooted, it keeps running with TLS disabled, and no longer
+  receives runtime overlay updates from ``warewulfd``. Reboot nodes promptly to
+  enable TLS on them.
+
+To keep the previous behaviour, set ``tls: false`` under ``warewulf:``. Nodes
+then cannot verify the server, and ``warewulfd``, ``wwctl configure``, and
+``wwctl check`` warn. See :doc:`security`.

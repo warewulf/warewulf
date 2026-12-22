@@ -53,6 +53,8 @@ nodes:
 	assert.NoError(t, dbErr)
 
 	conf := warewulfconf.Get()
+	tlsOff := false
+	conf.Warewulf.TLSEnabledP = &tlsOff // these requests are plain HTTP
 	conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
 
 	assert.NoError(t, os.MkdirAll(path.Join(conf.Paths.OverlayProvisiondir(), "n1"), 0700))
@@ -108,6 +110,8 @@ func Test_HandleOverlay_SecureRoutes(t *testing.T) {
 	assert.NoError(t, LoadNodeDB())
 
 	conf := warewulfconf.Get()
+	tlsOff := false
+	conf.Warewulf.TLSEnabledP = &tlsOff // these requests are plain HTTP
 	assert.NoError(t, os.MkdirAll(path.Join(conf.Paths.OverlayProvisiondir(), "n1"), 0700))
 	assert.NoError(t, os.WriteFile(path.Join(conf.Paths.OverlayProvisiondir(), "n1", "__SYSTEM__.img"), []byte("system overlay"), 0600))
 	assert.NoError(t, os.WriteFile(path.Join(conf.Paths.OverlayProvisiondir(), "n1", "__RUNTIME__.img"), []byte("runtime overlay"), 0600))

@@ -72,6 +72,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	if !conf.Warewulf.TLSEnabled() {
+		configure.WarnTLSDisabled()
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "TLS is not enabled in warewulf.conf\n")
 		return nil
 	}
