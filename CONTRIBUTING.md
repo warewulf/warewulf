@@ -53,10 +53,16 @@ requests. Report them privately, as described in
 - Make sure you have locally tested using `make test` and that all
   tests succeed before submitting the PR.
 
-- PRs which introduce a new Go dependency to the project should
-  explain why the dependency is required. Any new dependency should be
-  added to `LICENSE_DEPENDENCIES.md` by running
-  `scripts/update-license-dependencies.sh`.
+- Add yourself to [CONTRIBUTORS.md](CONTRIBUTORS.md) in your first PR.
+
+- CI checks every PR for sign-off, a CHANGELOG entry under an
+  unreleased heading, `userdocs/` and test updates for code changes,
+  and a CONTRIBUTORS.md entry for the author.
+
+- PRs which introduce a new Go dependency to the project should explain why the
+  dependency is required. Every dependency must use a license in
+  `LICENSES_ALLOWED` (`Variables.mk`). Adding a license to that list needs
+  maintainer review.
 
 ## Documentation
 

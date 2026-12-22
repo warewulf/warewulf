@@ -64,9 +64,13 @@ one.
   `Assisted-By: Claude Opus 5.5 <noreply@anthropic.com>`), not
   `Co-Authored-By:`, which is for human co-authors.
 - Target `main`; maintainers cherry-pick fixes to the `v4.N.x` branches.
-- Add a `CHANGELOG.md` entry under `## Unreleased` for a functional change. CI
-  checks for one; `CONTRIBUTING.md` lists what needs one.
-- Update `userdocs/` in the same PR when behavior changes.
+- Add a `CHANGELOG.md` entry under `## Unreleased` for a functional change;
+  `CONTRIBUTING.md` lists what needs one.
+- Update `userdocs/` and the tests in the same PR when behavior changes.
+- CI (`.github/scripts/pr-check.sh`) checks sign-off, that the CHANGELOG changed
+  under an unreleased heading, that code changes come with `userdocs/` and test
+  changes, and that the author is in `CONTRIBUTORS.md`. The `nochangelog`,
+  `nodocs` and `notests` labels skip a check.
 
 ## Context
 

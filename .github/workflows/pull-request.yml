@@ -1,0 +1,38 @@
+---
+name: pull-request
+
+on:
+  pull_request:
+    branches:
+      - main
+      - 'v4.*.x'
+    # "labeled" and "unlabeled" re-run the checks when a skip label changes.
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+  PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+  PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+
+jobs:
+  # Checks from the pull request reviewer checklist. Skip labels are defined in
+  # .github/scripts/pr-check.sh.
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [dco, changelog, docs, tests, contributors]
+    steps:
+      - name: Checkout Warewulf
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check ${{ matrix.check }}
+        run: .github/scripts/pr-check.sh "${{ matrix.check }}" "$BASE_SHA" "$HEAD_SHA"

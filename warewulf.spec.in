@@ -36,7 +36,7 @@ Name: warewulf
 Summary: A provisioning system for large clusters of bare metal and/or virtual systems
 Version: @VERSION@
 Release: @RELEASE@%{?dist}
-License: BSD-3-Clause
+License: @SPEC_LICENSE@
 URL:     https://github.com/warewulf/warewulf
 Source:  https://github.com/warewulf/warewulf/releases/download/v%{version}/warewulf-%{version}.tar.gz
 
@@ -248,6 +248,8 @@ getent group %{wwgroup} >/dev/null || groupadd -r %{wwgroup}
 
 %dir %{_docdir}/warewulf
 %license %{_docdir}/warewulf/LICENSE.md
+%license %{_docdir}/warewulf/LICENSE_DEPENDENCIES.md
+%license %{_docdir}/warewulf/third-party
 
 
 %package dracut
@@ -294,6 +296,9 @@ about Warewulf in an sos report.
 
 
 %changelog
+* Thu Dec 17 2026 Jonathon Anderson <janderson@ciq.com>
+- Ship the licenses of bundled Go dependencies and list them in License
+
 * Wed Dec 02 2026 Jonathon Anderson <janderson@ciq.com>
 - Update golang BuildRequires to 1.26.10
 

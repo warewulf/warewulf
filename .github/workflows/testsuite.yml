@@ -36,8 +36,6 @@ jobs:
         run: |
           make config
           make vendor
-      - name: Check for out-of-date license information
-        run: make LICENSE_DEPENDENCIES.md && git diff --quiet LICENSE_DEPENDENCIES.md
       - name: Check Warewulf code with golang linter (golang ${{ matrix.go-version }})
         run: make lint
       - name: Check Warewulf code with staticcheck (golang ${{ matrix.go-version }})

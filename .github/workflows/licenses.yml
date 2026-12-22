@@ -1,0 +1,37 @@
+---
+name: licenses
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - 'v4.*.x'
+    # Dependency licenses change only when dependencies or the check do.
+    paths:
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/licenses.sh'
+      - 'scripts/license-overrides.csv'
+      - 'scripts/LICENSE_DEPENDENCIES.md.tmpl'
+      - 'scripts/license-texts/**'
+      - 'Tools.mk'
+      - 'Variables.mk'
+      - '.github/workflows/licenses.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Warewulf
+        uses: actions/checkout@v4
+      - name: Setup go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - name: Check that dependencies use allowed licenses
+        run: make licensecheck
