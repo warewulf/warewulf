@@ -53,6 +53,68 @@ v4.7.3.
 Security
 ========
 
+v4.7.3 fixes two security vulnerabilities. These release notes also describe an
+advisory published between v4.7.2 and v4.7.3 that was already fixed in v4.7.2.
+
+Hardware addresses in non-canonical form
+----------------------------------------
+
+`GHSA-4ffv-4hfj-8f87`_ (medium). ``warewulfd`` stored a node's hardware address
+exactly as written, in any notation that Go's ``net.ParseMAC`` accepts, such as
+hyphenated, dotted (``0200.00ff.ee07``), or without separators. The ``host``
+overlay rendered the stored string into ``dhcpd.conf`` and ``ww4-hosts.conf``,
+which accept only the colon-separated form. While a discoverable node existed,
+a client that could reach ``warewulfd`` could have that node discovered under a
+non-canonical address without credentials. The next ``wwctl configure dhcp``
+then wrote a configuration that the DHCP server refused to load, leaving DHCP
+down for the whole cluster. An administrator-stored address in another notation
+had the same effect.
+
+In v4.7.3, a network device's ``hwaddr`` is a validated hardware address:
+
+- Any notation that ``net.ParseMAC`` accepts is stored and rendered in
+  lower-case, colon-separated form, wherever it is used (DHCP, ``dnsmasq``,
+  ``udev``, and iPXE and GRUB templates).
+- ``warewulfd`` normalizes every hardware address it receives and answers a
+  ``wwid`` that is not a hardware address with ``400 Bad Request``.
+- ``wwctl node set`` and the REST API reject a value that is not a hardware
+  address.
+- An invalid value in ``nodes.conf``, or in YAML given to ``wwctl node edit``
+  or ``wwctl node import``, is ignored and dropped the next time ``nodes.conf``
+  is saved.
+- ``wwctl upgrade nodes`` removes invalid values from an existing
+  ``nodes.conf``.
+
+Templates now always see the ``.Hwaddr`` string in this canonical form. **Site
+templates and tools that compare hardware addresses case-sensitively, or expect
+another notation, may need updating.**
+
+Reported by WATARU KOKUBO.
+
+Concurrent node discovery
+-------------------------
+
+`GHSA-mxgx-q2j2-cqc6`_ (high). When at least one node was discoverable, a short
+burst of concurrent, unauthenticated provisioning requests could make
+``warewulfd`` overwrite ``nodes.conf`` with an empty document or exit with
+``fatal error: concurrent map read and map write``, and discoverable nodes with
+a specified asset key could be claimed by a request that did not provide it.
+
+In v4.7.3:
+
+- Discovery claims a node under the node database's write lock, after
+  reloading ``nodes.conf`` and checking the address again, so concurrent
+  requests can't write back a stale copy.
+- The in-memory node database is replaced only after a successful load.
+- ``nodes.conf`` is written atomically (see `Hardening`_).
+- A discoverable node with an asset key can be claimed only by a request that
+  presents that key.
+
+Reported by WATARU KOKUBO.
+
+Earlier advisory
+----------------
+
 `GHSA-p2xf-r6jw-65ph`_, published on 2026-12-16, describes a vulnerability
 that was fixed in v4.7.2 (#2295). In v4.7.1 and earlier, ``warewulfd`` stored
 the hardware address from an unauthenticated discovery request without
@@ -63,6 +125,8 @@ upgrade.**
 
 Reported by WATARU KOKUBO.
 
+.. _GHSA-4ffv-4hfj-8f87: https://github.com/warewulf/warewulf/security/advisories/GHSA-4ffv-4hfj-8f87
+.. _GHSA-mxgx-q2j2-cqc6: https://github.com/warewulf/warewulf/security/advisories/GHSA-mxgx-q2j2-cqc6
 .. _GHSA-p2xf-r6jw-65ph: https://github.com/warewulf/warewulf/security/advisories/GHSA-p2xf-r6jw-65ph
 
 File systems mounted for image extraction
