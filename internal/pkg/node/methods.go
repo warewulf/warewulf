@@ -379,6 +379,13 @@ func (dev *NetDev) Primary() bool {
 	return dev.primary
 }
 
+// Hwaddr returns the network device's hardware address in canonical form
+// (lower-case, colon-separated), or "" if it has none. Templates see this
+// string, as they did when the address was stored as one.
+func (dev *NetDev) Hwaddr() string {
+	return dev.HwaddrP.String()
+}
+
 // returns all negated elements which are marked with ! as prefix
 // from a list
 func negList(list []string) (ret []string) {
