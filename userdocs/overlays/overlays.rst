@@ -566,7 +566,7 @@ before the image is loaded) include Ignition in the Dracut image.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --add ignition --regenerate-all
+   wwctl image initfs build rockylinux-9 -- --add ignition
 
 If Ignition fails during Dracut, the node stops booting rather than continuing
 with unprovisioned disks. If the ``ignition`` command is not present in the
@@ -633,7 +633,7 @@ include blockdev and/or udevadm, to allow the partition table to be re-scanned.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-8 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install sfdisk --install blockdev --install udevadm --regenerate-all
+   wwctl image initfs build rockylinux-8 -- --install sfdisk --install blockdev --install udevadm
 
 For more information, see the :ref:`provision to disk` section.
 
@@ -661,7 +661,7 @@ existing file systems.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkfs --install mkfs.ext4 --install wipefs --regenerate-all
+   wwctl image initfs build rockylinux-9 -- --install mkfs --install mkfs.ext4 --install wipefs
 
 For more information, see the :ref:`provision to disk` section.
 
@@ -686,7 +686,7 @@ include wipefs to detect existing file systems.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --install mkswap --regenerate-all
+   wwctl image initfs build rockylinux-9 -- --install mkswap
 
 For a complete walkthrough of configuring swap to free memory consumed by the
 in-memory image, including which root filesystem types support swap reclamation,

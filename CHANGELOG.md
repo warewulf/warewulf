@@ -96,11 +96,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `files`) that require a privileged source port. `true` still secures
   `runtime` and `files`. `all` includes routes added in later releases.
   Securing `system` requires the two-stage dracut boot; iPXE and GRUB cannot
-  fetch the system overlay from a privileged port. Node images also need this
-  release's `warewulf-dracut` package and a rebuilt initramfs; an earlier
-  wwinit module fetches the system overlay from an unprivileged port and fails
-  to boot. `wwctl check` reports nodes that do not boot two-stage, but cannot
-  detect an outdated initramfs.
+  fetch the system overlay from a privileged port. Node images also need an
+  initramfs rebuilt with `wwctl image initfs build`; an earlier wwinit module
+  fetches the system overlay from an unprivileged port and fails to boot.
+  `wwctl check` reports nodes that do not boot two-stage, but cannot detect an
+  outdated initramfs.
 - A security policy (`SECURITY.md`) describing supported versions and how to
   report vulnerabilities privately. #2317
 - `wwctl image initfs build` builds the initramfs for two-stage boot in an
@@ -185,6 +185,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   HTTP for the runtime overlay if the system overlay has no server certificate.
   It skips the runtime overlay with a warning, as `wwclient` does.
   GHSA-jv3w-32mw-2mcp
+
+### Removed
+
+- The `warewulf-dracut` package. The `warewulf` package installs the `wwinit`
+  dracut module in `/usr/share/warewulf/dracut/modules.d/`, outside of dracut's
+  own module directory, and `wwctl image initfs build` binds it into an image
+  to build an initramfs. Remove `warewulf-dracut` from node images (e.g., with
+  `rpm -e warewulf-dracut`) and rebuild their initramfs with `wwctl image
+  initfs build`. #2023
 
 ### Fixed
 

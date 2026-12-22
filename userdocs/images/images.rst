@@ -226,15 +226,14 @@ packages.
 
 .. code-block:: shell
 
-   # wwctl image shell --bind /var/lib/mock/rocky+epel-9-$(arch)/result:/mnt
-   [warewulf:rockylinux-8] /# dnf -y install /mnt/warewulf-dracut-*.noarch.rpm
+   # wwctl image shell rockylinux-9 --bind /var/lib/mock/rocky+epel-9-$(arch)/result:/mnt
+   [warewulf:rockylinux-9] /# dnf -y install /mnt/mypackage-*.rpm
 
 .. note::
 
-   As with any mount command, both the source and the target must exist. This is
-   why the example uses the ``/mnt/`` directory location, as it is almost always
-   present and empty in every Linux distribution (as prescribed by the LSB file
-   hierarchy standard).
+   The source must exist on the Warewulf server. If the target does not exist in
+   the image, Warewulf provides it for the duration of the command, without
+   adding it to the image.
 
 Files may also be automatically bound into the image during ``wwctl image
 shell`` by configuring ``warewulf.conf:image mounts``.

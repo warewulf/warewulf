@@ -24,12 +24,14 @@ configuration files.
 Two-stage boot images
 =====================
 
-Images that use two-stage boot carry Warewulf's dracut module, from the
-``warewulf-dracut`` package, in their initramfs. Keep that package at the same
-version as the Warewulf server: after upgrading the server, install the matching
-``warewulf-dracut`` in each such image and rebuild its initramfs, as described
-in :ref:`booting with dracut`. Rebuilding overlays does not update the
-initramfs.
+Images that use two-stage boot carry Warewulf's dracut module in their
+initramfs. After upgrading the server, rebuild each such image's initramfs with
+``wwctl image initfs build``, which uses the module installed with the server,
+as described in :ref:`booting with dracut`. Rebuilding overlays does not update
+the initramfs.
+
+The ``warewulf-dracut`` package is obsolete. Remove it from any image that has
+it.
 
 Per-service host overlays
 =========================

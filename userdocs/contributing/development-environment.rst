@@ -41,7 +41,7 @@ Compiling Warewulf for a Development Server
 
 These paths balance isolation (e.g., installing binaries in
 ``/opt/warewulf/bin/``) with integration (e.g., storing configuration in
-``/etc/warewulf/`` and using local Dracut and iPXE paths).
+``/etc/warewulf/`` and using the local iPXE path).
 
 After making changes to the source, simply running ``make install`` should be
 enough to update installed binaries.

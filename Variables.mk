@@ -63,12 +63,11 @@ endif
 CACHEDIR ?= $(LOCALSTATEDIR)/cache
 
 # OS-Specific Service Locations
-VARLIST += TFTPDIR FIREWALLDDIR SYSTEMDDIR BASHCOMPDIR LOGROTATEDIR DRACUTMODDIR
+VARLIST += TFTPDIR FIREWALLDDIR SYSTEMDDIR BASHCOMPDIR LOGROTATEDIR
 SYSTEMDDIR ?= /usr/lib/systemd/system
 BASHCOMPDIR ?= /etc/bash_completion.d
 FIREWALLDDIR ?= /usr/lib/firewalld/services
 LOGROTATEDIR ?= /etc/logrotate.d
-DRACUTMODDIR ?= /usr/lib/dracut/modules.d
 SOSPLUGINS ?= /usr/lib/python3.9/site-packages/sos/report/plugins
 ifneq (,$(filter suse,$(OS_FAMILY)))
   TFTPDIR ?= /srv/tftpboot

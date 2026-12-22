@@ -237,13 +237,11 @@ during the two-stage boot (skip for single-stage boot):
 .. code-block:: shell
 
    # Ignition path
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly \
-     --add wwinit --add ignition --regenerate-all
+   wwctl image initfs build rockylinux-9 -- --add ignition
 
    # sfdisk/mkswap path
-   wwctl image exec rockylinux-8 -- /usr/bin/dracut --force --no-hostonly \
-     --add wwinit --install sfdisk --install blockdev --install udevadm \
-     --install mkswap --regenerate-all
+   wwctl image initfs build rockylinux-8 -- \
+     --install sfdisk --install blockdev --install udevadm --install mkswap
 
 **5. Reboot nodes** to apply the new configuration.
 
@@ -413,7 +411,7 @@ Ignition must be included in the Dracut image.
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --add ignition --regenerate-all
+   wwctl image initfs build rockylinux-9 -- --add ignition
 
 The necessary file system may alternatively be prepared out-of-band.
 
@@ -454,15 +452,13 @@ functionality is used:
 
 .. code-block:: shell
 
-   wwctl image exec rockylinux-8 -- /usr/bin/dracut --force --no-hostonly \
-     --add wwinit \
+   wwctl image initfs build rockylinux-8 -- \
      --install sfdisk \
      --install blockdev \
      --install udevadm \
      --install mkfs \
      --install mkfs.ext4 \
-     --install wipefs \
-     --regenerate-all
+     --install wipefs
 
 Configuring the root device
 ---------------------------
