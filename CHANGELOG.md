@@ -231,6 +231,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Errors across `wwctl`, `wwclient` and Warewulf's packages keep their
   underlying cause, so it is no longer lost when context is added. #2314
   #2411
+- `wwctl overlay import` gives the imported file the mode of its source,
+  including the setuid, setgid and sticky bits, instead of applying the umask
+  to a new file (`0777` became `0755`) or keeping the mode of an overwritten
+  one. #1417
 
 ### Dependencies
 

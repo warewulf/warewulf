@@ -68,6 +68,17 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		return fmt.Errorf("could not copy file into overlay: %w", err)
 	}
 
+	// CopyFile leaves a new file with the umask applied and an existing file
+	// with its previous mode. Set the mode after CopyFile changes the owner,
+	// which clears the setuid and setgid bits.
+	info, err := os.Stat(source)
+	if err != nil {
+		return fmt.Errorf("could not read mode of %s: %w", source, err)
+	}
+	if err = os.Chmod(overlay_.File(dest), info.Mode()); err != nil {
+		return fmt.Errorf("could not set mode of imported file: %w", err)
+	}
+
 	return nil
 }
 
