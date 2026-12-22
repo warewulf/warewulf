@@ -15,6 +15,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// confirm asks the user a yes-or-no question. Tests replace it.
+var confirm = util.Confirm
+
 func CobraRunE(cmd *cobra.Command, args []string) error {
 	if !node.CanWriteConfig() {
 		return fmt.Errorf("can not write to config: exiting")
@@ -44,7 +47,12 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	if tempErr != nil {
 		return fmt.Errorf("could not create temp file: %s", tempErr)
 	}
-	defer func() { _ = os.Remove(tempFile.Name()) }()
+	keepTempFile := false
+	defer func() {
+		if !keepTempFile {
+			_ = os.Remove(tempFile.Name())
+		}
+	}()
 
 	if !NoHeader {
 		yamlTemplate := node.ConfToYaml(node.Node{}, nil)
@@ -93,7 +101,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 			editNodes := make(map[string]*node.Node)
 			if err := yaml.Unmarshal(editYaml, &editNodes); err != nil {
 				wwlog.Error("%v\n", err)
-				if util.Confirm("Parse error: retry") {
+				if confirm("Parse error: retry") {
 					continue
 				} else {
 					break
@@ -122,9 +130,10 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				}
 			}
 
-			if util.Confirm(fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d nodes", added, deleted, updated)) {
+			if confirm(fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d nodes", added, deleted, updated)) {
 				if err := registry.Persist(); err != nil {
-					return err
+					keepTempFile = true
+					return fmt.Errorf("unable to save node changes (edits kept in %s): %w", tempFile.Name(), err)
 				}
 
 				if err := warewulfd.DaemonReload(); err != nil {

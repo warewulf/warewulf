@@ -75,36 +75,46 @@ func sendFile(
 	return nil
 }
 
-func getOverlayFile(n node.Node, context string, autobuild bool) (stage_file string, err error) {
-	stage_file = overlay.Image(n.Id(), context, nil)
-	build := !util.IsFile(stage_file)
+// buildNodeOverlays is overlay.BuildNodeOverlays, replaceable in tests.
+var buildNodeOverlays = overlay.BuildNodeOverlays
+
+func getOverlayFile(n node.Node, context string, autobuild bool) (string, error) {
+	stage_file := overlay.Image(n.Id(), context, nil)
 	wwlog.Verbose("stage file: %s", stage_file)
-	if !build && autobuild {
-		build = util.PathIsNewer(stage_file, config.Get().Paths.NodesConf())
+	needsBuild := func() bool {
+		if !util.IsFile(stage_file) {
+			return true
+		}
+		return autobuild && util.PathIsNewer(stage_file, config.Get().Paths.NodesConf())
+	}
+	if !needsBuild() {
+		return stage_file, nil
 	}
 
-	if build {
-		registry, err := node.New()
-		if err != nil {
-			wwlog.Error("Failed to build overlay: %s, %s\n%s",
-				n.Id(), stage_file, err)
-			return "", err
-		}
+	defer overlay.LockNode(n.Id())()
+
+	// Another build may have finished while this one waited for the lock.
+	if !needsBuild() {
+		return stage_file, nil
+	}
+	registry, err := node.New()
+	if err == nil {
 		var allNodes []node.Node
 		allNodes, err = registry.FindAllNodes()
-		if err != nil {
-			wwlog.Error("Failed to build overlay: %s, %s\n%s",
-				n.Id(), stage_file, err)
-			return "", err
-		}
-		err = overlay.BuildAllOverlays([]node.Node{n}, allNodes, 1)
-		if err != nil {
-			wwlog.Error("Failed to build overlay: %s, %s\n%s",
-				n.Id(), stage_file, err)
+		if err == nil {
+			err = buildNodeOverlays(n, allNodes)
 		}
 	}
-
-	return
+	if err != nil {
+		// A previously built overlay is still served when a rebuild fails.
+		if util.IsFile(stage_file) {
+			wwlog.Warn("Failed to rebuild overlay, serving the previous build: %s, %s\n%s", n.Id(), stage_file, err)
+			return stage_file, nil
+		}
+		wwlog.Error("Failed to build overlay: %s, %s\n%s", n.Id(), stage_file, err)
+		return "", err
+	}
+	return stage_file, nil
 }
 
 var arpFile string
