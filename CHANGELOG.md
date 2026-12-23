@@ -253,6 +253,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump golang.org/x/term from 0.47.0 to 0.48.0, and golang.org/x/sys from
   0.49.0 to 0.50.0 #2354
 - Bump go.podman.io/storage from 1.65.0 to 1.65.1 #2356
+- Bump golang.org/x/sys from 0.50.0 to 0.51.0 #2447
 
 ## v4.7.3, 2026-12-22
 
