@@ -205,8 +205,9 @@ by vote of the remaining TSC members.
    advisory publishes the CVE, adds it to the Go vulnerability database (used by
    `govulncheck`), and creates Dependabot alerts for dependent projects.
 
-8. **Announcement.** The CHANGELOG entry for the fix is listed under a
-   **Security** heading and names the advisory and CVE IDs. The release notes
+8. **Announcement.** The CHANGELOG entry for the fix is a `security-`
+   fragment in `changelog.d/`, listed under the **Security** heading, and names
+   the advisory and CVE IDs. The release notes
    link to the advisory. For high or critical severity, the release may also be
    announced on Slack and/or as a news post on warewulf.org.
 

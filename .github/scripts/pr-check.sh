@@ -80,32 +80,31 @@ check_dco() {
 
 check_changelog() {
     skip_if_labeled refactor testing build project typo nochangelog
-    if ! grep -qx CHANGELOG.md <<<"$changed"; then
-        error "CHANGELOG.md is not updated. Add an entry under the unreleased section, or label the pull request \`nochangelog\` if it needs none."
+    local sections fragments path failed=0
+    sections=$("$(git rev-parse --show-toplevel)/scripts/changelog.sh" sections | paste -sd'|')
+    if grep -qx CHANGELOG.md <<<"$changed"; then
+        error "CHANGELOG.md is changed. Record the change as a fragment in changelog.d/ instead (see changelog.d/README.md). CHANGELOG.md changes only when a release is made, in a pull request labeled \`nochangelog\`."
+        failed=1
+    fi
+    fragments=$(git diff --name-only --no-renames --diff-filter=AM "$mergebase" "$head" -- changelog.d/ |
+        grep -vx changelog.d/README.md || true)
+    if [ -z "$fragments" ]; then
+        error "No changelog fragment is added. Add a file changelog.d/<section>-<name>.md (see changelog.d/README.md), or label the pull request \`nochangelog\` if it needs none."
         exit 1
     fi
-    local problems
-    problems=$(awk '
-        FILENAME == ARGV[1] { if (/^## /) oh = $0; old[FNR] = oh; next }
-        FILENAME == ARGV[2] { if (/^## /) nh = $0; new[FNR] = nh; next }
-        function bad(heading) { return tolower(heading) !~ /unreleased/ }
-        function where(heading) { return heading == "" ? "before any release heading" : "under \"" heading "\"" }
-        /^@@ / {
-            split($2, o, ","); split($3, n, ",")
-            os = substr(o[1], 2) + 0; oc = (o[2] == "") ? 1 : o[2] + 0
-            ns = substr(n[1], 2) + 0; nc = (n[2] == "") ? 1 : n[2] + 0
-            for (i = os; i < os + oc; i++) if (bad(old[i])) { print "removes line " i " " where(old[i]); break }
-            for (i = ns; i < ns + nc; i++) if (bad(new[i])) { print "adds line " i " " where(new[i]); break }
-        }
-    ' <(git show "$mergebase:CHANGELOG.md") <(git show "$head:CHANGELOG.md") \
-        <(git diff -U0 "$mergebase" "$head" -- CHANGELOG.md))
-    if [ -n "$problems" ]; then
-        while IFS= read -r line; do
-            error "CHANGELOG.md $line; entries belong under an unreleased heading"
-        done <<<"$problems"
+    while IFS= read -r path; do
+        if ! [[ $path =~ ^changelog\.d/($sections)-[^/]+\.md$ ]]; then
+            error "$path is not named changelog.d/<section>-<name>.md, where <section> is one of: ${sections//|/, }"
+            failed=1
+        elif [ "$(git show "$head:$path" | sed -n 1p | cut -c1-2)" != "- " ]; then
+            error "$path must start with a list item (\"- \")"
+            failed=1
+        fi
+    done <<<"$fragments"
+    if [ "$failed" = 1 ]; then
         exit 1
     fi
-    notice "changelog: CHANGELOG.md is updated under an unreleased heading"
+    notice "changelog: $(wc -l <<<"$fragments") fragment(s) added or updated in changelog.d/"
 }
 
 # code_changes <dir regex>: non-test files changed under the given directories

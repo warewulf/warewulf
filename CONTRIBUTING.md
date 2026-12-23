@@ -55,8 +55,8 @@ requests. Report them privately, as described in
 
 - Add yourself to [CONTRIBUTORS.md](CONTRIBUTORS.md) in your first PR.
 
-- CI checks every PR for sign-off, a CHANGELOG entry under an
-  unreleased heading, `userdocs/` and test updates for code changes,
+- CI checks every PR for sign-off, a changelog fragment in
+  `changelog.d/`, `userdocs/` and test updates for code changes,
   and a CONTRIBUTORS.md entry for the author.
 
 - PRs which introduce a new Go dependency to the project should explain why the
@@ -74,10 +74,12 @@ requests. Report them privately, as described in
   between versions of Warewulf, and should **not** read like a commit
   log.
 
-  New changes are documented under the **Unreleased** section at the
-  top, grouped as **Added**, **Changed**, **Fixed**, and so on. When a
-  release is tagged, that section is renamed for the release and left
-  unchanged from then on.
+  A new change is not written into the CHANGELOG directly. Instead, it
+  is recorded as a fragment, a file of its own in
+  [changelog.d/](changelog.d/README.md) named for the section it goes
+  under (**Added**, **Changed**, **Fixed**, and so on). When a release
+  is made, the fragments are collected into a new section of the
+  CHANGELOG, which is left unchanged from then on.
 
   The CHANGELOG must be updated for any of the following changes:
   - Renamed commands or subcommands
