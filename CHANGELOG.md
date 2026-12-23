@@ -261,6 +261,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/google/go-attestation from 0.6.2 to 0.6.4 #2462
 - Bump github.com/apptainer/sif/v2 from 2.25.0 to 2.26.0 #2461
 
+## v4.7.4, unreleased
+
+### Fixed
+
+- warewulfd serves the initramfs named for the kernel's exact release, so a
+  regular kernel is no longer paired with a `+debug` initramfs of the same
+  version. #2225
+
 ## v4.7.3, 2026-12-22
 
 ### Added

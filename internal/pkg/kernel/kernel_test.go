@@ -243,3 +243,32 @@ func Test_IsDebugOrRescue(t *testing.T) {
 		})
 	}
 }
+
+func Test_Release(t *testing.T) {
+	tests := map[string]struct {
+		path    string
+		release string
+	}{
+		"boot":                  {"/boot/vmlinuz-5.14.0-427.24.1.el9_4.x86_64", "5.14.0-427.24.1.el9_4.x86_64"},
+		"boot gz":               {"/boot/vmlinuz-5.14.0-427.24.1.el9_4.x86_64.gz", "5.14.0-427.24.1.el9_4.x86_64"},
+		"boot debug":            {"/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+debug", "5.14.0-427.31.1.el9_4.aarch64+debug"},
+		"boot respin":           {"/boot/vmlinuz-5.14.0-611.55.1.el9_7.0.3.x86_64", "5.14.0-611.55.1.el9_7.0.3.x86_64"},
+		"boot ubuntu":           {"/boot/vmlinuz-6.15.0-119-generic", "6.15.0-119-generic"},
+		"boot suse arm":         {"/boot/Image-6.4.0-150600.23.25-default", "6.4.0-150600.23.25-default"},
+		"boot arch":             {"/boot/vmlinuz-linux", "linux"},
+		"boot rescue":           {"/boot/vmlinuz-0-rescue-eb46964329b146e39518c625feab3ea0", "0-rescue-eb46964329b146e39518c625feab3ea0"},
+		"lib/modules":           {"/lib/modules/6.12.0-211.34.1.el10_2.x86_64/vmlinuz", "6.12.0-211.34.1.el10_2.x86_64"},
+		"lib/modules gz":        {"/lib/modules/6.12.0-160000.33-default/vmlinuz.gz", "6.12.0-160000.33-default"},
+		"usr/lib/modules debug": {"/usr/lib/modules/6.12.0-211.34.1.el10_2.x86_64+debug/vmlinuz", "6.12.0-211.34.1.el10_2.x86_64+debug"},
+		"explicit path":         {"/opt/kernels/vmlinuz-6.12.0", "6.12.0"},
+		"explicit path debug":   {"/boot/efi/vmlinuz-6.12.0-211.34.1.el10_2.x86_64+debug", "6.12.0-211.34.1.el10_2.x86_64+debug"},
+		"no release":            {"/opt/kernels/bzImage", ""},
+		"boot no release":       {"/boot/vmlinuz", ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			kernel := &Kernel{ImageName: "testimage", Path: tt.path}
+			assert.Equal(t, tt.release, kernel.Release())
+		})
+	}
+}

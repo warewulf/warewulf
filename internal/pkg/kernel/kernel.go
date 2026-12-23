@@ -21,6 +21,8 @@ var (
 		"/lib/modules/*/vmlinuz",
 		"/lib/modules/*/vmlinuz.gz",
 	}
+
+	compressionSuffixes = []string{".gz", ".xz", ".zst", ".bz2"}
 )
 
 type collection []*Kernel
@@ -137,6 +139,28 @@ func (kernel *Kernel) Version() string {
 	} else {
 		return version.String()
 	}
+}
+
+// Release returns the kernel release (as reported by "uname -r"), taken
+// verbatim from the kernel's path: the directory name for
+// <...>/modules/<release>/vmlinuz, or the file name suffix for
+// <...>/vmlinuz-<release> and <...>/Image-<release>. It returns "" if the
+// path does not name a release.
+func (kernel *Kernel) Release() string {
+	dir, file := filepath.Split(kernel.Path)
+	dir = filepath.Clean(dir)
+	if strings.HasPrefix(file, "vmlinuz") && filepath.Base(filepath.Dir(dir)) == "modules" {
+		return filepath.Base(dir)
+	}
+	for _, prefix := range []string{"vmlinuz-", "Image-"} {
+		if release, ok := strings.CutPrefix(file, prefix); ok {
+			for _, suffix := range compressionSuffixes {
+				release = strings.TrimSuffix(release, suffix)
+			}
+			return release
+		}
+	}
+	return ""
 }
 
 func (kernel *Kernel) IsDebug() bool {

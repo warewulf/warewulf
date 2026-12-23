@@ -55,8 +55,34 @@ func FindInitramfsFromPattern(imageName string, version string, pattern string) 
 	return nil
 }
 
-// FindInitramfs returns the Initramfs for a given image and (kernel) version
-func FindInitramfs(imageName string, version string) *Initramfs {
+// FindInitramfs returns the Initramfs for a kernel in the given image.
+//
+// If the kernel's release (as reported by "uname -r") is known, it returns
+// only an initramfs named for that exact release, such as
+// /boot/initramfs-<release>.img: an initramfs built for any other kernel,
+// even one with the same version such as its "+debug" variant, does not match
+// the kernel's modules. If the release is not known, it returns the first
+// initramfs whose version has the kernel's version as a prefix.
+func FindInitramfs(imageName string, release string, version string) *Initramfs {
+	wwlog.Debug("FindInitramfs(%v, %v, %v)", imageName, release, version)
+	if release != "" {
+		for _, name := range []string{
+			"/boot/initramfs-" + release + ".img",
+			"/boot/initramfs-" + release,
+			"/boot/initrd-" + release,
+			"/boot/initrd-" + release + ".img",
+			"/boot/initrd.img-" + release,
+		} {
+			initramfs := &Initramfs{Path: name, imageName: imageName}
+			if util.IsFile(initramfs.FullPath()) {
+				return initramfs
+			}
+		}
+		return nil
+	}
+	if version == "" {
+		return nil
+	}
 	for _, pattern := range initramfsSearchPaths {
 		initramfs := FindInitramfsFromPattern(imageName, version, pattern)
 		if initramfs != nil {

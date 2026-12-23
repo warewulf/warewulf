@@ -452,10 +452,13 @@ dracut semantics, set a ``GrubMenuEntry`` tag for the node.
    The ``GrubMenuEntry`` variable may be set at the node or profile level.
 
 During boot, ``warewulfd`` will detect and dynamically serve an initramfs from a
-node's image in much the same way that it can serve a kernel from an image. For
-example, ``initramfs-5.14.0-741.24.1.el9_9.0.1.x86_64.img`` matches kernel
-version ``5.14.0-741.24.1``. This image is loaded by iPXE (or GRUB) which
-directs dracut to fetch the node's image during boot.
+node's image in much the same way that it can serve a kernel from an image.
+Warewulf serves the initramfs named for the kernel's exact release: for kernel
+``/boot/vmlinuz-5.14.0-741.24.1.el9_9.0.1.x86_64``, that is
+``initramfs-5.14.0-741.24.1.el9_9.0.1.x86_64.img`` (or ``initrd-<release>`` or
+``initrd.img-<release>``). An initramfs built for another kernel of the same
+version, such as its ``+debug`` variant, is never used. This image is loaded by
+iPXE (or GRUB) which directs dracut to fetch the node's image during boot.
 
 The wwinit module fetches the system and runtime overlays from a privileged
 (< 1024) TCP port, so the two-stage boot works when ``warewulf:secure``
