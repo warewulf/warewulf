@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 
 set -e
 
@@ -21,7 +21,7 @@ DESTDIR: ${DESTDIR}"
 
 
 main() {
-  local DESTDIR=$(readlink -f ${DESTDIR})
+  DESTDIR=$(readlink -f "${DESTDIR}")
 
   while getopts 'h' c
   do
@@ -32,7 +32,7 @@ main() {
   done
 
   TMPDIR=`mktemp -d /tmp/ipxebuild.XXXXXX`
-  trap "rm -rf $TMPDIR" EXIT
+  trap 'rm -rf "$TMPDIR"' EXIT
   cd "$TMPDIR"
 
   git clone --branch "${IPXE_BRANCH}" https://github.com/ipxe/ipxe.git
@@ -41,7 +41,7 @@ main() {
 
   echo $TARGETS | sed 's/  */\n/g' | while read -r target
   do
-    if $(echo "$target" | grep -q "\-arm64-")
+    if echo "$target" | grep -q -- "-arm64-"
     then
       if ! which aarch64-linux-gnu-gcc >/dev/null 2>&1
       then
