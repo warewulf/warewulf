@@ -1,0 +1,1 @@
+- Bump github.com/go-jose/go-jose/v4 from 4.1.5 to 4.1.9 #2361

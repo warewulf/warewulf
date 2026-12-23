@@ -1,0 +1,1 @@
+- `wwclient` no longer exits when `/proc/cmdline` can't be read.

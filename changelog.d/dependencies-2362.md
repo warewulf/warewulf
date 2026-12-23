@@ -1,0 +1,1 @@
+- Bump github.com/go-chi/chi/v5 from 5.3.2 to 5.5.0 #2362

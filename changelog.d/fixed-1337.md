@@ -1,0 +1,1 @@
+- Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
