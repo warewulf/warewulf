@@ -375,7 +375,9 @@ SLEEP_INTERVAL=10
 for ((i = 0; i < num_computes; i++)); do
 	echo "Waiting for ${c_name[$i]} (${c_ip[$i]}) to become reachable..."
 	for ((try = 1; try <= MAX_RETRIES; try++)); do
-		if ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 \
+		# BatchMode: fail rather than prompt for a password while the node's
+		# authorized_keys (from the runtime overlay) has not arrived yet.
+		if ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5 \
 			"${c_ip[$i]}" uname -n 2>/dev/null; then
 			echo "${c_name[$i]} is up after $(( SECONDS - BOOT_START )) seconds"
 			break
@@ -394,7 +396,7 @@ echo "All compute nodes are up and reachable after $(( SECONDS - BOOT_START )) s
 # Verify OS on compute nodes
 for ((i = 0; i < num_computes; i++)); do
 	echo "OS release on ${c_name[$i]}:"
-	ssh -o StrictHostKeyChecking=no "${c_ip[$i]}" cat /etc/os-release
+	ssh -o BatchMode=yes -o StrictHostKeyChecking=no "${c_ip[$i]}" cat /etc/os-release
 done
 
 # Shut down VMs
