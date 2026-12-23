@@ -15,5 +15,5 @@ fixing or enhancing.
 The reviewer checks the following items before merging the PR.
 
 - [ ] The PR is based on the appropriate branch (typically [main](https://github.com/warewulf/warewulf/tree/main))
-- [ ] CHANGELOG entries describe user-facing changes, in the right subsection (Added, Changed, Fixed, ...)
+- [ ] Changelog fragments in `changelog.d/` describe user-facing changes, in the right section (`added-`, `changed-`, `fixed-`, ...)
 - [ ] Any check override is justified with a comment (e.g., `nochangelog`, `nodocs`, `notests`)

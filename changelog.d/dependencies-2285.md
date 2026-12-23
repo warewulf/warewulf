@@ -1,0 +1,1 @@
+- Add github.com/apptainer/sif/v2 v2.25.0 for SIF image import. #2285 #2335

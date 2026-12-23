@@ -1,0 +1,1 @@
+- Increase minimum golang version from 1.26.1 to 1.26.10

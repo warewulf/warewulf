@@ -14,12 +14,10 @@ fi
 . /etc/os-release
 
 PKG_MANAGER=zypper
-YES="-n"
 
 for like in ${ID_LIKE}; do
 	if [ "${like}" = "fedora" ]; then
 		PKG_MANAGER=dnf
-		YES="-y"
 		break
 	fi
 done

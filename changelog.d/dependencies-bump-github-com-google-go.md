@@ -1,0 +1,1 @@
+- Bump github.com/google/go-attestation from 0.6.1 to 0.6.2

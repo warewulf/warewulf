@@ -1,0 +1,1 @@
+- SUSE RPMs now build on openSUSE Leap 16.1, and the Dockerfile on Leap 16.0.
