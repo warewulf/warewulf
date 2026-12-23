@@ -258,6 +258,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump golang.org/x/crypto from 0.58.0 to 0.62.0, and golang.org/x/term from
   0.48.0 to 0.49.0 #2446
 - Bump github.com/coreos/go-systemd/v22 from 22.7.0 to 22.8.0 #2463
+- Bump github.com/google/go-attestation from 0.6.2 to 0.6.4 #2462
 
 ## v4.7.3, 2026-12-22
 
