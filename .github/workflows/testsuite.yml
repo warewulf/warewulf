@@ -65,6 +65,8 @@ jobs:
 
   integration-test:
     runs-on: ubuntu-latest
+    # A run normally takes 4-7 minutes, or about 25 with a slow package mirror.
+    timeout-minutes: 45
     strategy:
       matrix:
         include:
