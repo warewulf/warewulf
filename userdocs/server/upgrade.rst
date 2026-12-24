@@ -19,7 +19,8 @@ between versions.
 
 Both upgrade commands support specifying ``--output-path=-`` to print the
 upgraded configuration file to standard out for inspection before replacing the
-configuration files.
+configuration files. Log messages are written to standard error,
+so standard out contains only the upgraded file.
 
 Two-stage boot images
 =====================
