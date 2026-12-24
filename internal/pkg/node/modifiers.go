@@ -138,5 +138,7 @@ func (config *NodesYaml) Dump() ([]byte, error) {
 	for _, val := range config.Nodes {
 		val.Flatten()
 	}
-	return util.EncodeYaml(config)
+	// Comments on deleted nodes and profiles are dropped with them.
+	out, _, err := util.EncodeYamlWithComments(config, config.doc)
+	return out, err
 }

@@ -7,9 +7,8 @@ import (
 
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/hostlist"
+	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-
-	"go.yaml.in/yaml/v4"
 )
 
 func CanWriteConfig() bool {
@@ -41,9 +40,17 @@ func New() (NodesYaml, error) {
 // parameter.
 func Parse(data []byte) (nodeList NodesYaml, err error) {
 	wwlog.Debug("Unmarshaling the node configuration")
-	err = yaml.Unmarshal(data, &nodeList)
+	doc, err := util.ParseYamlDocument(data)
 	if err != nil {
 		return nodeList, err
+	}
+	if doc != nil {
+		if len(doc.Content) > 0 {
+			if err = doc.Decode(&nodeList); err != nil {
+				return nodeList, err
+			}
+		}
+		nodeList.doc = doc
 	}
 	wwlog.Debug("Checking nodes for types")
 	if nodeList.Nodes == nil {
