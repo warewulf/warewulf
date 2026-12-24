@@ -394,28 +394,70 @@ node. It runs over the normal network boot path, whether iPXE or GRUB was
 delivered over TFTP or over HTTP, and it does not require :ref:`HTTP boot` to be
 configured.
 
-Warewulf provides a dracut module to configure the dracut initramfs to load the
-image. This module is available in the ``warewulf-dracut`` subpackage, which
-must be installed in the image.
+Warewulf provides a dracut module, ``wwinit``, that configures the dracut
+initramfs to load the image. ``wwctl image initfs build`` builds an initramfs
+in an image with dracut and the ``wwinit`` module installed on the Warewulf
+server, which it binds into the image for the build. The module in the
+initramfs therefore always matches the server. (``initrd`` and ``initramfs`` are
+aliases for ``initfs``.)
 
-With the ``warewulf-dracut`` package installed in the image, you can then build
-an initramfs inside the image.
+.. code-block:: shell
+
+   wwctl image initfs build rockylinux-9
+
+The image must contain dracut and the commands that the ``wwinit`` module uses:
+``curl``, ``cpio``, and ``dmidecode``. On Enterprise Linux, the image also needs
+``dracut-network``.
 
 .. code-block:: shell
 
    # Enterprise Linux
-   wwctl image exec rockylinux-9 --build=false -- /usr/bin/dnf -y install https://github.com/warewulf/warewulf/releases/download/v4.7.3/warewulf-dracut-4.7.3-1.el9.noarch.rpm
-   wwctl image exec rockylinux-9 -- /usr/bin/dracut --force --no-hostonly --add wwinit --regenerate-all
+   wwctl image exec rockylinux-9 -- /usr/bin/dnf -y install dracut dracut-network curl cpio dmidecode
 
    # SUSE
-   wwctl image exec leap-15 --build=false -- /usr/bin/zypper -y install https://github.com/warewulf/warewulf/releases/download/v4.7.3/warewulf-dracut-4.7.3-1.suse.lp156.noarch.rpm
-   wwctl image exec leap-15 -- /usr/bin/dracut --force --no-hostonly --add wwinit --regenerate-all
+   wwctl image exec leap-15 -- /usr/bin/zypper -n install dracut curl cpio dmidecode
+
+The initramfs is written to ``/boot/initramfs-<release>.img`` in the image. By
+default, ``wwctl image initfs build`` builds an initramfs for the image's
+default kernel, which nodes boot unless ``--kernelversion`` selects another. To
+build for other kernels, name each with ``--kernel``, by version or by path in
+the image, or build for all of the image's kernels with ``--all``. Options after
+``--`` are passed to dracut.
+
+.. code-block:: shell
+
+   wwctl image initfs build rockylinux-9 --kernel 5.14.0-427.18.1
+   wwctl image initfs build rockylinux-9 -- --add ignition
+
+``wwctl image initfs list`` shows the kernels in each image and the initramfs
+that ``warewulfd`` serves for each.
+
+.. code-block:: console
+
+   # wwctl image initfs list rockylinux-9
+   Image         Kernel                                      Version          Default  Initramfs
+   -----         ------                                      -------          -------  ---------
+   rockylinux-9  /boot/vmlinuz-5.14.0-427.18.1.el9_4.x86_64  5.14.0-427.18.1  false    --
+   rockylinux-9  /boot/vmlinuz-5.14.0-427.24.1.el9_4.x86_64  5.14.0-427.24.1  true     /boot/initramfs-5.14.0-427.24.1.el9_4.x86_64.img
+
+Rebuild the initramfs after installing a new kernel in the image and after
+upgrading Warewulf.
 
 .. note::
 
-   In some systems, such as ``rockylinux:8``, it may be necessary to remove
-   ``/etc/machine-id`` for dracut to properly generate the initramfs in the
-   location that Warewulf is expecting.
+   Earlier versions of Warewulf provided the ``wwinit`` module in a
+   ``warewulf-dracut`` package, installed in the image. That package is
+   obsolete: ``wwctl image initfs build`` does not use it. Remove it from your
+   images, and rebuild the initramfs.
+
+   .. code-block:: shell
+
+      wwctl image exec rockylinux-9 -- /usr/bin/rpm -e warewulf-dracut
+      wwctl image initfs build rockylinux-9
+
+   ``rpm -e`` removes only the package. ``dnf remove`` may also remove the
+   commands that the ``wwinit`` module uses, if they were installed only as
+   dependencies of ``warewulf-dracut``.
 
 To direct iPXE to fetch the node's initramfs image and boot with dracut
 semantics, set an ``IPXEMenuEntry`` tag for the node.
@@ -459,9 +501,10 @@ directs dracut to fetch the node's image during boot.
 
 The wwinit module fetches the system and runtime overlays from a privileged
 (< 1024) TCP port, so the two-stage boot works when ``warewulf:secure``
-includes ``system``. Single-stage iPXE and GRUB boots cannot do this. Rebuild
-any initramfs built with an earlier ``warewulf-dracut`` package before
-securing ``system``.
+includes ``system``. Single-stage iPXE and GRUB boots cannot do this. An
+initramfs built with the ``wwinit`` module of an earlier release fetches the
+system overlay from an unprivileged port: rebuild it with ``wwctl image initfs
+build`` before securing ``system``.
 
 The wwinit module provisions to tmpfs. By default, tmpfs is permitted to use up
 to 50% of physical memory. This size limit may be adjusted using the kernel

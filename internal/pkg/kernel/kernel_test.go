@@ -213,6 +213,27 @@ func Test_FindAllKernels(t *testing.T) {
 	}
 }
 
+func Test_Release(t *testing.T) {
+	tests := map[string]string{
+		"/boot/vmlinuz-5.14.0-427.24.1.el9_4.x86_64":           "5.14.0-427.24.1.el9_4.x86_64",
+		"/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+debug":    "5.14.0-427.31.1.el9_4.aarch64+debug",
+		"/boot/vmlinuz-5.15.0-119-generic":                     "5.15.0-119-generic",
+		"/boot/vmlinuz-0-rescue-eb46964329b146e39518c625feab3": "0-rescue-eb46964329b146e39518c625feab3",
+		"/boot/Image-6.4.0-150600.23.25-default":               "6.4.0-150600.23.25-default",
+		"/lib/modules/6.12.0-55.9.1.el10_0.x86_64/vmlinuz":     "6.12.0-55.9.1.el10_0.x86_64",
+		"/lib/modules/6.4.0-150600.23.25-default/vmlinuz.gz":   "6.4.0-150600.23.25-default",
+		"/boot/vmlinuz-linux":                                  "",
+		"/boot/vmlinuz-linux-lts":                              "",
+		"/boot/vmlinuz":                                        "",
+		"/kernels/custom":                                      "",
+	}
+	for path, release := range tests {
+		t.Run(path, func(t *testing.T) {
+			assert.Equal(t, release, (&Kernel{ImageName: "testimage", Path: path}).Release())
+		})
+	}
+}
+
 func Test_IsDebugOrRescue(t *testing.T) {
 	tests := map[string]struct {
 		path   string

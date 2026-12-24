@@ -32,8 +32,18 @@ func runChildCmd(cmd *cobra.Command, args []string) error {
 
 var childCommandFunc = runChildCmd
 
+// RunContained runs args inside an image, with imageBinds bound into it as
+// with --bind. Unlike "wwctl image exec", it does not run the image's exit
+// script, synchronize users, or build the image.
+func RunContained(cmd *cobra.Command, imageName string, imageBinds []string, args []string) error {
+	if !image.ValidSource(imageName) {
+		return fmt.Errorf("unknown Warewulf image: %s", imageName)
+	}
+	return runContainedCmd(cmd, imageName, imageBinds, "", args)
+}
+
 // Fork a child process with a new PID space
-func runContainedCmd(cmd *cobra.Command, imageName string, args []string) (err error) {
+func runContainedCmd(cmd *cobra.Command, imageName string, imageBinds []string, node string, args []string) (err error) {
 	wwlog.Debug("runContainedCmd:args: %v", args)
 
 	conf := warewulfconf.Get()
@@ -55,11 +65,11 @@ func runContainedCmd(cmd *cobra.Command, imageName string, args []string) (err e
 	logStr := fmt.Sprint(wwlog.GetLogLevel())
 	childArgs := []string{"--warewulfconf", conf.GetWarewulfConf(), "--loglevel", logStr, "image", "exec", "__child"}
 	childArgs = append(childArgs, imageName)
-	for _, b := range binds {
+	for _, b := range imageBinds {
 		childArgs = append(childArgs, "--bind", b)
 	}
-	if nodeName != "" {
-		childArgs = append(childArgs, "--node", nodeName)
+	if node != "" {
+		childArgs = append(childArgs, "--node", node)
 	}
 	childArgs = append(childArgs, "--")
 	childArgs = append(childArgs, args...)
@@ -72,7 +82,7 @@ func runContainedCmd(cmd *cobra.Command, imageName string, args []string) (err e
 	// so do this here.
 	// At first read out conf, the parse commandline, as copy files has the
 	// same synatx as mount points
-	mountPts := append(image.InitMountPnts(binds), conf.MountsImage...)
+	mountPts := append(image.InitMountPnts(imageBinds), conf.MountsImage...)
 	filesToCpy := getCopyFiles(mountPts)
 	for _, cpyFile := range filesToCpy {
 		if err := (cpyFile).copyToImage(imageName); err != nil {
@@ -109,7 +119,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	beforeGroupTime := getTime(path.Join(imagePath, "/etc/group"))
 	wwlog.Debug("groupTime: %v", beforeGroupTime)
 
-	err := runContainedCmd(cmd, imageName, args[1:])
+	err := runContainedCmd(cmd, imageName, binds, nodeName, args[1:])
 	if err != nil {
 		return fmt.Errorf("command returned an error: %v: %w", args[1:], err)
 	}
@@ -117,7 +127,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	for _, exitScript := range []string{"/etc/warewulf/image_exit.sh", "/etc/warewulf/container_exit.sh"} {
 		if util.IsFile(path.Join(imagePath, exitScript)) {
 			wwlog.Verbose("Found exit script: %s", exitScript)
-			err = runContainedCmd(cmd, imageName, []string{"/bin/sh", exitScript})
+			err = runContainedCmd(cmd, imageName, binds, nodeName, []string{"/bin/sh", exitScript})
 			if err != nil {
 				return fmt.Errorf("exit script returned an error: %v: %w", exitScript, err)
 			}

@@ -75,16 +75,26 @@ func FromNode(node *node.Node) *Kernel {
 	wwlog.Debug("FromNode(%v)", node)
 	if node.ImageName == "" {
 		return nil
-	} else if node.Kernel != nil && node.Kernel.Version != "" {
-		kernel := &Kernel{ImageName: node.ImageName, Path: filepath.Join("/", node.Kernel.Version)}
-		if util.IsFile(kernel.FullPath()) {
-			return kernel
-		} else {
-			return FindKernels(node.ImageName).Version(node.Kernel.Version)
-		}
+	} else if node.Kernel != nil {
+		return FindKernel(node.ImageName, node.Kernel.Version)
 	} else {
-		return FindKernels(node.ImageName).Default()
+		return FindKernel(node.ImageName, "")
 	}
+}
+
+// FindKernel returns the kernel in an image that a node with the given
+// kernel version would boot. The version may be a path to a kernel in the
+// image or a version prefix; an empty version selects the image's default
+// kernel.
+func FindKernel(imageName string, version string) *Kernel {
+	if version == "" {
+		return FindKernels(imageName).Default()
+	}
+	kernel := &Kernel{ImageName: imageName, Path: filepath.Join("/", version)}
+	if util.IsFile(kernel.FullPath()) {
+		return kernel
+	}
+	return FindKernels(imageName).Version(version)
 }
 
 func FindKernelsFromPattern(imageName string, pattern string) (kernels collection) {
@@ -137,6 +147,30 @@ func (kernel *Kernel) Version() string {
 	} else {
 		return version.String()
 	}
+}
+
+// Release returns the kernel release, as reported by "uname -r" and used to
+// name /lib/modules/<release>, if the kernel's path encodes it; otherwise it
+// returns "".
+func (kernel *Kernel) Release() string {
+	base := filepath.Base(kernel.Path)
+	if base == "vmlinuz" || base == "vmlinuz.gz" {
+		dir := filepath.Dir(kernel.Path)
+		if filepath.Base(filepath.Dir(dir)) == "modules" {
+			return filepath.Base(dir)
+		}
+		return ""
+	}
+	for _, prefix := range []string{"vmlinuz-", "Image-"} {
+		if release, ok := strings.CutPrefix(base, prefix); ok {
+			if release == "linux" || strings.HasPrefix(release, "linux-") {
+				// e.g., Arch Linux's vmlinuz-linux and vmlinuz-linux-lts
+				return ""
+			}
+			return release
+		}
+	}
+	return ""
 }
 
 func (kernel *Kernel) IsDebug() bool {

@@ -49,7 +49,7 @@ func initHandleRequest(w http.ResponseWriter, req *http.Request) (*requestContex
 		}
 		hint := ""
 		if rinfo.stage == "system" {
-			hint = "; nodes must use two-stage boot with warewulf-dracut"
+			hint = "; nodes must use two-stage boot with an initramfs built by \"wwctl image initfs build\""
 		}
 		wwlog.Denied("non-privileged port %d for %s overlay from %s (warewulf:secure includes %q%s)",
 			rinfo.remoteport, route, req.RemoteAddr, route, hint)

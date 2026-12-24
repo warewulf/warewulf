@@ -51,25 +51,7 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	if err = os.Mkdir(path.Join(runDir, "nodeoverlay"), os.ModePerm); err != nil {
 		return err
 	}
-	// handle all lower object, have some extra logic if the object is a file
-	for _, obj := range lowerObjects {
-		newFile := ""
-		if !strings.HasSuffix(obj, "/") {
-			newFile = filepath.Base(obj)
-			obj = filepath.Dir(obj)
-		}
-		err = os.Mkdir(filepath.Join(runDir, "lower", obj), os.ModePerm)
-		if err != nil {
-			wwlog.Warn("couldn't create directory for mounts: %s", err)
-		}
-		if newFile != "" {
-			desc, err := os.Create(filepath.Join(runDir, "lower", obj, newFile))
-			if err != nil {
-				wwlog.Warn("couldn't create directory for mounts: %s", err)
-			}
-			defer func() { _ = desc.Close() }()
-		}
-	}
+	createLowerObjects(path.Join(runDir, "lower"), lowerObjects)
 	imagePath := image.RootFsDir(imageName)
 	// running in a private PID space, so also make / private, so that nothing gets out from here
 	err = syscall.Mount("", "/", "", syscall.MS_PRIVATE|syscall.MS_REC, "")
@@ -194,6 +176,31 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	return syscall.Exec(args[1], args[1:], os.Environ())
 }
 
+// createLowerObjects creates each missing mount point under lowerDir, so that
+// an overlay of lowerDir under the image provides it. Directories end in '/';
+// anything else is created as an empty file.
+func createLowerObjects(lowerDir string, lowerObjects []string) {
+	for _, obj := range lowerObjects {
+		newFile := ""
+		if !strings.HasSuffix(obj, "/") {
+			newFile = filepath.Base(obj)
+			obj = filepath.Dir(obj)
+		}
+		if err := os.MkdirAll(filepath.Join(lowerDir, obj), os.ModePerm); err != nil {
+			wwlog.Warn("couldn't create directory for mounts: %s", err)
+			continue
+		}
+		if newFile != "" {
+			desc, err := os.Create(filepath.Join(lowerDir, obj, newFile))
+			if err != nil {
+				wwlog.Warn("couldn't create file for mounts: %s", err)
+				continue
+			}
+			_ = desc.Close()
+		}
+	}
+}
+
 /*
 Check if the bind mount points exists in the given image. Returns
 the invalid mount points. Directories always have '/' as suffix
@@ -212,7 +219,7 @@ func checkMountPoints(imageName string, binds []*warewulfconf.MountEntry) (overl
 		wwlog.Debug("Checking in image for %s", path.Join(image.RootFsDir(imageName), b.Dest))
 		if _, err = os.Stat(path.Join(image.RootFsDir(imageName), b.Dest)); err != nil {
 			if os.IsNotExist(err) {
-				if util.IsDir(b.Dest) && !strings.HasSuffix(b.Dest, "/") {
+				if util.IsDir(b.Source) && !strings.HasSuffix(b.Dest, "/") {
 					b.Dest += "/"
 				}
 				overlayObjects = append(overlayObjects, b.Dest)

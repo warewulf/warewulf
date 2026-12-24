@@ -7,6 +7,7 @@ import (
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/delete"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/exec"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/imprt"
+	"github.com/warewulf/warewulf/internal/app/wwctl/image/initfs"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/kernels"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/list"
 	"github.com/warewulf/warewulf/internal/app/wwctl/image/rename"
@@ -36,6 +37,7 @@ func init() {
 	baseCmd.AddCommand(copy.GetCommand())
 	baseCmd.AddCommand(rename.GetCommand())
 	baseCmd.AddCommand(kernels.GetCommand())
+	baseCmd.AddCommand(initfs.GetCommand())
 }
 
 // GetRootCommand returns the root cobra.Command for the application.
