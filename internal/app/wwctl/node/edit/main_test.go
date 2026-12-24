@@ -104,3 +104,213 @@ func Test_NodeEditReplacedFile(t *testing.T) {
 	assert.NoError(t, cmd.Execute())
 	assert.Contains(t, env.ReadFile("etc/warewulf/nodes.conf"), "comment: uno")
 }
+
+func Test_NodeEditComments(t *testing.T) {
+	const nodesConf = `nodeprofiles: {}
+nodes:
+  # n1 comment
+  n1:
+    comment: one # n1 line
+  # n2 comment
+  n2:
+    comment: two
+`
+	tests := map[string]struct {
+		conf   string
+		args   []string
+		editor string
+		prompt string
+		want   string
+	}{
+		"edited comment is saved": {
+			args:   []string{"n1"},
+			editor: `grep -q '^# DISCARD COMMENTS$' "$1" && printf 'headershown: {}\n' >> "$1"; sed -i 's/# n1 comment/# n1 edited/; s/comment: one/comment: uno/' "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  # n1 edited
+  n1:
+    comment: uno # n1 line
+  # n2 comment
+  n2:
+    comment: two
+`,
+		},
+		"deleted comment stays deleted": {
+			args:   []string{"n1"},
+			editor: `sed -i '/# n1 comment/d; s/ # n1 line//; s/comment: one/comment: uno/' "$1"`,
+			prompt: "Are you sure you want to add 0, delete 0, and update 1 nodes, removing all comments from 1 nodes",
+			want: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: uno
+  # n2 comment
+  n2:
+    comment: two
+`,
+		},
+		"replaced file removes comments with a warning": {
+			args:   []string{"n1", "n2"},
+			editor: `printf 'n1:\n  comment: uno\nn2:\n  comment: two\n' > "$1"`,
+			prompt: "Are you sure you want to add 0, delete 0, and update 1 nodes, removing all comments from 2 nodes",
+			want: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: uno
+  n2:
+    comment: two
+`,
+		},
+		"replacing an existing entry warns about its comments": {
+			args:   []string{"n1"},
+			editor: `printf 'n2:\n  comment: dos\n' >> "$1"`,
+			prompt: "Are you sure you want to add 1, delete 0, and update 0 nodes, removing all comments from 1 nodes",
+			want: `nodeprofiles: {}
+nodes:
+  # n1 comment
+  n1:
+    comment: one # n1 line
+  n2:
+    comment: dos
+`,
+		},
+		"comment with a blank line is kept": {
+			conf: `nodeprofiles: {}
+nodes:
+  # para1
+
+  # para2
+  n1:
+    comment: one
+  n2:
+    comment: two
+`,
+			args:   []string{"n1", "n2"},
+			editor: `sed -i 's/comment: two/comment: dos/' "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  # para1
+
+  # para2
+  n1:
+    comment: one
+  n2:
+    comment: dos
+`,
+		},
+		"deleted node loses its comments": {
+			args:   []string{"n1", "n2"},
+			editor: `sed -i '/# n1 comment/,/comment: one/d' "$1"`,
+			prompt: "Are you sure you want to add 0, delete 1, and update 0 nodes",
+			want: `nodeprofiles: {}
+nodes:
+  # n2 comment
+  n2:
+    comment: two
+`,
+		},
+		"added node keeps its comment": {
+			args:   []string{"n1"},
+			editor: `printf '# n3 comment\nn3:\n  comment: three\n' >> "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  # n1 comment
+  n1:
+    comment: one # n1 line
+  # n2 comment
+  n2:
+    comment: two
+  # n3 comment
+  n3:
+    comment: three
+`,
+		},
+		"without comments, comments are discarded by default": {
+			conf: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: one
+  n2:
+    comment: two
+`,
+			args:   []string{"n1"},
+			editor: `sed -i 's/comment: one/comment: uno # new/' "$1"; printf '# n3 comment\nn3:\n  comment: three\n' >> "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: uno
+  n2:
+    comment: two
+  n3:
+    comment: three
+`,
+		},
+		"without comments, deleting the discard line saves them": {
+			conf: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: one
+  n2:
+    comment: two
+`,
+			args:   []string{"n1"},
+			editor: `sed -i -e '1,/^#nodename:$/d' -e '/^#  /d' "$1"; sed -i 's/comment: one/comment: uno # new/' "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: uno # new
+  n2:
+    comment: two
+`,
+		},
+		"without comments, uncommented template adds an entry": {
+			conf: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: one
+  n2:
+    comment: two
+`,
+			args:   []string{"n1"},
+			editor: `sed -i 's/^#nodename:$/n5:/; s/^#  comment: string$/  comment: new/' "$1"`,
+			want: `nodeprofiles: {}
+nodes:
+  n1:
+    comment: one
+  n2:
+    comment: two
+  n5:
+    comment: new
+`,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			warewulfd.SetNoDaemon()
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			conf := nodesConf
+			if tt.conf != "" {
+				conf = tt.conf
+			}
+			env.WriteFile("etc/warewulf/nodes.conf", conf)
+
+			editor := filepath.Join(t.TempDir(), "editor.sh")
+			require.NoError(t, os.WriteFile(editor, []byte("#!/bin/sh\n"+tt.editor+"\n"), 0o755))
+			t.Setenv("EDITOR", editor)
+			var prompt string
+			confirm = func(msg string) bool { prompt = msg; return true }
+			t.Cleanup(func() { confirm = util.Confirm })
+
+			cmd := GetCommand()
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs(tt.args)
+			assert.NoError(t, cmd.Execute())
+			assert.Equal(t, tt.want, env.ReadFile("etc/warewulf/nodes.conf"))
+			if tt.prompt != "" {
+				assert.Equal(t, tt.prompt, prompt)
+			}
+		})
+	}
+}

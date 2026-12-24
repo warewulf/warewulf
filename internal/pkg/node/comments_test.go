@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
+	"github.com/warewulf/warewulf/internal/pkg/util"
 )
 
 func Test_CommentPreservation(t *testing.T) {
@@ -271,4 +272,170 @@ nodes:
 	withoutDoc, err := parsed.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, string(withoutDoc), string(withDoc))
+}
+
+func Test_DecodeEditYaml(t *testing.T) {
+	header := EditHeader("nodename", []string{"comment: string", "profiles:", "  - string"})
+	tests := map[string]struct {
+		text string
+		want map[string]string
+		yaml string // the returned document, or "" for none
+	}{
+		"comments discarded": {
+			text: header + "# n1\nn1:\n  comment: x\n",
+			want: map[string]string{"n1": "x"},
+		},
+		"uncommented template": {
+			text: header[:strings.Index(header, "#nodename:")] + "n5:\n  comment: new\n#  profiles:\n#    - string\nn1:\n  comment: x\n",
+			want: map[string]string{"n1": "x", "n5": "new"},
+		},
+		"discard line with trailing space": {
+			text: "# DISCARD COMMENTS  \n# n1\nn1:\n  comment: x\n",
+			want: map[string]string{"n1": "x"},
+		},
+		"discard line deleted": {
+			text: "# mine\nn1: # line\n  comment: x\n",
+			want: map[string]string{"n1": "x"},
+			yaml: "# mine\nn1: # line\n  comment: x\n",
+		},
+		"discard line changed": {
+			text: "# DISCARD COMMENTS? no\nn1:\n  comment: x\n",
+			want: map[string]string{"n1": "x"},
+			yaml: "# DISCARD COMMENTS? no\nn1:\n  comment: x\n",
+		},
+		"header only": {
+			text: header,
+			want: map[string]string{},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := make(map[string]*Node)
+			doc, err := DecodeEditYaml([]byte(tt.text), &got)
+			assert.NoError(t, err)
+			comments := make(map[string]string)
+			for id, n := range got {
+				comments[id] = n.Comment
+			}
+			assert.Equal(t, tt.want, comments)
+			if tt.yaml == "" {
+				assert.Nil(t, doc)
+				return
+			}
+			out, err := util.EncodeYaml(doc)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.yaml, string(out))
+		})
+	}
+}
+
+func Test_SetEditCommentsDiscarded(t *testing.T) {
+	nodes, err := Parse([]byte("nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n"))
+	assert.NoError(t, err)
+	nodes.SetEditComments("nodes", []string{"n1"}, nil)
+	out, err := nodes.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, "nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n", string(out))
+}
+
+func Test_SetEditCommentsDocumentComments(t *testing.T) {
+	nodes, err := Parse([]byte("nodeprofiles: {}\nnodes:\n  n1: {}\n  n2: {}\n"))
+	assert.NoError(t, err)
+	edited := make(map[string]*Node)
+	editDoc, err := DecodeEditYaml([]byte("# para1\n\n# para2\nn1:\n  comment: a\nn2:\n  comment: b\n\n# trailing\n"), &edited)
+	assert.NoError(t, err)
+	nodes.Nodes = edited
+	nodes.SetEditComments("nodes", []string{"n1", "n2"}, editDoc)
+	out, err := nodes.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, `nodeprofiles: {}
+nodes:
+  # para1
+
+  # para2
+  n1:
+    comment: a
+  n2:
+    comment: b
+  # trailing
+`, string(out))
+}
+
+func Test_SetEditCommentsWithoutDocument(t *testing.T) {
+	nodes := NodesYaml{Nodes: map[string]*Node{}, NodeProfiles: map[string]*Profile{}}
+	var edited NodesYaml
+	editDoc, err := DecodeEditYaml([]byte("# n1 comment\nn1:\n  comment: x\n"), &edited.Nodes)
+	assert.NoError(t, err)
+	nodes.Nodes["n1"] = edited.Nodes["n1"]
+	assert.NotPanics(t, func() { nodes.SetEditComments("nodes", nil, editDoc) })
+	out, err := nodes.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, "nodeprofiles: {}\nnodes:\n  # n1 comment\n  n1:\n    comment: x\n", string(out))
+}
+
+func Test_EditYamlHasComments(t *testing.T) {
+	nodes, err := Parse([]byte("nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n  n2:\n    comment: x\n  n3: {}\n"))
+	assert.NoError(t, err)
+	tests := map[string]struct {
+		ids  []string
+		want bool
+	}{
+		"commented node":    {ids: []string{"n1"}, want: true},
+		"uncommented nodes": {ids: []string{"n2", "n3"}, want: false},
+		"mixed":             {ids: []string{"n1", "n2"}, want: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			shown := make(map[string]*Node)
+			for _, id := range tt.ids {
+				shown[id] = nodes.Nodes[id]
+			}
+			_, hasComments, err := nodes.EditYaml("nodes", shown)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, hasComments)
+		})
+	}
+}
+
+func Test_CommentsRemoved(t *testing.T) {
+	const conf = "nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n  n2:\n    comment: x # two\n  n3: {}\n"
+	tests := map[string]struct {
+		edited string
+		ids    []string
+		want   int
+	}{
+		"comments kept":            {edited: "# n1\nn1: {}\nn2:\n  comment: x # two\nn3: {}\n", want: 0},
+		"all removed":              {edited: "n1: {}\nn2:\n  comment: x\nn3: {}\n", want: 2},
+		"one changed, one removed": {edited: "# n1 edited\nn1: {}\nn2:\n  comment: x\nn3: {}\n", want: 1},
+		"deleted node not counted": {edited: "n2:\n  comment: x\nn3: {}\n", want: 1},
+		"comment above first kept": {edited: "# n1\n\nn1: {}\nn2:\n  comment: x # two\nn3: {}\n", want: 0},
+		"existing node replaced":   {edited: "n1:\n  comment: x\n", ids: []string{"n3"}, want: 1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			nodes, err := Parse([]byte(conf))
+			assert.NoError(t, err)
+			edited := make(map[string]*Node)
+			doc, err := DecodeEditYaml([]byte(tt.edited), &edited)
+			assert.NoError(t, err)
+			ids := tt.ids
+			if ids == nil {
+				ids = []string{"n1", "n2", "n3"}
+			}
+			assert.Equal(t, tt.want, nodes.CommentsRemoved("nodes", ids, doc))
+		})
+	}
+}
+
+func Test_SetEditCommentsKeepsHeader(t *testing.T) {
+	nodes, err := Parse([]byte("# site notes\n"))
+	assert.NoError(t, err)
+	edited := make(map[string]*Node)
+	editDoc, err := DecodeEditYaml([]byte("# n1 comment\nn1:\n  comment: x\n"), &edited)
+	assert.NoError(t, err)
+	nodes.Nodes["n1"] = edited["n1"]
+	nodes.SetEditComments("nodes", nil, editDoc)
+	out, err := nodes.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, "# site notes\n\nnodeprofiles: {}\nnodes:\n  # n1 comment\n  n1:\n    comment: x\n", string(out))
 }

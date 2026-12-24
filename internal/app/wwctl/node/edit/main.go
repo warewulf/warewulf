@@ -3,7 +3,6 @@ package edit
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/pkg/hostlist"
@@ -11,7 +10,6 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-	"go.yaml.in/yaml/v4"
 )
 
 // confirm asks the user a yes-or-no question. Tests replace it.
@@ -53,13 +51,6 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		}
 	}()
 
-	if !NoHeader {
-		yamlTemplate := node.ConfToYaml(node.Node{}, nil)
-		if _, err := tempFile.WriteString("#nodename:\n#  " + strings.Join(yamlTemplate, "\n#  ") + "\n"); err != nil {
-			return err
-		}
-	}
-
 	origNodes := make(map[string]*node.Node)
 	for _, nodeID := range args {
 		if n, ok := registry.Nodes[nodeID]; ok {
@@ -67,9 +58,22 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if origYaml, err := util.EncodeYaml(origNodes); err != nil {
+	origYaml, hasComments, err := registry.EditYaml("nodes", origNodes)
+	if err != nil {
 		return err
-	} else if _, err := tempFile.Write(origYaml); err != nil {
+	}
+	// Without comments to keep, comments are discarded unless the user
+	// deletes the discard-comments line, and the field template is shown.
+	if !hasComments {
+		var template []string
+		if !NoHeader {
+			template = node.ConfToYaml(node.Node{}, nil)
+		}
+		if _, err := tempFile.WriteString(node.EditHeader("nodename", template)); err != nil {
+			return err
+		}
+	}
+	if _, err := tempFile.Write(origYaml); err != nil {
 		return err
 	}
 
@@ -102,7 +106,8 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				return err
 			}
 			editNodes := make(map[string]*node.Node)
-			if err := yaml.Unmarshal(editYaml, &editNodes); err != nil {
+			editDoc, err := node.DecodeEditYaml(editYaml, &editNodes)
+			if err != nil {
 				wwlog.Error("%v\n", err)
 				if confirm("Parse error: retry") {
 					continue
@@ -133,7 +138,16 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				}
 			}
 
-			if confirm(fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d nodes", added, deleted, updated)) {
+			ids := make([]string, 0, len(origNodes))
+			for id := range origNodes {
+				ids = append(ids, id)
+			}
+			prompt := fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d nodes", added, deleted, updated)
+			if removed := registry.CommentsRemoved("nodes", ids, editDoc); removed > 0 {
+				prompt += fmt.Sprintf(", removing all comments from %d nodes", removed)
+			}
+			if confirm(prompt) {
+				registry.SetEditComments("nodes", ids, editDoc)
 				if err := registry.Persist(); err != nil {
 					keepTempFile = true
 					return fmt.Errorf("unable to save node changes (edits kept in %s): %w", tempFile.Name(), err)
