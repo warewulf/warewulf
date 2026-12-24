@@ -13,7 +13,7 @@ Welcome to the Warewulf User Guide!
    Network Planning <getting-started/network>
    Enterprise Linux Quickstart (Rocky Linux, CentOS, and RHEL) <getting-started/el-quickstart>
    SUSE Quickstart (openSUSE Leap and SLES) <getting-started/suse-quickstart>
-   Debian Quickstart <getting-started/debian-quickstart>
+   Debian and Ubuntu Quickstart <getting-started/debian-quickstart>
    Glossary <getting-started/glossary>
    Quick Reference <getting-started/quick-reference>
    Feature Status <getting-started/feature-status>
