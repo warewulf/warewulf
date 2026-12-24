@@ -294,6 +294,102 @@ func Test_ImportMode(t *testing.T) {
 	}
 }
 
+func Test_ImportFailureLeavesOverlay(t *testing.T) {
+	rootfs := "/var/lib/warewulf/overlays/to1/rootfs"
+	tests := map[string]struct {
+		initFiles   map[string]string
+		initDirs    []string
+		args        []string
+		errExpected bool
+		errContains string
+		files       map[string]string
+	}{
+		"directory source": {
+			initDirs:    []string{"importdir", rootfs},
+			args:        []string{"to1", "importdir"},
+			errExpected: true,
+			files:       map[string]string{},
+		},
+		"directory source with --parents": {
+			initDirs:    []string{"importdir", rootfs},
+			args:        []string{"to1", "importdir", "a/b/importdir", "--parents"},
+			errExpected: true,
+			files:       map[string]string{},
+		},
+		"destination outside the overlay": {
+			initFiles:   map[string]string{"importfile": "new\n"},
+			initDirs:    []string{rootfs},
+			args:        []string{"to1", "importfile", "../../../../escape"},
+			errExpected: true,
+			errContains: "outside the overlay",
+			files:       map[string]string{},
+		},
+		"failed copy keeps the overwritten file": {
+			initFiles: map[string]string{rootfs + "/importfile": "old\n"},
+			// Reading /proc/self/mem at offset 0 fails (EIO), so the copy
+			// fails after the destination has been opened.
+			args:        []string{"to1", "/proc/self/mem", "importfile", "--overwrite"},
+			errExpected: true,
+			files:       map[string]string{"importfile": "old\n"},
+		},
+		"new file": {
+			initFiles: map[string]string{"importfile": "new\n"},
+			initDirs:  []string{rootfs},
+			args:      []string{"to1", "importfile"},
+			files:     map[string]string{"importfile": "new\n"},
+		},
+		"overwritten file": {
+			initFiles: map[string]string{"importfile": "new\n", rootfs + "/importfile": "old\n"},
+			args:      []string{"to1", "importfile", "--overwrite"},
+			files:     map[string]string{"importfile": "new\n"},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			{
+				wd, err := os.Getwd()
+				assert.NoError(t, err)
+				defer func() { assert.NoError(t, os.Chdir(wd)) }()
+			}
+			assert.NoError(t, os.Chdir(env.GetPath(".")))
+
+			for file, content := range tt.initFiles {
+				env.WriteFile(file, content)
+			}
+			for _, dir := range tt.initDirs {
+				env.MkdirAll(dir)
+			}
+
+			OverwriteFile = false
+			CreateDirs = false
+			ArchiveImport = false
+
+			cmd := GetCommand()
+			cmd.SetArgs(tt.args)
+			cmd.SetOut(new(bytes.Buffer))
+			cmd.SetErr(new(bytes.Buffer))
+			err := cmd.Execute()
+			if tt.errExpected {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tt.errContains != "" {
+				assert.ErrorContains(t, err, tt.errContains)
+			}
+
+			files := map[string]string{}
+			for _, file := range env.ReadDir(rootfs) {
+				files[file] = env.ReadFile(filepath.Join(rootfs, file))
+			}
+			assert.Equal(t, tt.files, files)
+		})
+	}
+}
+
 func Test_ImportArchive(t *testing.T) {
 	env := testenv.New(t)
 	defer env.RemoveAll()

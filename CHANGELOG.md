@@ -240,6 +240,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- A failed `wwctl overlay import` no longer leaves an empty or partial file in
+  the overlay, or empties the file it was to replace with `--overwrite`: the
+  file is copied to a temporary file and renamed into place. Importing a
+  directory is refused before the overlay is changed. With `--overwrite`, a
+  symlink at the destination is now replaced by the imported file, instead of
+  the file it points to being overwritten. #1035
 
 ### Dependencies
 
