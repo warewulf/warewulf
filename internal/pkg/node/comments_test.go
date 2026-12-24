@@ -238,7 +238,7 @@ nodes:
 			if tt.change != nil {
 				tt.change(&nodes)
 			}
-			out, err := nodes.Dump()
+			out, _, err := nodes.Dump()
 			assert.NoError(t, err)
 			assert.Equal(t, tt.want, string(out))
 		})
@@ -266,10 +266,10 @@ nodes:
 `
 	parsed, err := Parse([]byte(input))
 	assert.NoError(t, err)
-	withDoc, err := parsed.Dump()
+	withDoc, _, err := parsed.Dump()
 	assert.NoError(t, err)
 	parsed.doc = nil
-	withoutDoc, err := parsed.Dump()
+	withoutDoc, _, err := parsed.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, string(withoutDoc), string(withDoc))
 }
@@ -333,7 +333,7 @@ func Test_SetEditCommentsDiscarded(t *testing.T) {
 	nodes, err := Parse([]byte("nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n"))
 	assert.NoError(t, err)
 	nodes.SetEditComments("nodes", []string{"n1"}, nil)
-	out, err := nodes.Dump()
+	out, _, err := nodes.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, "nodeprofiles: {}\nnodes:\n  # n1\n  n1: {}\n", string(out))
 }
@@ -346,7 +346,7 @@ func Test_SetEditCommentsDocumentComments(t *testing.T) {
 	assert.NoError(t, err)
 	nodes.Nodes = edited
 	nodes.SetEditComments("nodes", []string{"n1", "n2"}, editDoc)
-	out, err := nodes.Dump()
+	out, _, err := nodes.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, `nodeprofiles: {}
 nodes:
@@ -368,7 +368,7 @@ func Test_SetEditCommentsWithoutDocument(t *testing.T) {
 	assert.NoError(t, err)
 	nodes.Nodes["n1"] = edited.Nodes["n1"]
 	assert.NotPanics(t, func() { nodes.SetEditComments("nodes", nil, editDoc) })
-	out, err := nodes.Dump()
+	out, _, err := nodes.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, "nodeprofiles: {}\nnodes:\n  # n1 comment\n  n1:\n    comment: x\n", string(out))
 }
@@ -435,7 +435,7 @@ func Test_SetEditCommentsKeepsHeader(t *testing.T) {
 	assert.NoError(t, err)
 	nodes.Nodes["n1"] = edited["n1"]
 	nodes.SetEditComments("nodes", nil, editDoc)
-	out, err := nodes.Dump()
+	out, _, err := nodes.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, "# site notes\n\nnodeprofiles: {}\nnodes:\n  # n1 comment\n  n1:\n    comment: x\n", string(out))
 }

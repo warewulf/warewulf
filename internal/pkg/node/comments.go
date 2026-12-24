@@ -243,3 +243,9 @@ func joinYamlComments(comments ...string) string {
 	}
 	return strings.Join(kept, "\n\n")
 }
+
+// SetCommentSource sets the document whose comments Dump writes, such as a
+// legacy nodes.conf being upgraded.
+func (config *NodesYaml) SetCommentSource(doc *yaml.Node) {
+	config.doc = doc
+}

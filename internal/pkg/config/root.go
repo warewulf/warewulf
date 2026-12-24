@@ -251,14 +251,21 @@ func (conf *WarewulfYaml) Autodetected() bool {
 }
 
 // Dump returns warewulf.conf as YAML, keeping the comments from the
-// parsed document on the settings they were written on.
-func (config *WarewulfYaml) Dump() ([]byte, error) {
-	out, _, err := util.EncodeYamlWithComments(config, config.doc)
-	return out, err
+// parsed document on the settings they were written on. It also returns
+// the comments that it could not place, such as those on a setting that is
+// no longer set.
+func (config *WarewulfYaml) Dump() (out []byte, dropped []string, err error) {
+	return util.EncodeYamlWithComments(config, config.doc)
+}
+
+// SetCommentSource sets the document whose comments Dump writes, such as a
+// legacy warewulf.conf being upgraded.
+func (config *WarewulfYaml) SetCommentSource(doc *yaml.Node) {
+	config.doc = doc
 }
 
 func (config *WarewulfYaml) PersistToFile(configFile string) (err error) {
-	out, dumpErr := config.Dump()
+	out, _, dumpErr := config.Dump()
 	if dumpErr != nil {
 		wwlog.Error("%s", dumpErr)
 		return dumpErr

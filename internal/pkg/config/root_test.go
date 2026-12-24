@@ -289,7 +289,7 @@ api:
 			err := conf.Parse([]byte(tt.input), false)
 			assert.NoError(t, err)
 			removePaths(conf)
-			result, err := conf.Dump()
+			result, _, err := conf.Dump()
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.result, string(result))
 		})
@@ -490,7 +490,7 @@ func TestParseInterface(t *testing.T) {
 	assert.NoError(t, conf.Parse(input, true))
 	assert.Equal(t, "lo", conf.Interface)
 	assert.Equal(t, "lo", conf.Interface6)
-	dump, err := conf.Dump()
+	dump, _, err := conf.Dump()
 	assert.NoError(t, err)
 	assert.NotContains(t, string(dump), "interface")
 
@@ -568,7 +568,7 @@ dhcp:
   range start: 10.0.1.1
   range end: 10.0.1.255
 `), false))
-	out, err := conf.Dump()
+	out, _, err := conf.Dump()
 	assert.NoError(t, err)
 	for _, want := range []string{
 		"# Site warewulf.conf\n\nipaddr: 10.0.0.1 # head node\n",
@@ -582,7 +582,7 @@ dhcp:
 func TestDumpCommentsOnly(t *testing.T) {
 	conf := New()
 	assert.NoError(t, conf.Parse([]byte("# site notes\n# managed by ops\n"), false))
-	out, err := conf.Dump()
+	out, _, err := conf.Dump()
 	assert.NoError(t, err)
 	assert.Regexp(t, "^# site notes\n# managed by ops\n\n", string(out))
 }
@@ -592,10 +592,10 @@ func TestDumpWithoutCommentsUnchanged(t *testing.T) {
 	assert.NoError(t, err)
 	conf := New()
 	assert.NoError(t, conf.Parse(data, false))
-	withDoc, err := conf.Dump()
+	withDoc, _, err := conf.Dump()
 	assert.NoError(t, err)
 	conf.doc = nil
-	withoutDoc, err := conf.Dump()
+	withoutDoc, _, err := conf.Dump()
 	assert.NoError(t, err)
 	assert.Equal(t, string(withoutDoc), string(withDoc))
 }

@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
@@ -18,8 +19,17 @@ const legacyHostOverlay = "host"
 
 func ParseConfig(data []byte) (warewulfYaml *WarewulfYaml, err error) {
 	warewulfYaml = new(WarewulfYaml)
-	if err = yaml.Unmarshal(data, warewulfYaml); err != nil {
+	doc, err := util.ParseYamlDocument(data)
+	if err != nil {
 		return warewulfYaml, err
+	}
+	if doc != nil {
+		if len(doc.Content) > 0 {
+			if err = doc.Decode(warewulfYaml); err != nil {
+				return warewulfYaml, err
+			}
+		}
+		warewulfYaml.doc = doc
 	}
 	return warewulfYaml, nil
 }
@@ -45,6 +55,10 @@ type WarewulfYaml struct {
 	MountsContainer []*MountEntry `yaml:"container mounts"`
 	Paths           *BuildConfig  `yaml:"paths"`
 	WWClient        *WWClientConf `yaml:"wwclient"`
+
+	// doc is the legacy document, whose comments the upgraded
+	// warewulf.conf keeps.
+	doc *yaml.Node
 }
 
 // Upgrade converts a legacy warewulf.conf to the current format.
@@ -144,6 +158,9 @@ func (legacy *WarewulfYaml) Upgrade(retainLegacyHostOverlay bool) (upgraded *con
 		if upgraded.Paths.Datadir == "" {
 			upgraded.Paths.Datadir = legacy.Warewulf.DataStore
 		}
+	}
+	if legacy.doc != nil {
+		upgraded.SetCommentSource(legacy.doc)
 	}
 	return upgraded
 }

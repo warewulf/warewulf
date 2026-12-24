@@ -10,6 +10,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/upgrade"
 	"github.com/warewulf/warewulf/internal/pkg/util"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 var (
@@ -76,11 +77,14 @@ func UpgradeNodesConf(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	upgraded := legacy.Upgrade(addDefaults, replaceOverlays, warewulfConf)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	if err != nil {
+		return err
+	}
+	for _, comment := range dropped {
+		wwlog.Warn("comment not carried over: %s", comment)
+	}
 	if outputPath == "-" {
-		upgradedYaml, err := upgraded.Dump()
-		if err != nil {
-			return err
-		}
 		fmt.Print(string(upgradedYaml))
 		return nil
 	} else {
