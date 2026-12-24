@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -173,8 +174,12 @@ func (kernel *Kernel) Release() string {
 	return ""
 }
 
+// debugVariant matches the variant suffix of a debug kernel: "+debug", or a
+// combined variant such as "+64k-debug", "+rt-debug", or "+rt-64k-debug".
+var debugVariant = regexp.MustCompile(`\+(\w+-)*debug`)
+
 func (kernel *Kernel) IsDebug() bool {
-	return strings.Contains(kernel.Path, "+debug")
+	return debugVariant.MatchString(kernel.Path)
 }
 
 func (kernel *Kernel) IsRescue() bool {

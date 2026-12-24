@@ -277,6 +277,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   version. #2225
 - Of several kernels with the same version, the default kernel is now always
   the first found, as listed by `wwctl image kernels`. #2460
+- Kernels with a combined debug variant, such as `+64k-debug`, `+rt-debug`, or
+  `+rt-64k-debug`, are recognized as debug kernels, so they are no longer
+  selected by default. #2460
 
 ## v4.7.3, 2026-12-22
 

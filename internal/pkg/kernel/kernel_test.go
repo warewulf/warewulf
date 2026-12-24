@@ -78,6 +78,14 @@ func Test_FindKernel(t *testing.T) {
 			version: "5.14.0-427.31.1",
 			path:    "/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64",
 		},
+		"ignore combined debug variants": {
+			files: []string{
+				"/boot/vmlinuz-5.14.0-503.15.1.el9_5.x86_64",
+				"/boot/vmlinuz-5.14.0-570.12.1.el9_6.x86_64+rt-debug",
+			},
+			version: "5.14.0-503.15.1",
+			path:    "/boot/vmlinuz-5.14.0-503.15.1.el9_5.x86_64",
+		},
 		"same version, first found": {
 			files: []string{
 				"/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+64k",
@@ -278,6 +286,36 @@ func Test_IsDebugOrRescue(t *testing.T) {
 		"debug": {
 			path:   "/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+debug",
 			debug:  true,
+			rescue: false,
+		},
+		"64k debug": {
+			path:   "/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+64k-debug",
+			debug:  true,
+			rescue: false,
+		},
+		"rt debug": {
+			path:   "/lib/modules/5.14.0-570.12.1.el9_6.x86_64+rt-debug/vmlinuz",
+			debug:  true,
+			rescue: false,
+		},
+		"rt 64k debug": {
+			path:   "/boot/vmlinuz-6.12.0-55.9.1.el10_0.aarch64+rt-64k-debug",
+			debug:  true,
+			rescue: false,
+		},
+		"rt 64k": {
+			path:   "/boot/vmlinuz-6.12.0-55.9.1.el10_0.aarch64+rt-64k",
+			debug:  false,
+			rescue: false,
+		},
+		"64k": {
+			path:   "/boot/vmlinuz-5.14.0-427.31.1.el9_4.aarch64+64k",
+			debug:  false,
+			rescue: false,
+		},
+		"rt": {
+			path:   "/lib/modules/5.14.0-570.12.1.el9_6.x86_64+rt/vmlinuz",
+			debug:  false,
 			rescue: false,
 		},
 		"rescue": {

@@ -25,7 +25,8 @@ Kernel Version
 ==============
 
 If an image includes multiple kernels, Warewulf uses the one with the highest
-version by default, ignoring debug and rescue kernels. Several kernels may
+version by default, ignoring rescue kernels and debug kernels (such as
+``+debug``, ``+64k-debug``, or ``+rt-debug``). Several kernels may
 share that version: for example, a respin or rebuild of the same kernel, or a
 variant such as ``+64k`` or ``+rt``. Warewulf then uses the first one found,
 in the order that ``wwctl image kernels`` lists them.
