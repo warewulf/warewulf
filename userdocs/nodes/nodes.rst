@@ -14,6 +14,17 @@ supported; but it is often better to manage it using the ``wwctl`` command.
    Warewulf v4.6.0, the ``wwctl upgrade nodes`` command can be used to update a
    ``nodes.conf`` from a previous Warewulf v4 version.
 
+Comments in ``nodes.conf`` are kept when ``wwctl`` writes the file. A comment
+stays with the node, profile, or field it is written above or beside, and is
+removed along with a deleted node or profile.
+
+.. code-block:: yaml
+
+   nodes:
+     # Replaced motherboard 2026-12-01
+     n1:
+       comment: compute node # rack 4
+
 .. warning::
    
    When ``nodes.conf`` is edited directly, ``warewulfd`` must be restarted to reflect the changes.
@@ -97,7 +108,15 @@ When assigning an image with ``--image``, the image must already exist in
 Warewulf. A missing image causes the command to exit before saving changes.
 
 You can also edit nodes as YAML data in an interactive editor using ``wwctl node
-edit``.
+edit`` (or profiles with ``wwctl profile edit``). The editor shows the comments
+from ``nodes.conf`` for the nodes being edited, and comments added, changed, or
+removed there are saved. Before saving, ``wwctl`` says how many nodes would lose
+all of their comments.
+
+If none of the nodes being edited has a comment, the file instead starts with a
+``# DISCARD COMMENTS`` line and a commented-out template of the node fields.
+Comments in the editor are then not saved unless that line is deleted, along
+with any other comment that shouldn't be saved, such as the template.
 
 List values
 -----------

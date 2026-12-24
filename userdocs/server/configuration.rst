@@ -11,6 +11,9 @@ used to configure the Warewulf server itself and its external services.
 An initial ``warewulf.conf`` is packaged with Warewulf. Each section is covered
 in detail below.
 
+Comments in ``warewulf.conf`` are kept when ``wwctl configure`` writes the file.
+A comment stays with the setting it is written above or beside.
+
 Once Warewulf has been installed and configured:
 
 * run ``wwctl configure --all`` to reconfigure external services

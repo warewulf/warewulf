@@ -2,16 +2,13 @@ package edit
 
 import (
 	"fmt"
-	"io"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-	"gopkg.in/yaml.v3"
 )
 
 // confirm asks the user a yes-or-no question. Tests replace it.
@@ -51,13 +48,6 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		}
 	}()
 
-	if !NoHeader {
-		yamlTemplate := node.ConfToYaml(node.Profile{}, nil)
-		if _, err := tempFile.WriteString("#profilename:\n#  " + strings.Join(yamlTemplate, "\n#  ") + "\n"); err != nil {
-			return err
-		}
-	}
-
 	origProfiles := make(map[string]*node.Profile)
 	for _, profileID := range args {
 		if n, ok := registry.NodeProfiles[profileID]; ok {
@@ -65,13 +55,30 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if origYaml, err := util.EncodeYaml(origProfiles); err != nil {
+	origYaml, hasComments, err := registry.EditYaml("nodeprofiles", origProfiles)
+	if err != nil {
 		return err
-	} else if _, err := tempFile.Write(origYaml); err != nil {
+	}
+	// Without comments to keep, comments are discarded unless the user
+	// deletes the discard-comments line, and the field template is shown.
+	if !hasComments {
+		var template []string
+		if !NoHeader {
+			template = node.ConfToYaml(node.Profile{}, nil)
+		}
+		if _, err := tempFile.WriteString(node.EditHeader("profilename", template)); err != nil {
+			return err
+		}
+	}
+	if _, err := tempFile.Write(origYaml); err != nil {
 		return err
 	}
 
-	sum1, sumErr := util.HashFile(tempFile)
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("could not close temp file: %w", err)
+	}
+
+	sum1, sumErr := util.HashFilePath(tempFile.Name())
 	if sumErr != nil {
 		return sumErr
 	}
@@ -82,7 +89,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("editor process exited with non-zero code: %w", err)
 		}
 
-		sum2, sumErr := util.HashFile(tempFile)
+		sum2, sumErr := util.HashFilePath(tempFile.Name())
 		if sumErr != nil {
 			return sumErr
 		}
@@ -91,12 +98,13 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		if sum1 != sum2 {
 			wwlog.Debug("modified")
 
-			editYaml, err := io.ReadAll(tempFile)
+			editYaml, err := os.ReadFile(tempFile.Name())
 			if err != nil {
 				return err
 			}
 			editProfiles := make(map[string]*node.Profile)
-			if err := yaml.Unmarshal(editYaml, &editProfiles); err != nil {
+			editDoc, err := node.DecodeEditYaml(editYaml, &editProfiles)
+			if err != nil {
 				wwlog.Error("%v\n", err)
 				if confirm("Parse error: retry") {
 					continue
@@ -127,7 +135,16 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 				}
 			}
 
-			if confirm(fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d profiles", added, deleted, updated)) {
+			ids := make([]string, 0, len(origProfiles))
+			for id := range origProfiles {
+				ids = append(ids, id)
+			}
+			prompt := fmt.Sprintf("Are you sure you want to add %d, delete %d, and update %d profiles", added, deleted, updated)
+			if removed := registry.CommentsRemoved("nodeprofiles", ids, editDoc); removed > 0 {
+				prompt += fmt.Sprintf(", removing all comments from %d profiles", removed)
+			}
+			if confirm(prompt) {
+				registry.SetEditComments("nodeprofiles", ids, editDoc)
 				if err := registry.Persist(); err != nil {
 					keepTempFile = true
 					return fmt.Errorf("unable to save profile changes (edits kept in %s): %w", tempFile.Name(), err)

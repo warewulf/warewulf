@@ -178,6 +178,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   HTTP for the runtime overlay if the system overlay has no server certificate.
   It skips the runtime overlay with a warning, as `wwclient` does.
   GHSA-jv3w-32mw-2mcp
+- Comments in `nodes.conf` are now preserved when `wwctl` adds, deletes, or
+  changes nodes and profiles. `wwctl node edit` and `wwctl profile edit` show
+  these comments and save changes to them, and say before saving when a node
+  or profile would lose all of its comments. #2179
+- Comments in `warewulf.conf` are now preserved when `wwctl configure` writes
+  it, and `wwctl upgrade nodes` and `wwctl upgrade config` carry comments over,
+  warning about any whose setting was renamed or removed. #2179
 
 ### Fixed
 
@@ -240,6 +247,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- `wwctl node edit` and `wwctl profile edit` no longer ignore changes made
+  by an editor that replaces the file rather than rewriting it, such as
+  `sed -i`. #2465
 
 ### Dependencies
 
@@ -260,6 +270,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/coreos/go-systemd/v22 from 22.7.0 to 22.8.0 #2463
 - Bump github.com/google/go-attestation from 0.6.2 to 0.6.4 #2462
 - Bump github.com/apptainer/sif/v2 from 2.25.0 to 2.26.0 #2461
+- Replace gopkg.in/yaml.v3 with go.yaml.in/yaml/v4 v4.0.0. #2179
 
 ## v4.7.3, 2026-12-22
 

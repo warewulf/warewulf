@@ -7,7 +7,6 @@
 package config
 
 import (
-	"bytes"
 	"fmt"
 	"net"
 	"os"
@@ -15,8 +14,9 @@ import (
 	"strconv"
 
 	"github.com/creasty/defaults"
+	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 var cachedConf WarewulfYaml
@@ -47,6 +47,10 @@ type WarewulfYaml struct {
 
 	warewulfconf string
 	autodetected bool
+
+	// doc is the document as parsed by Parse. Dump writes its comments
+	// back. It is nil when there is no parsed document.
+	doc *yaml.Node
 }
 
 // New caches and returns a new [WarewulfYaml] initialized with empty
@@ -100,8 +104,17 @@ func (conf *WarewulfYaml) Parse(data []byte, autodetect bool) error {
 		defIpxe[k] = v
 		delete(conf.TFTP.IpxeBinaries, k)
 	}
-	if err := yaml.Unmarshal(data, &conf); err != nil {
+	doc, err := util.ParseYamlDocument(data)
+	if err != nil {
 		return err
+	}
+	if doc != nil {
+		if len(doc.Content) > 0 {
+			if err := doc.Decode(&conf); err != nil {
+				return err
+			}
+		}
+		conf.doc = doc
 	}
 	if len(conf.TFTP.IpxeBinaries) == 0 {
 		conf.TFTP.IpxeBinaries = defIpxe
@@ -237,16 +250,22 @@ func (conf *WarewulfYaml) Autodetected() bool {
 	return conf.autodetected
 }
 
-func (config *WarewulfYaml) Dump() ([]byte, error) {
-	var buf bytes.Buffer
-	yamlEncoder := yaml.NewEncoder(&buf)
-	yamlEncoder.SetIndent(2)
-	err := yamlEncoder.Encode(config)
-	return buf.Bytes(), err
+// Dump returns warewulf.conf as YAML, keeping the comments from the
+// parsed document on the settings they were written on. It also returns
+// the comments that it could not place, such as those on a setting that is
+// no longer set.
+func (config *WarewulfYaml) Dump() (out []byte, dropped []string, err error) {
+	return util.EncodeYamlWithComments(config, config.doc)
+}
+
+// SetCommentSource sets the document whose comments Dump writes, such as a
+// legacy warewulf.conf being upgraded.
+func (config *WarewulfYaml) SetCommentSource(doc *yaml.Node) {
+	config.doc = doc
 }
 
 func (config *WarewulfYaml) PersistToFile(configFile string) (err error) {
-	out, dumpErr := config.Dump()
+	out, _, dumpErr := config.Dump()
 	if dumpErr != nil {
 		wwlog.Error("%s", dumpErr)
 		return dumpErr

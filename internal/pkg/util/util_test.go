@@ -93,3 +93,34 @@ func Test_FindFilterFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestEncodeYamlLongLine(t *testing.T) {
+	long := "this value is deliberately much longer than eighty columns so that a wrapping encoder would split it across lines"
+	type inner struct {
+		Args []string          `yaml:"args"`
+		Tags map[string]string `yaml:"tags"`
+	}
+	v := struct {
+		Comment string  `yaml:"comment"`
+		Inner   inner   `yaml:"inner"`
+		Maps    []inner `yaml:"maps"`
+	}{
+		Comment: long,
+		Inner:   inner{Args: []string{"a", long}, Tags: map[string]string{"k": long}},
+		Maps:    []inner{{Args: []string{"x"}}},
+	}
+	out, err := util.EncodeYaml(v)
+	assert.NoError(t, err)
+	assert.Equal(t, `comment: `+long+`
+inner:
+  args:
+    - a
+    - `+long+`
+  tags:
+    k: `+long+`
+maps:
+  - args:
+      - x
+    tags: {}
+`, string(out))
+}

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/warewulf/warewulf/internal/pkg/kernel"
 	"github.com/warewulf/warewulf/internal/pkg/node"
@@ -41,8 +41,17 @@ var genericSplitOverlays = []string{
 
 func ParseNodes(data []byte) (nodesYaml *NodesYaml, err error) {
 	nodesYaml = new(NodesYaml)
-	if err = yaml.Unmarshal(data, nodesYaml); err != nil {
+	doc, err := util.ParseYamlDocument(data)
+	if err != nil {
 		return nodesYaml, err
+	}
+	if doc != nil {
+		if len(doc.Content) > 0 {
+			if err = doc.Decode(nodesYaml); err != nil {
+				return nodesYaml, err
+			}
+		}
+		nodesYaml.doc = doc
 	}
 	return nodesYaml, nil
 }
@@ -51,6 +60,10 @@ type NodesYaml struct {
 	WWInternal   string `yaml:"WW_INTERNAL"`
 	NodeProfiles map[string]*Profile
 	Nodes        map[string]*Node
+
+	// doc is the legacy document, whose comments the upgraded nodes.conf
+	// keeps.
+	doc *yaml.Node
 }
 
 func (legacy *NodesYaml) Upgrade(addDefaults bool, replaceOverlays bool, warewulfconf *WarewulfYaml) (upgraded *node.NodesYaml) {
@@ -168,6 +181,9 @@ func (legacy *NodesYaml) Upgrade(addDefaults bool, replaceOverlays bool, warewul
 		if defaultProfile.Ipmi.Template == "" {
 			defaultProfile.Ipmi.Template = "ipmitool.tmpl"
 		}
+	}
+	if legacy.doc != nil {
+		upgraded.SetCommentSource(legacy.doc)
 	}
 	return upgraded
 }

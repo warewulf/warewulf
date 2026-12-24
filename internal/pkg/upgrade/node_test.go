@@ -1207,7 +1207,7 @@ func Test_UpgradeNodesYaml(t *testing.T) {
 			legacy, err := ParseNodes([]byte(tt.legacyYaml))
 			assert.NoError(t, err)
 			upgraded := legacy.Upgrade(tt.addDefaults, tt.replaceOverlays, conf)
-			upgradedYaml, err := upgraded.Dump()
+			upgradedYaml, _, err := upgraded.Dump()
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.upgradedYaml, string(upgradedYaml))
 		})
@@ -1352,7 +1352,7 @@ nodes:
 	}()
 
 	upgraded := legacy.Upgrade(false, false, conf)
-	upgradedYaml, err := upgraded.Dump()
+	upgradedYaml, _, err := upgraded.Dump()
 	assert.NoError(t, err)
 	assert.YAMLEq(t, `
 nodeprofiles:
@@ -1377,4 +1377,98 @@ nodes:
 
 	_, err = node.Parse(upgradedYaml)
 	assert.NoError(t, err, "the upgraded configuration loads")
+}
+
+func Test_UpgradeNodesYamlComments(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf, err := ParseConfig([]byte(""))
+	assert.NoError(t, err)
+	legacy, err := ParseNodes([]byte(`# Site nodes
+
+WW_INTERNAL: 45 # legacy format
+nodeprofiles:
+  # default profile
+  default:
+    comment: base profile # profile comment
+nodes:
+  # first node
+  n1:
+    profiles:
+    - default
+    # legacy image name
+    container name: rockylinux-9
+`))
+	assert.NoError(t, err)
+
+	upgraded := legacy.Upgrade(false, false, conf)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, `# Site nodes
+
+nodeprofiles:
+  # default profile
+  default:
+    comment: base profile # profile comment
+nodes:
+  # first node
+  n1:
+    profiles:
+      - default
+    image name: rockylinux-9
+`, string(upgradedYaml))
+	assert.Equal(t, []string{"WW_INTERNAL: # legacy format", "nodes.n1.container name: # legacy image name"}, dropped)
+}
+
+func Test_UpgradeNodesYamlWithoutCommentsDropsNothing(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf, err := ParseConfig([]byte(""))
+	assert.NoError(t, err)
+	legacy, err := ParseNodes([]byte(`WW_INTERNAL: 45
+nodes:
+  n1:
+    container name: rockylinux-9
+`))
+	assert.NoError(t, err)
+
+	upgraded := legacy.Upgrade(false, false, conf)
+	_, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Empty(t, dropped)
+}
+
+func Test_UpgradeNodesYamlHeader(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	conf, err := ParseConfig([]byte(""))
+	assert.NoError(t, err)
+	legacy, err := ParseNodes([]byte(`# Cluster foo nodes
+WW_INTERNAL: 43
+nodes:
+  n1: {}
+`))
+	assert.NoError(t, err)
+
+	upgraded := legacy.Upgrade(false, false, conf)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, "# Cluster foo nodes\n\nnodeprofiles: {}\nnodes:\n  n1: {}\n", string(upgradedYaml))
+	assert.Empty(t, dropped)
+}
+
+func Test_UpgradeNodesYamlCommentsOnly(t *testing.T) {
+	conf, err := ParseConfig([]byte("# site notes\n"))
+	assert.NoError(t, err)
+	legacy, err := ParseNodes([]byte("# site nodes\n# managed by ops\n"))
+	assert.NoError(t, err)
+	upgraded := legacy.Upgrade(false, false, conf)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, "# site nodes\n# managed by ops\n\nnodeprofiles: {}\nnodes: {}\n", string(upgradedYaml))
+	assert.Empty(t, dropped)
+	upgradedConf, dropped, err := conf.Upgrade(false).Dump()
+	assert.NoError(t, err)
+	assert.Regexp(t, "^# site notes\n\n", string(upgradedConf))
+	assert.Empty(t, dropped)
 }

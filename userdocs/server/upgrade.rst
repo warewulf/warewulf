@@ -21,6 +21,11 @@ Both upgrade commands support specifying ``--output-path=-`` to print the
 upgraded configuration file to standard out for inspection before replacing the
 configuration files.
 
+Comments in the configuration files are carried over to the upgraded files. A
+comment on a setting that the upgrade renames or removes can't be placed, so
+the upgrade prints a warning with the comment's text instead, and the comment
+remains in the ``<name>-old`` backup.
+
 Two-stage boot images
 =====================
 

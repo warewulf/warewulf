@@ -1306,9 +1306,52 @@ func Test_UpgradeConfig(t *testing.T) {
 			legacy, err := ParseConfig([]byte(tt.legacyYaml))
 			assert.NoError(t, err)
 			upgraded := legacy.Upgrade(tt.retainLegacyHostOverlay)
-			upgradedYaml, err := upgraded.Dump()
+			upgradedYaml, _, err := upgraded.Dump()
 			assert.NoError(t, err)
 			assert.Equal(t, strings.TrimSpace(tt.upgradedYaml), strings.TrimSpace(string(upgradedYaml)))
 		})
 	}
+}
+
+func Test_UpgradeConfigComments(t *testing.T) {
+	legacy, err := ParseConfig([]byte(`# Site warewulf.conf
+
+ipaddr: 10.0.0.1 # head node
+warewulf:
+  # serve over TLS
+  tls: true
+  # restrict file routes
+  secure files: true
+`))
+	assert.NoError(t, err)
+
+	upgraded := legacy.Upgrade(false)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Contains(t, string(upgradedYaml), "# Site warewulf.conf\n\nipaddr: 10.0.0.1 # head node\n")
+	assert.Contains(t, string(upgradedYaml), "  # serve over TLS\n  tls: true\n")
+	assert.Equal(t, []string{"warewulf.secure files: # restrict file routes"}, dropped)
+}
+
+func Test_UpgradeConfigNFSComments(t *testing.T) {
+	legacy, err := ParseConfig([]byte(`nfs:
+  exports:
+    - /home
+  export paths:
+    # scratch, rw
+    - path: /scratch
+      export options: rw
+`))
+	assert.NoError(t, err)
+
+	upgraded := legacy.Upgrade(false)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	assert.NoError(t, err)
+	assert.Contains(t, string(upgradedYaml), `  export paths:
+    - path: /home
+    # scratch, rw
+    - path: /scratch
+      export options: rw
+`)
+	assert.Empty(t, dropped)
 }
