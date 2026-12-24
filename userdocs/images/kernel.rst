@@ -24,8 +24,17 @@ image kernels`` command.
 Kernel Version
 ==============
 
-If an image includes multiple kernels, the desired kernel may be selected by
-specifying the desired version or an explicit path.
+If an image includes multiple kernels, Warewulf uses the one with the highest
+version by default, ignoring debug and rescue kernels. Several kernels may
+share that version: for example, a respin or rebuild of the same kernel, or a
+variant such as ``+64k`` or ``+rt``. Warewulf then uses the first one found,
+in the order that ``wwctl image kernels`` lists them.
+
+The desired kernel may instead be selected by specifying a version or an
+explicit path. A version selects the newest non-debug kernel with that version
+prefix, matching whole parts of the version: ``5.14.0-427.3`` selects
+``5.14.0-427.3.1`` but not ``5.14.0-427.31.1``. To select one of several
+kernels with the same version, specify its path.
 
 .. code-block:: console
 

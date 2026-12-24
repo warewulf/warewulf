@@ -29,3 +29,33 @@ func TestParseVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestHasVersionPrefix(t *testing.T) {
+	tests := []struct {
+		version string
+		prefix  string
+		match   bool
+	}{
+		{"5.14.0-427.3.1", "5.14.0-427.3.1", true},
+		{"5.14.0-427.3.1", "5.14.0-427.3", true},
+		{"5.14.0-427.31.1", "5.14.0-427.3", false},
+		{"5.14.0-427.31.1", "5.14.0-427", true},
+		{"5.14.0-427.31.1", "5.14.0-42", false},
+		{"5.14.0-427.31.1", "5.14.0", true},
+		{"5.14.0-427.31.1", "5.14.0-", true},
+		{"5.14.0-427.31.1", "5.14.0-427.", true},
+		{"5.14.0-427.31.1", "5.1", false},
+		{"5.14.0-427.31.1", "5", true},
+		{"5.14.0-427.31.1", "", true},
+		{"5.14.0-427.3.10", "5.14.0-427.3.1", false},
+		{"5.14.0", "5.14.0-427", false},
+		{"", "5.14.0", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.version+" "+tt.prefix, func(t *testing.T) {
+			if got := HasVersionPrefix(tt.version, tt.prefix); got != tt.match {
+				t.Errorf("HasVersionPrefix(%q, %q) = %v, want %v", tt.version, tt.prefix, got, tt.match)
+			}
+		})
+	}
+}

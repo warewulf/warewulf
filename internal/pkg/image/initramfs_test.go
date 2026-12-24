@@ -132,6 +132,11 @@ func TestFindInitramfs(t *testing.T) {
 			ver:     "6.12.0-211.34.1",
 			path:    "",
 		},
+		"version only, whole parts": {
+			initramfs: []string{"/boot/initramfs-5.14.0-427.3.10.el9_4.x86_64.img"},
+			ver:       "5.14.0-427.3.1",
+			path:      "",
+		},
 		"version only, any variant": {
 			initramfs: []string{"/boot/initramfs-6.12.0-211.34.1.el10_2.x86_64+debug.img"},
 			ver:       "6.12.0-211.34.1",

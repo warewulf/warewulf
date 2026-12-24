@@ -43,13 +43,21 @@ func (k collection) Swap(i, j int) {
 }
 
 func (k collection) Sort() {
-	sort.Sort(k)
+	sort.Stable(k)
 }
 
-func (k collection) Default() *Kernel {
+// newestFirst returns a copy of the collection, highest version first.
+// Kernels with the same version keep their search path order.
+func (k collection) newestFirst() collection {
 	nk := append(collection{}, k...)
-	sort.Sort(sort.Reverse(nk))
-	for _, kernel := range nk {
+	sort.Stable(sort.Reverse(nk))
+	return nk
+}
+
+// Default returns the non-debug, non-rescue kernel with the highest version.
+// Of several kernels with that version, it returns the first found.
+func (k collection) Default() *Kernel {
+	for _, kernel := range k.newestFirst() {
 		if !kernel.IsDebug() && !kernel.IsRescue() {
 			return kernel
 		}
@@ -57,11 +65,13 @@ func (k collection) Default() *Kernel {
 	return nil
 }
 
+// Version returns the non-debug, non-rescue kernel with the highest version
+// that has version as a prefix.
 func (k collection) Version(version string) *Kernel {
-	for _, kernel := range k {
+	for _, kernel := range k.newestFirst() {
 		if kernel.IsDebug() || kernel.IsRescue() {
 			continue
-		} else if strings.HasPrefix(kernel.Version(), version) {
+		} else if util.HasVersionPrefix(kernel.Version(), version) {
 			return kernel
 		}
 	}

@@ -2,7 +2,6 @@ package image
 
 import (
 	"path/filepath"
-	"strings"
 
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
@@ -33,6 +32,8 @@ func (initrd *Initramfs) FullPath() string {
 	return filepath.Join(root, initrd.Path)
 }
 
+// FindInitramfsFromPattern returns the first initramfs matching pattern whose
+// version begins with version (see util.HasVersionPrefix).
 func FindInitramfsFromPattern(imageName string, version string, pattern string) (initramfs *Initramfs) {
 	wwlog.Debug("FindInitramfsFromPattern(%v, %v, %v)", imageName, version, pattern)
 	root := RootFsDir(imageName)
@@ -47,7 +48,7 @@ func FindInitramfsFromPattern(imageName string, version string, pattern string) 
 			continue
 		} else {
 			initramfs := &Initramfs{Path: filepath.Join("/", path), imageName: imageName}
-			if strings.HasPrefix(initramfs.Version(), version) {
+			if util.HasVersionPrefix(initramfs.Version(), version) {
 				return initramfs
 			}
 		}
