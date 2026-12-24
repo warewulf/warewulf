@@ -57,3 +57,66 @@ nodes:
 		})
 	}
 }
+
+// A regular kernel must be served its own initramfs, not the initramfs of a
+// variant (+debug) kernel of the same version. (#2225)
+func Test_HandleInitramfs_variant(t *testing.T) {
+	const root = "/var/lib/warewulf/chroots/rocky/rootfs"
+	const release = "6.12.0-211.34.1.el10_2.x86_64"
+	tests := map[string]struct {
+		kernel string
+		body   string
+	}{
+		"default kernel": {
+			kernel: "",
+			body:   "regular",
+		},
+		"debug kernel by path": {
+			kernel: "/lib/modules/" + release + "+debug/vmlinuz",
+			body:   "debug",
+		},
+		"debug kernel by path outside the search paths": {
+			kernel: "/usr/lib/modules/" + release + "+debug/vmlinuz",
+			body:   "debug",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+
+			env.WriteFile("/etc/warewulf/nodes.conf", `nodeprofiles:
+  default:
+    image name: rocky
+nodes:
+  n1:
+    kernel:
+      version: "`+tt.kernel+`"
+    network devices:
+      default:
+        hwaddr: 00:00:00:ff:ff:ff
+    profiles:
+    - default`)
+
+			env.CreateFile(root + "/lib/modules/" + release + "/vmlinuz")
+			env.CreateFile(root + "/lib/modules/" + release + "+debug/vmlinuz")
+			env.CreateFile(root + "/usr/lib/modules/" + release + "+debug/vmlinuz")
+			env.WriteFile(root+"/boot/initramfs-"+release+".img", "regular")
+			env.WriteFile(root+"/boot/initramfs-"+release+"+debug.img", "debug")
+
+			assert.NoError(t, LoadNodeDB())
+			conf := warewulfconf.Get()
+			conf.Warewulf.SecureP = warewulfconf.NewSecureRoutes()
+
+			req := httptest.NewRequest(http.MethodGet, "/initramfs/00:00:00:ff:ff:ff", nil)
+			req.RemoteAddr = "10.10.10.10:9873"
+			w := httptest.NewRecorder()
+			HandleInitramfs(w, req)
+			res := w.Result()
+			defer func() { _ = res.Body.Close() }()
+
+			assert.Equal(t, http.StatusOK, res.StatusCode)
+			assert.Equal(t, tt.body, w.Body.String())
+		})
+	}
+}

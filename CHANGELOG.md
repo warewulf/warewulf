@@ -261,6 +261,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bump github.com/google/go-attestation from 0.6.2 to 0.6.4 #2462
 - Bump github.com/apptainer/sif/v2 from 2.25.0 to 2.26.0 #2461
 
+## v4.7.4, unreleased
+
+### Changed
+
+- `--kernelversion` with a version selects the newest kernel with that version
+  prefix, rather than the first one found, and matches whole parts of the
+  version: `5.14.0-427.3` matches `5.14.0-427.3.1` but not `5.14.0-427.31.1`.
+  #2460
+
+### Fixed
+
+- warewulfd serves the initramfs named for the kernel's exact release, so a
+  regular kernel is no longer paired with a `+debug` initramfs of the same
+  version. #2225
+- Of several kernels with the same version, the default kernel is now always
+  the first found, as listed by `wwctl image kernels`. #2460
+- Kernels with a combined debug variant, such as `+64k-debug`, `+rt-debug`, or
+  `+rt-64k-debug`, are recognized as debug kernels, so they are no longer
+  selected by default. #2460
+
 ## v4.7.3, 2026-12-22
 
 ### Added

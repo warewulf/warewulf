@@ -21,11 +21,12 @@ func HandleInitramfs(w http.ResponseWriter, req *http.Request) {
 		wwlog.Error("%s (unknown/unconfigured node)", ctx.rinfo.hwaddr)
 	} else {
 		if kernel_ := kernel.FromNode(&ctx.remoteNode); kernel_ != nil {
-			if kver := kernel_.Version(); kver != "" {
-				if initramfs := image.FindInitramfs(ctx.remoteNode.ImageName, kver); initramfs != nil {
+			release, kver := kernel_.Release(), kernel_.Version()
+			if release != "" || kver != "" {
+				if initramfs := image.FindInitramfs(ctx.remoteNode.ImageName, release, kver); initramfs != nil {
 					stageFile = initramfs.FullPath()
 				} else {
-					wwlog.Error("No initramfs found for kernel %s in image %s", kver, ctx.remoteNode.ImageName)
+					wwlog.Error("No initramfs found for kernel %s in image %s", kernel_.Path, ctx.remoteNode.ImageName)
 				}
 			} else {
 				wwlog.Error("No initramfs found: unable to determine kernel version for node %s", ctx.remoteNode.Id())

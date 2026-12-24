@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -21,6 +22,8 @@ var (
 		"/lib/modules/*/vmlinuz",
 		"/lib/modules/*/vmlinuz.gz",
 	}
+
+	compressionSuffixes = []string{".gz", ".xz", ".zst", ".bz2"}
 )
 
 type collection []*Kernel
@@ -41,13 +44,21 @@ func (k collection) Swap(i, j int) {
 }
 
 func (k collection) Sort() {
-	sort.Sort(k)
+	sort.Stable(k)
 }
 
-func (k collection) Default() *Kernel {
+// newestFirst returns a copy of the collection, highest version first.
+// Kernels with the same version keep their search path order.
+func (k collection) newestFirst() collection {
 	nk := append(collection{}, k...)
-	sort.Sort(sort.Reverse(nk))
-	for _, kernel := range nk {
+	sort.Stable(sort.Reverse(nk))
+	return nk
+}
+
+// Default returns the non-debug, non-rescue kernel with the highest version.
+// Of several kernels with that version, it returns the first found.
+func (k collection) Default() *Kernel {
+	for _, kernel := range k.newestFirst() {
 		if !kernel.IsDebug() && !kernel.IsRescue() {
 			return kernel
 		}
@@ -55,11 +66,13 @@ func (k collection) Default() *Kernel {
 	return nil
 }
 
+// Version returns the non-debug, non-rescue kernel with the highest version
+// that has version as a prefix.
 func (k collection) Version(version string) *Kernel {
-	for _, kernel := range k {
+	for _, kernel := range k.newestFirst() {
 		if kernel.IsDebug() || kernel.IsRescue() {
 			continue
-		} else if strings.HasPrefix(kernel.Version(), version) {
+		} else if util.HasVersionPrefix(kernel.Version(), version) {
 			return kernel
 		}
 	}
@@ -139,8 +152,34 @@ func (kernel *Kernel) Version() string {
 	}
 }
 
+// Release returns the kernel release (as reported by "uname -r"), taken
+// verbatim from the kernel's path: the directory name for
+// <...>/modules/<release>/vmlinuz, or the file name suffix for
+// <...>/vmlinuz-<release> and <...>/Image-<release>. It returns "" if the
+// path does not name a release.
+func (kernel *Kernel) Release() string {
+	dir, file := filepath.Split(kernel.Path)
+	dir = filepath.Clean(dir)
+	if strings.HasPrefix(file, "vmlinuz") && filepath.Base(filepath.Dir(dir)) == "modules" {
+		return filepath.Base(dir)
+	}
+	for _, prefix := range []string{"vmlinuz-", "Image-"} {
+		if release, ok := strings.CutPrefix(file, prefix); ok {
+			for _, suffix := range compressionSuffixes {
+				release = strings.TrimSuffix(release, suffix)
+			}
+			return release
+		}
+	}
+	return ""
+}
+
+// debugVariant matches the variant suffix of a debug kernel: "+debug", or a
+// combined variant such as "+64k-debug", "+rt-debug", or "+rt-64k-debug".
+var debugVariant = regexp.MustCompile(`\+(\w+-)*debug`)
+
 func (kernel *Kernel) IsDebug() bool {
-	return strings.Contains(kernel.Path, "+debug")
+	return debugVariant.MatchString(kernel.Path)
 }
 
 func (kernel *Kernel) IsRescue() bool {
