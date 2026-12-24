@@ -117,7 +117,7 @@ data from other structures.
 ### NFS
 
 - Enabled: true
-- SystemdName: nfsd
+- SystemdName: nfs-server
 
 ### SSH
 - Key types:

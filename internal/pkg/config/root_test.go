@@ -28,7 +28,7 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
   template: default
@@ -68,7 +68,7 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
   template: default
@@ -110,7 +110,7 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
   template: default
@@ -149,7 +149,7 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
   template: default

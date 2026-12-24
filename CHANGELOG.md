@@ -253,6 +253,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   only NetworkManager got a readiness gate (via `nm-wait-online`), so the
   initramfs could try to fetch the Warewulf image before the network was up.
   #867
+- The compiled-in default for `nfs: systemd name` is now `nfs-server`, the NFS
+  server unit on Enterprise Linux, SUSE, Debian and Ubuntu, instead of `nfsd`,
+  which none of them provide. The shipped `warewulf.conf` files already set
+  `nfs-server`, so this only matters when the setting is absent. #2202
 
 ### Dependencies
 
