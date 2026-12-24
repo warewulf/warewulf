@@ -13,16 +13,39 @@ on:
       - 'v*.*.*'
   schedule:
     - cron: '05 00 * * *'
+  # Pull requests labeled "package" build the packages as run artifacts, to
+  # test packaging changes. They never publish a release.
+  pull_request:
+    types: [labeled, opened, synchronize, reopened]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'push' && github.ref || 'nightly' }}
-  cancel-in-progress: false
+  # Each pull request that builds (the same condition as the dist job) has its
+  # own group, apart from the nightly, and a new push cancels its running
+  # build. Pull request events that do not build (e.g. adding another label)
+  # get a group of their own, so they cannot cancel or displace a build.
+  group: >-
+    release-${{ github.event_name != 'pull_request'
+                && (github.event_name == 'push' && github.ref || 'nightly')
+                || ((github.event.action == 'labeled' && github.event.label.name == 'package')
+                    || (github.event.action != 'labeled'
+                        && contains(github.event.pull_request.labels.*.name, 'package')))
+                   && format('pr-{0}', github.event.pull_request.number)
+                || format('pr-{0}-skip-{1}', github.event.pull_request.number, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dist:
+    # On a pull request, only when it is labeled "package": when the label is
+    # applied, and on later pushes while it stays. Adding another label to a
+    # labeled pull request does not rebuild.
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action == 'labeled' && github.event.label.name == 'package')
+      || (github.event.action != 'labeled'
+          && contains(github.event.pull_request.labels.*.name, 'package'))
     name: Build warewulf.spec and source dist
     runs-on: ubuntu-latest
     outputs:
@@ -38,7 +61,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check whether the nightly release is current
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         id: commits
         shell: bash
         run: |
@@ -100,6 +123,7 @@ jobs:
     needs: dist
     if: >-
       github.event_name == 'push'
+      || github.event_name == 'pull_request'
       || inputs.force
       || needs.dist.outputs.needs-build == 'true'
     name: Build RPMs
@@ -177,8 +201,9 @@ jobs:
   docker:
     needs: dist
     if: >-
-      github.event_name != 'schedule'
-      || needs.dist.outputs.needs-build == 'true'
+      github.event_name != 'pull_request'
+      && (github.event_name != 'schedule'
+          || needs.dist.outputs.needs-build == 'true')
     name: Build the Docker image
     runs-on: ubuntu-latest
     steps:
@@ -191,6 +216,7 @@ jobs:
     needs: dist
     if: >-
       github.event_name == 'push'
+      || github.event_name == 'pull_request'
       || inputs.force
       || needs.dist.outputs.needs-build == 'true'
     name: Build DEBs
@@ -272,10 +298,13 @@ jobs:
   release:
     needs: [dist, rpms, debs]
     if: >-
-      github.event_name == 'push'
-      || inputs.force
-      || needs.dist.outputs.needs-build == 'true'
+      github.event_name != 'pull_request'
+      && (github.event_name == 'push'
+          || inputs.force
+          || needs.dist.outputs.needs-build == 'true')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # The nightly release tracks the default branch only: a workflow_dispatch
