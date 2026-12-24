@@ -596,6 +596,17 @@ func ByteToString(b int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
+// HashFilePath returns the SHA-256 hash of the file at path. Unlike
+// HashFile, it sees a file that has been replaced, as some editors do.
+func HashFilePath(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+	return HashFile(file)
+}
+
 func HashFile(file *os.File) (string, error) {
 	if prevOffset, err := file.Seek(0, 0); err != nil {
 		return "", err

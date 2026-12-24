@@ -2,7 +2,6 @@ package edit
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strings"
 
@@ -71,7 +70,11 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	sum1, sumErr := util.HashFile(tempFile)
+	if err := tempFile.Close(); err != nil {
+		return fmt.Errorf("could not close temp file: %w", err)
+	}
+
+	sum1, sumErr := util.HashFilePath(tempFile.Name())
 	if sumErr != nil {
 		return sumErr
 	}
@@ -82,7 +85,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("editor process exited with non-zero code: %w", err)
 		}
 
-		sum2, sumErr := util.HashFile(tempFile)
+		sum2, sumErr := util.HashFilePath(tempFile.Name())
 		if sumErr != nil {
 			return sumErr
 		}
@@ -91,7 +94,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		if sum1 != sum2 {
 			wwlog.Debug("modified")
 
-			editYaml, err := io.ReadAll(tempFile)
+			editYaml, err := os.ReadFile(tempFile.Name())
 			if err != nil {
 				return err
 			}

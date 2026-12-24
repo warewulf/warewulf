@@ -83,3 +83,24 @@ func Test_ProfileEditSave(t *testing.T) {
 		})
 	}
 }
+
+func Test_ProfileEditReplacedFile(t *testing.T) {
+	warewulfd.SetNoDaemon()
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.WriteFile("etc/warewulf/nodes.conf", "nodeprofiles:\n  p1:\n    comment: one\nnodes: {}\n")
+
+	// sed -i writes a new file and renames it over the one it edits.
+	editor := filepath.Join(t.TempDir(), "editor.sh")
+	require.NoError(t, os.WriteFile(editor, []byte("#!/bin/sh\nsed -i 's/comment: one/comment: uno/' \"$1\"\n"), 0o755))
+	t.Setenv("EDITOR", editor)
+	confirm = func(string) bool { return true }
+	t.Cleanup(func() { confirm = util.Confirm })
+
+	cmd := GetCommand()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"p1"})
+	assert.NoError(t, cmd.Execute())
+	assert.Contains(t, env.ReadFile("etc/warewulf/nodes.conf"), "comment: uno")
+}

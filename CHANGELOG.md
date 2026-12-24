@@ -242,6 +242,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- `wwctl node edit` and `wwctl profile edit` no longer ignore changes made
+  by an editor that replaces the file rather than rewriting it, such as
+  `sed -i`. #2465
 
 ### Dependencies
 
