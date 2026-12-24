@@ -1,0 +1,8 @@
+warewulf (4.7.0+484.gdc404b1e-1) unstable; urgency=medium
+
+  * Initial Debian packaging: warewulf, warewulf-dracut and warewulf-sos for
+    Ubuntu 24.04, Ubuntu 26.04 and Debian 13.
+  * Use dnsmasq for DHCP and TFTP, and the iPXE binaries from the ipxe
+    package.
+
+ -- Jonathon Anderson <janderson@ciq.com>  Thu, 24 Dec 2026 11:16:31 -0700

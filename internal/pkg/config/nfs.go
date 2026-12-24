@@ -11,7 +11,7 @@ import (
 type NFSConf struct {
 	EnabledP        *bool            `yaml:"enabled,omitempty" default:"true"`
 	ExportsExtended []*NFSExportConf `yaml:"export paths,omitempty" default:"[]"`
-	SystemdName     string           `yaml:"systemd name,omitempty" default:"nfsd"`
+	SystemdName     string           `yaml:"systemd name,omitempty" default:"nfs-server"`
 	// Overlays are the host overlays applied when NFS is configured.
 	Overlays OverlayList `yaml:"overlays,omitempty"`
 }

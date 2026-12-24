@@ -28,10 +28,9 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
-  systemd name: dhcpd
   template: default
 image mounts:
 - dest: /etc/resolv.conf
@@ -43,12 +42,6 @@ ssh:
   - rsa
 tftp:
   enabled: true
-  ipxe:
-    "00:00": undionly.kpxe
-    "00:07": ipxe-snponly-x86_64.efi
-    "00:09": ipxe-snponly-x86_64.efi
-    "00:0B": arm64-efi/snponly.efi
-  systemd name: tftp
 api:
   enabled: false
   allowed subnets:
@@ -75,10 +68,9 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
-  systemd name: dhcpd
   template: default
 image mounts:
 - dest: /etc/resolv.conf
@@ -90,12 +82,6 @@ ssh:
   - rsa
 tftp:
   enabled: true
-  ipxe:
-    "00:00": undionly.kpxe
-    "00:07": ipxe-snponly-x86_64.efi
-    "00:09": ipxe-snponly-x86_64.efi
-    "00:0B": arm64-efi/snponly.efi
-  systemd name: tftp
 api:
   enabled: false
   allowed subnets:
@@ -124,10 +110,9 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
-  systemd name: dhcpd
   template: default
 image mounts:
 - dest: /etc/resolv.conf
@@ -139,12 +124,6 @@ ssh:
   - rsa
 tftp:
   enabled: true
-  ipxe:
-    "00:00": undionly.kpxe
-    "00:07": ipxe-snponly-x86_64.efi
-    "00:09": ipxe-snponly-x86_64.efi
-    "00:0B": arm64-efi/snponly.efi
-  systemd name: tftp
 api:
   enabled: false
   allowed subnets:
@@ -170,10 +149,9 @@ warewulf:
   update interval: 60
 nfs:
   enabled: true
-  systemd name: nfsd
+  systemd name: nfs-server
 dhcp:
   enabled: true
-  systemd name: dhcpd
   template: default
 image mounts:
 - dest: /etc/resolv.conf
@@ -185,12 +163,6 @@ ssh:
   - rsa
 tftp:
   enabled: true
-  ipxe:
-    "00:00": undionly.kpxe
-    "00:07": ipxe-snponly-x86_64.efi
-    "00:09": ipxe-snponly-x86_64.efi
-    "00:0B": arm64-efi/snponly.efi
-  systemd name: tftp
 api:
   enabled: false
   allowed subnets:
@@ -253,7 +225,6 @@ nfs:
     export options: ro,sync,no_root_squash
 dhcp:
   enabled: true
-  systemd name: dhcpd
   template: default
   range end: 192.168.200.99
   range start: 192.168.200.50
@@ -268,12 +239,6 @@ ssh:
   - rsa
 tftp:
   enabled: true
-  ipxe:
-    "00:00": undionly.kpxe
-    "00:07": ipxe-snponly-x86_64.efi
-    "00:09": ipxe-snponly-x86_64.efi
-    "00:0B": arm64-efi/snponly.efi
-  systemd name: tftp
 api:
   enabled: false
   allowed subnets:
@@ -289,6 +254,7 @@ api:
 			err := conf.Parse([]byte(tt.input), false)
 			assert.NoError(t, err)
 			removePaths(conf)
+			removeBuildDefaults(conf)
 			result, err := conf.Dump()
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.result, string(result))
@@ -301,6 +267,25 @@ api:
 func removePaths(conf *WarewulfYaml) {
 	conf.Paths = nil
 	conf.TFTP.TftpRoot = ""
+}
+
+// These defaults depend on the distribution Warewulf is built for (see
+// Variables.mk) and are checked separately by TestBuildDefaults.
+func removeBuildDefaults(conf *WarewulfYaml) {
+	conf.DHCP.SystemdName = ""
+	conf.TFTP.SystemdName = ""
+	conf.TFTP.IpxeBinaries = nil
+}
+
+func TestBuildDefaults(t *testing.T) {
+	conf := New()
+	assert.NoError(t, conf.Parse([]byte(``), false))
+	assert.NotEmpty(t, conf.DHCP.SystemdName)
+	assert.NotEmpty(t, conf.TFTP.SystemdName)
+	assert.Equal(t, "undionly.kpxe", conf.TFTP.IpxeBinaries["00:00"])
+	assert.NotEmpty(t, conf.TFTP.IpxeBinaries["00:07"])
+	assert.Equal(t, conf.TFTP.IpxeBinaries["00:07"], conf.TFTP.IpxeBinaries["00:09"])
+	assert.NotEmpty(t, conf.TFTP.IpxeBinaries["00:0B"])
 }
 
 func TestInitializedFromFile(t *testing.T) {

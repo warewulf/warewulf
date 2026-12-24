@@ -1,0 +1,46 @@
+ipaddr: 10.0.0.1
+netmask: 255.255.252.0
+warewulf:
+  secure: false
+  tls: true
+  update interval: 60
+  autobuild overlays: true
+  host overlay: true
+  systemd name: warewulfd
+dhcp:
+  enabled: true
+  range start: 10.0.1.1
+  range end: 10.0.1.255
+  systemd name: dnsmasq
+  template: default
+  overlays: dnsmasq
+tftp:
+  enabled: true
+  systemd name: dnsmasq
+  overlays: dnsmasq,tftproot
+  ipxe:
+    00:09: snponly.efi
+    00:00: undionly.kpxe
+    00:0B: ipxe-arm64.efi
+    00:07: snponly.efi
+nfs:
+  enabled: true
+  export paths:
+  - path: /home
+    export options: rw,sync
+  - path: /opt
+    export options: ro,sync,no_root_squash
+  systemd name: nfs-server
+  overlays: nfsd
+hostfile:
+  overlays: hosts
+image mounts:
+  - source: /etc/resolv.conf
+    dest: /etc/resolv.conf
+    readonly: true
+ssh:
+  key types:
+    - ed25519
+    - ecdsa
+    - rsa
+  overlays: ssh.wwctl
