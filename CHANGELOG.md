@@ -182,6 +182,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   changes nodes and profiles. `wwctl node edit` and `wwctl profile edit` show
   these comments and save changes to them, and say before saving when a node
   or profile would lose all of its comments. #2179
+- Comments in `warewulf.conf` are now preserved when `wwctl configure` writes
+  it. #2179
 
 ### Fixed
 
