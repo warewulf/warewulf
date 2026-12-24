@@ -564,6 +564,13 @@ func atomicApplyOverlay(srcDir, destDir string) error {
 				return fmt.Errorf("failed to read symlink %s: %w", srcPath, err)
 			}
 
+			// Leave a symlink that already points at the target untouched, so
+			// that watchers of it (e.g., systemd path units) see no change.
+			if destTarget, err := os.Readlink(destPath); err == nil && destTarget == linkTarget {
+				wwlog.Debug("symlink unchanged, skipping: %s", destPath)
+				return nil
+			}
+
 			// Create a temporary symlink in same directory as the destination.
 			// This ensures the temp file is on the same filesystem as the final
 			// destination, so the rename placement is atomic.
