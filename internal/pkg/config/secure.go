@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Routes that warewulf:secure can require a privileged source port for.

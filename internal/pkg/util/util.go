@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
@@ -613,9 +613,16 @@ func HashFile(file *os.File) (string, error) {
 
 func EncodeYaml(data interface{}) ([]byte, error) {
 	buf := new(bytes.Buffer)
-	encoder := yaml.NewEncoder(buf)
-	encoder.SetIndent(2)
-	err := encoder.Encode(data)
+	// Write long values on one line, as yaml.v3 did, rather than at the
+	// 80 columns of WithV3Defaults.
+	dumper, err := yaml.NewDumper(buf, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
+	if err != nil {
+		return nil, err
+	}
+	if err := dumper.Dump(data); err != nil {
+		return nil, err
+	}
+	err = dumper.Close()
 	return buf.Bytes(), err
 }
 

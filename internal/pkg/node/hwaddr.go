@@ -7,7 +7,7 @@ import (
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // HardwareAddr is a network hardware (MAC) address. It parses any notation
