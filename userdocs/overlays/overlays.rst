@@ -365,6 +365,12 @@ nodes, which sends it ``SIGHUP``:
    # wwctl overlay build
    # wwctl ssh n1 systemctl reload wwclient
 
+wwclient replaces a file when its size, mode, or modification time differs
+from the overlay's copy, and a symbolic link when its target differs. Because
+rebuilding an overlay gives every file in it a new modification time, wwclient
+replaces every file of a rebuilt runtime overlay, even one whose contents have
+not changed.
+
 wwclient contacts the ``ipaddr`` value from ``warewulf.conf`` by default. This
 can be overridden by specifying a ``WW_IPADDR`` environment variable, which can
 be set via an overlay in ``/etc/default/wwclient``.

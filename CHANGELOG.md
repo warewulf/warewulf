@@ -182,6 +182,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   HTTP for the runtime overlay if the system overlay has no server certificate.
   It skips the runtime overlay with a warning, as `wwclient` does.
   GHSA-jv3w-32mw-2mcp
+- `wwclient` no longer replaces runtime overlay symlinks that already point at
+  their target on every update. #1134
 
 ### Fixed
 
