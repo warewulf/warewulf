@@ -37,7 +37,6 @@ require (
 	go.podman.io/image/v5 v5.42.0
 	go.podman.io/storage v1.65.1
 	golang.org/x/crypto v0.62.0
-	golang.org/x/exp v0.0.0-20241217172543-b2144cdd0a67
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
