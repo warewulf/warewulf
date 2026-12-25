@@ -33,6 +33,15 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 	} else {
 		dest = source
 	}
+
+	info, err := os.Stat(source)
+	if err != nil {
+		return fmt.Errorf("could not import %s: %w", source, err)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("could not import %s: it is a directory; import each file in it separately", source)
+	}
+
 	overlay_, err := overlay.Get(args[0])
 	if err != nil {
 		return err
@@ -63,20 +72,37 @@ func CobraRunE(cmd *cobra.Command, args []string) (err error) {
 		}
 	}
 
-	err = util.CopyFile(source, overlay_.File(dest))
+	// Copy into a temporary file and rename it into place, so that a failed
+	// import leaves the destination as it was.
+	target := overlay_.File(dest)
+	if target == "" {
+		return fmt.Errorf("could not import %s: %s is outside the overlay", source, dest)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".*")
+	if err != nil {
+		return fmt.Errorf("could not create %s: %w", target, err)
+	}
+	_ = tmp.Close()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+
+	err = util.CopyFile(source, tmp.Name())
 	if err != nil {
 		return fmt.Errorf("could not copy file into overlay: %w", err)
 	}
 
-	// CopyFile leaves a new file with the umask applied and an existing file
-	// with its previous mode. Set the mode after CopyFile changes the owner,
-	// which clears the setuid and setgid bits.
-	info, err := os.Stat(source)
-	if err != nil {
-		return fmt.Errorf("could not read mode of %s: %w", source, err)
-	}
-	if err = os.Chmod(overlay_.File(dest), info.Mode()); err != nil {
+	// CopyFile keeps the mode of the temporary file it copies into. Set the
+	// mode after CopyFile changes the owner, which clears the setuid and
+	// setgid bits.
+	if err = os.Chmod(tmp.Name(), info.Mode()); err != nil {
 		return fmt.Errorf("could not set mode of imported file: %w", err)
+	}
+
+	if err = os.Rename(tmp.Name(), target); err != nil {
+		return fmt.Errorf("could not copy file into overlay: %w", err)
 	}
 
 	return nil

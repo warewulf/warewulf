@@ -229,6 +229,12 @@ into the overlay.
 This imports ``/etc/issue`` from the Warewulf server into the new ``issue``
 overlay.
 
+``wwctl overlay import`` imports a single file and refuses a directory. It
+copies the file to a temporary file next to the destination and renames it
+into place, so a failed import leaves the destination as it was. With
+``--overwrite``, a symlink at the destination is replaced by the imported
+file; the file the symlink points to is not changed.
+
 .. note::
 
    The ``issue`` overlay already existed as a distribution overlay. Creating one
