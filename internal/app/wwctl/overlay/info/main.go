@@ -3,7 +3,9 @@ package info
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,7 +14,6 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/overlay"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
-	"golang.org/x/exp/maps"
 )
 
 type variableInfo struct {
@@ -68,8 +69,7 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 }
 
 func printStaticTable(cmd *cobra.Command, varFields map[string]overlay.FieldInfo, commentMap map[string]string) error {
-	commentKeys := maps.Keys(commentMap)
-	sort.Strings(commentKeys)
+	commentKeys := slices.Sorted(maps.Keys(commentMap))
 	hasWwdoc := false
 	for _, docLn := range commentKeys {
 		if strings.Contains(docLn, "wwdoc") {
@@ -84,8 +84,7 @@ func printStaticTable(cmd *cobra.Command, varFields map[string]overlay.FieldInfo
 	}
 
 	// Sort variables by name for consistent output
-	varNames := maps.Keys(varFields)
-	sort.Strings(varNames)
+	varNames := slices.Sorted(maps.Keys(varFields))
 
 	t := table.New(cmd.OutOrStdout())
 	t.AddHeader("VARIABLE", "OPTION", "TYPE", "HELP")
@@ -202,8 +201,7 @@ func runNodeInfo(cmd *cobra.Command, ov overlay.Overlay, overlayName string, fil
 }
 
 func buildVariableInfo(varFields map[string]overlay.FieldInfo, commentMap map[string]string, tstruct *overlay.TemplateStruct) []variableInfo {
-	varNames := maps.Keys(varFields)
-	sort.Strings(varNames)
+	varNames := slices.Sorted(maps.Keys(varFields))
 	vars := make([]variableInfo, 0, len(varNames))
 	for _, varName := range varNames {
 		fieldInfo := varFields[varName]
