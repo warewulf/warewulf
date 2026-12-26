@@ -1045,6 +1045,45 @@ nodes:
 	}
 }
 
+func Test_Node_Set_OverlayWarnings(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll(filepath.Join(testenv.WWOverlaydir, "site"))
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  default:
+    system overlay: [inherited]
+nodes:
+  n01:
+    profiles: [default]
+    system overlay: [old]
+  n02:
+    system overlay: [old]`)
+	warewulfd.SetNoDaemon()
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"n[01-02]", "--system-overlays=old,site,missing", "--yes"})
+	assert.NoError(t, cmd.Execute())
+	assert.Equal(t, "WARN   : system overlay \"missing\" does not exist\n", warnings.String())
+	assert.YAMLEq(t, `nodeprofiles:
+  default:
+    system overlay: [inherited]
+nodes:
+  n01:
+    profiles: [default]
+    system overlay: [old, site, missing]
+  n02:
+    system overlay: [old, site, missing]`, env.ReadFile("etc/warewulf/nodes.conf"))
+
+	warnings.Reset()
+	cmd = GetCommand()
+	cmd.SetArgs([]string{"n01", "--comment=updated", "--yes"})
+	assert.NoError(t, cmd.Execute())
+	assert.Empty(t, warnings.String())
+}
+
 func Test_Node_Set_Nettagdel_Warning(t *testing.T) {
 	inherited := `
 nodeprofiles:

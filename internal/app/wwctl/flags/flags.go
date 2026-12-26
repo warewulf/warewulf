@@ -1,11 +1,15 @@
 package flags
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/pkg/image"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/overlay"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 // AddContainer adds the deprecated --container (-C) alias for --image.
@@ -19,6 +23,33 @@ func ValidateImage(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("image %q does not exist", name)
 	}
 	return nil
+}
+
+// NewOverlayChecker warns once per command about each missing overlay added
+// to a system or runtime list. Compare local values after Flatten handles UNSET.
+func NewOverlayChecker(cmd *cobra.Command) func(before, after *node.Profile) {
+	type reference struct{ kind, name string }
+	checked := make(map[reference]bool)
+	check := func(kind string, before, after []string) {
+		for _, name := range after {
+			ref := reference{kind, name}
+			if checked[ref] || slices.Contains(before, name) || slices.Contains(after, "~"+name) {
+				continue
+			}
+			checked[ref] = true
+			if _, err := overlay.Get(name); errors.Is(err, overlay.ErrDoesNotExist) {
+				wwlog.Warn("%s overlay %q does not exist", kind, name)
+			}
+		}
+	}
+	return func(before, after *node.Profile) {
+		if cmd.Flags().Changed("system-overlays") {
+			check("system", before.SystemOverlay, after.SystemOverlay)
+		}
+		if cmd.Flags().Changed("runtime-overlays") {
+			check("runtime", before.RuntimeOverlay, after.RuntimeOverlay)
+		}
+	}
 }
 
 // AddWwinit adds the deprecated --wwinit alias for --system-overlays.

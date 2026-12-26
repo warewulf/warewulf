@@ -629,6 +629,31 @@ nodes: {}
 	}
 }
 
+func Test_Profile_Set_OverlayWarnings(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll(filepath.Join(testenv.Datadir, "warewulf/overlays/dist"))
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  default:
+    system overlay: [old]
+    runtime overlay: [retained]
+nodes: {}`)
+	warewulfd.SetNoDaemon()
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"default", "--yes", "--system-overlays=UNSET",
+		"--runtime-overlays=dist,retained,excluded,~excluded,missing"})
+	assert.NoError(t, cmd.Execute())
+	assert.Equal(t, "WARN   : runtime overlay \"missing\" does not exist\n", warnings.String())
+	assert.YAMLEq(t, `nodeprofiles:
+  default:
+    runtime overlay: [dist, retained, excluded, ~excluded, missing]
+nodes: {}`, env.ReadFile("etc/warewulf/nodes.conf"))
+}
+
 // Test_Profile_Set_Tagadd_List checks that a tag set with --tagadd is listed
 // only as a profile tag, and not also as a network tag. (#2292)
 func Test_Profile_Set_Tagadd_List(t *testing.T) {

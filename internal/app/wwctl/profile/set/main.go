@@ -69,6 +69,7 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 				wwlog.Warn("%s", problem.Message)
 			}
 		}
+		checkOverlays := flags.NewOverlayChecker(cmd)
 		profileChanges := map[string][]node.Change{}
 		for _, profileId := range args {
 			wwlog.Verbose("evaluating profile: %s", profileId)
@@ -136,6 +137,7 @@ func CobraRunE(vars *variables) func(cmd *cobra.Command, args []string) (err err
 			profilePtr.ApplyTagChanges(vars.profileAdd, vars.profileDel)
 			profilePtr.Flatten()
 			if before != nil {
+				checkOverlays(before, profilePtr)
 				if ch := node.Diff(before, profilePtr); len(ch) > 0 {
 					profileChanges[profileId] = ch
 				}
