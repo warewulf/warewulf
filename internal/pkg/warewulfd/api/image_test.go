@@ -121,7 +121,11 @@ users:
 	noShellPath := env.GetPath("no-shell.sif")
 	siftest.WriteSIF(t, noShellPath, map[string]string{"etc/hostname": ""})
 	env.WriteFile("image.tar", "not a sif")
-	registry := siftest.Registry(t, sifPath)
+	env.WriteFile("var/lib/warewulf/chroots/existing-remote/rootfs/bin/sh", "shell")
+	registry, pinned := siftest.Registry(t, sifPath, true)
+	noShell, _ := siftest.Registry(t, noShellPath, true)
+	notSIF, _ := siftest.Registry(t, env.GetPath("image.tar"), true)
+	t.Setenv("WAREWULF_OCI_PLATFORM", "")
 
 	tests := []struct {
 		name   string
@@ -138,8 +142,39 @@ users:
 			result: "/var/lib/warewulf/chroots/remote-sif/rootfs/bin/sh",
 		},
 		{
+			name:   "oras digest",
+			image:  "pinned",
+			uri:    pinned,
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/pinned/rootfs/bin/sh",
+		},
+		{
+			name:   "oras index",
+			image:  "index",
+			uri:    registry + ":index",
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/index/rootfs/bin/sh",
+		},
+		{
+			name:   "oras existing image",
+			image:  "existing-remote",
+			uri:    registry,
+			status: http.StatusConflict,
+			result: "/var/lib/warewulf/chroots/existing-remote/rootfs/bin/sh",
+		},
+		{
+			name:   "invalid oras URI",
+			uri:    "oras://bad host/node",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oras non-SIF content",
+			uri:    notSIF,
+			status: http.StatusBadRequest,
+		},
+		{
 			name:   "oras without shell",
-			uri:    siftest.Registry(t, noShellPath),
+			uri:    noShell,
 			status: http.StatusBadRequest,
 		},
 		{
@@ -211,6 +246,12 @@ users:
 			req.SetBasicAuth("admin", "admin")
 			resp, err := http.DefaultTransport.RoundTrip(req)
 			assert.NoError(t, err)
+			if tt.uri == noShell {
+				data, err := io.ReadAll(resp.Body)
+				assert.NoError(t, err)
+				assert.Contains(t, string(data), noShell)
+				assert.NotContains(t, string(data), env.BaseDir)
+			}
 			assert.NoError(t, resp.Body.Close())
 			assert.Equal(t, tt.status, resp.StatusCode)
 			if tt.result != "" {

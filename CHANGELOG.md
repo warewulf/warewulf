@@ -71,8 +71,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Add a comma-separated `overlays` list of host overlays for each configured
   service in `warewulf.conf`, applied by `wwctl configure`.
 - `wwctl image import` and the REST API can import SIF images from local files
-  or OCI registries (`oras://`). Warewulf detects SIF images by their contents
-  and extracts them with unsquashfs, without Apptainer or Singularity.
+  or OCI registries (`oras://`). For multi-architecture SIF images, `wwctl`
+  selects the server architecture by default and accepts `--platform` to
+  select another. Warewulf detects SIF images by their contents and extracts
+  them with unsquashfs, without Apptainer or Singularity.
   Warewulf now requires squashfs-tools. #845
 - `GET /api/overlays/{name}/file?render={node}` now returns `render_type`
   (`plain`, `multi_file`, `symlink`, or `aborted`), `render_files`, and

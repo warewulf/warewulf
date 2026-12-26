@@ -155,11 +155,28 @@ use an ``oras://`` URI with a tag or manifest digest.
 
    wwctl image import oras://registry.example.org/cluster/rockylinux:8 rockylinux-8
 
+Without a name, Warewulf uses the last component of the repository name
+and keeps the tag (for example, ``rockylinux:8``). A manifest digest
+(``@sha256:...``) is omitted from the name.
+
+For an OCI image index or Docker manifest list, Warewulf selects the SIF
+for the server's architecture by default. Set ``WAREWULF_OCI_PLATFORM`` or
+pass ``--platform`` to select a different architecture. The flag takes
+precedence over the environment variable.
+
+.. code-block:: shell
+
+   wwctl image import --platform arm64 oras://registry.example.org/cluster/rockylinux:8 rocky-arm64
+
 The REST API accepts the same URI in the ``uri`` field of
 ``POST /api/images/{name}/import``. The registry credentials and TLS settings
-described above also apply to ``oras://``. Warewulf downloads the single SIF
-layer to a temporary file and checks its size and digest before extraction.
-The temporary directory (``$TMPDIR`` or ``/tmp``) needs space for the SIF file.
+described above also apply to ``oras://``. If you publish with the standalone
+``oras push`` command, set the SIF layer media type to
+``application/vnd.sylabs.sif.layer.v1.sif``.
+
+Warewulf downloads the selected SIF to a temporary file in the image source
+directory and verifies its size and digest before extraction. The image
+filesystem needs space for both the SIF file and its extracted contents.
 
 The primary system partition of the SIF image is extracted into the image. It
 must be a squashfs filesystem using a compressor that the installed
@@ -171,9 +188,9 @@ encrypted SIF images are not supported, and SIF signatures are not verified.
 When SELinux is enabled, the SELinux labels of the imported files are reset to
 the local policy with ``restorecon``.
 Overlay partitions (for example, those added with
-``apptainer overlay create``) are not imported, and ``--platform`` does not
-apply to SIF images. An existing image cannot be updated from a SIF image with
-``--update``; use ``--force`` to replace it.
+``apptainer overlay create``) are not imported. Local SIF files and single
+manifests ignore ``--platform``. To replace an existing image with a SIF,
+use ``--force``. Warewulf rejects ``--update`` for an existing image.
 
 Local Directories and Apptainer Sandboxes
 -----------------------------------------

@@ -115,7 +115,7 @@ func importImage() usecase.Interactor {
 		}
 
 		if sifPath != "" {
-			if err := image.ImportSIFSource(ctx, sifPath, input.Name, input.NoHttps, input.User, input.Password); err != nil {
+			if err := image.ImportSIFSource(ctx, sifPath, input.Name, input.NoHttps, input.User, input.Password, ""); err != nil {
 				if errors.Is(err, fs.ErrExist) {
 					return status.Wrap(fmt.Errorf("image already exists: %s", input.Name), status.AlreadyExists)
 				}

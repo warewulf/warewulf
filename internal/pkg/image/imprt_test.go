@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"go.podman.io/image/v5/types"
 	"golang.org/x/sys/unix"
 
 	"github.com/stretchr/testify/assert"
@@ -60,4 +61,30 @@ func TestGetSystemContextInvalidNoHTTPS(t *testing.T) {
 	_, err := GetSystemContext(false, "", "", "")
 	assert.ErrorIs(t, err, strconv.ErrSyntax)
 	assert.EqualError(t, err, `while parsing insecure http option: strconv.ParseBool: parsing "invalid": invalid syntax`)
+}
+
+func TestGetSystemContextNoHTTPS(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		flag bool
+		env  string
+		want bool
+	}{
+		{"default", false, "false", false},
+		{"environment", false, "true", true},
+		{"flag overrides environment", true, "false", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("WAREWULF_OCI_NOHTTPS", tt.env)
+			sys, err := GetSystemContext(tt.flag, "user", "password", "")
+			if assert.NoError(t, err) {
+				want := types.OptionalBoolUndefined
+				if tt.want {
+					want = types.OptionalBoolTrue
+				}
+				assert.Equal(t, want, sys.DockerInsecureSkipTLSVerify)
+				assert.Equal(t, tt.want, sys.OCIInsecureSkipTLSVerify)
+			}
+		})
+	}
 }

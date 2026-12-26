@@ -77,14 +77,14 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 
 	if sifPath != "" {
-		if Platform != "" {
+		if !isORAS && Platform != "" {
 			wwlog.Warn("--platform is ignored for SIF images")
 		}
 		ctx := cmd.Context()
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		if err := image.ImportSIFSource(ctx, sifPath, name, OciNoHttps, OciUsername, OciPassword); err != nil {
+		if err := image.ImportSIFSource(ctx, sifPath, name, OciNoHttps, OciUsername, OciPassword, Platform); err != nil {
 			return fmt.Errorf("could not import image: %w", err)
 		}
 	} else if strings.HasPrefix(source, "docker://") || strings.HasPrefix(source, "docker-daemon://") ||

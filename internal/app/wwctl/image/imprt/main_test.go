@@ -147,6 +147,10 @@ func resetFlags() {
 	SetForce = false
 	SetBuild = false
 	SyncUser = false
+	OciNoHttps = false
+	OciUsername = ""
+	OciPassword = ""
+	Platform = ""
 }
 
 func Test_CobraRunE_Import(t *testing.T) {
@@ -391,58 +395,95 @@ func Test_CobraRunE_ImportSIF(t *testing.T) {
 }
 
 func Test_CobraRunE_ImportORAS(t *testing.T) {
-	env := testenv.New(t)
-	defer env.RemoveAll()
-	sifPath := env.GetPath("local.sif")
+	sifPath := t.TempDir() + "/local.sif"
 	siftest.WriteSIF(t, sifPath, map[string]string{"bin/sh": "shell"})
-	uri := siftest.Registry(t, sifPath)
-	tmp := t.TempDir()
-	t.Setenv("TMPDIR", tmp)
+	uri, pinned := siftest.Registry(t, sifPath, true)
+	plain, _ := siftest.Registry(t, sifPath, false)
 	t.Setenv("WAREWULF_OCI_USERNAME", "test")
 	t.Setenv("WAREWULF_OCI_PASSWORD", "secret")
 	t.Setenv("WAREWULF_OCI_NOHTTPS", "false")
+	t.Setenv("WAREWULF_OCI_PLATFORM", "")
 
 	cmd := GetCommand()
-	resetFlags()
-	t.Cleanup(func() {
+	run := func(t *testing.T, args ...string) error {
+		t.Helper()
 		resetFlags()
-		OciNoHttps = false
-		cmd.SetArgs(nil)
+		t.Cleanup(func() {
+			resetFlags()
+			cmd.SetArgs(nil)
+		})
+		cmd.SetArgs(args)
+		return cmd.ExecuteContext(t.Context())
+	}
+
+	t.Run("untrusted TLS", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		assert.ErrorContains(t, run(t, uri), "certificate")
+		assert.NoDirExists(t, env.GetPath("var/lib/warewulf/chroots/node"))
 	})
 
-	// The registry's self-signed certificate must be rejected by default.
-	cmd.SetArgs([]string{uri})
-	assert.ErrorContains(t, cmd.ExecuteContext(t.Context()), "certificate")
-	assert.NoDirExists(t, env.GetPath("var/lib/warewulf/chroots/node"))
+	t.Run("update", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		path := "var/lib/warewulf/chroots/existing/rootfs/bin/sh"
+		env.WriteFile(path, "existing")
+		assert.ErrorContains(t, run(t, "--update", uri, "existing"), "--update is not supported for SIF images")
+		assert.Equal(t, "existing", env.ReadFile(path))
+	})
 
 	for _, tt := range []struct {
-		tag, wantErr string
+		test, source, name, wantErr string
 	}{
-		{"latest", ""},
-		{"legacy", ""},
-		{"other", "unexpected layer media type"},
-		{"corrupt", "digest mismatch"},
-		{"short", "size mismatch"},
+		{"HTTP", plain, "node", ""},
+		{"tag", uri + ":latest", "node:latest", ""},
+		{"legacy", uri + ":legacy", "node:legacy", ""},
+		{"pinned", pinned, "node", ""},
+		{"wrong digest", uri + "@sha256:" + strings.Repeat("0", 64), "node", "does not match"},
+		{"index", uri + ":index", "node:index", ""},
+		{"child digest", uri + ":badchild", "node:badchild", "does not match"},
+		{"child size", uri + ":badsize", "node:badsize", "size mismatch"},
+		{"unmatched", uri + ":unmatched", "node:unmatched", "no matching platform"},
+		{"other", uri + ":other", "node:other", "unexpected layer media type"},
+		{"corrupt", uri + ":corrupt", "node:corrupt", "digest mismatch"},
+		{"oversize", uri + ":oversize", "node:oversize", "size mismatch"},
+		{"truncated", uri + ":truncated", "node:truncated", "size mismatch"},
+		{"multiple layers", uri + ":multiple", "node:multiple", "expected exactly one SIF layer"},
+		{"v1", uri + ":v1", "node:v1", "expected an OCI or Docker v2 manifest"},
+		{"invalid URI", "oras://bad host/node", "node", "invalid ORAS reference"},
 	} {
-		t.Run(tt.tag, func(t *testing.T) {
-			cmd.SetArgs([]string{"--nohttps", uri + ":" + tt.tag})
-			err := cmd.ExecuteContext(t.Context())
-			dir := "var/lib/warewulf/chroots/node:" + tt.tag
-			if tt.wantErr == "" {
-				assert.NoError(t, err)
-				assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
-			} else {
+		t.Run(tt.test, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			// The SIF should be staged on the image filesystem even without a usable TMPDIR.
+			t.Setenv("TMPDIR", env.GetPath("missing"))
+			if tt.source == plain {
+				t.Setenv("WAREWULF_OCI_USERNAME", "")
+				t.Setenv("WAREWULF_OCI_PASSWORD", "")
+			}
+			err := run(t, "--nohttps", tt.source)
+			dir := "var/lib/warewulf/chroots/" + tt.name
+			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				assert.NoDirExists(t, env.GetPath(dir))
+				return
 			}
-			entries, err := os.ReadDir(tmp)
 			assert.NoError(t, err)
-			assert.Empty(t, entries)
+			assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
+			entries, err := os.ReadDir(env.GetPath(dir))
+			assert.NoError(t, err)
+			assert.Len(t, entries, 1, "only rootfs should remain")
 		})
 	}
 
-	env.WriteFile("var/lib/warewulf/chroots/existing/rootfs/bin/sh", "existing")
-	cmd.SetArgs([]string{"--update", uri, "existing"})
-	assert.ErrorContains(t, cmd.ExecuteContext(t.Context()), "--update is not supported for SIF images")
-	assert.Equal(t, "existing", env.ReadFile("var/lib/warewulf/chroots/existing/rootfs/bin/sh"))
+	t.Run("platform overrides environment", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		t.Setenv("WAREWULF_OCI_PLATFORM", "amd64")
+		dir := "var/lib/warewulf/chroots/node:list"
+		assert.ErrorContains(t, run(t, "--nohttps", uri+":list"), "no image found")
+		assert.NoDirExists(t, env.GetPath(dir))
+		assert.NoError(t, run(t, "--nohttps", "--platform", "arm64", uri+":list"))
+		assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
+	})
 }
