@@ -48,11 +48,13 @@ cloned-mac-address={{ index $netdev.Tags "cloned-mac-address" }}
 {{- end }}
 
 [ipv4]
+{{- $ipv4Manual := false }}
 {{- $hasRoutes := false }}
 {{- range $tk, $tv := $netdev.Tags }}
 {{- if eq (substr 0 5 $tk) "route" }}{{ $hasRoutes = true }}{{ end }}
 {{- end }}
 {{- if and (or $netdev.Ipaddr $hasRoutes) (not $netdev.Tags.master) }}
+{{- $ipv4Manual = true }}
 method=manual
 {{- if $netdev.Ipaddr }}
 address={{ $netdev.IpCIDR }}
@@ -93,6 +95,20 @@ method={{ $method }}
 addresses={{ $netdev.IpCIDR6 }}
 {{- if $netdev.Gateway6 }}
 gateway={{ $netdev.Gateway6 }}
+{{- end }}
+{{- if and (not $ipv4Manual) (eq $method "manual") }}
+{{- $dns := "" }}
+{{- range $tk, $tv := $netdev.Tags }}
+{{- if and (regexMatch "^DNS[0-9]*$" $tk) (contains ":" $tv) }}
+{{- $dns = print $dns $tv ";" }}
+{{- end }}
+{{- end }}
+{{- if $dns }}
+dns={{$dns}}
+{{- end }}
+{{- if $netdev.Tags.DNSSEARCH }}
+dns-search={{ join ";" (without (regexSplit "[ ;]+" $netdev.Tags.DNSSEARCH -1) "") }};
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
