@@ -1,6 +1,7 @@
 package imprt
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path"
@@ -18,7 +19,10 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	source := args[0]
 
 	sifPath := ""
-	if local := strings.TrimPrefix(source, "file://"); util.IsFile(local) {
+	isORAS := strings.HasPrefix(source, "oras://")
+	if isORAS {
+		sifPath = source
+	} else if local := strings.TrimPrefix(source, "file://"); util.IsFile(local) {
 		isSIF, err := image.IsSIF(local)
 		if err != nil {
 			return fmt.Errorf("could not read %s: %w", local, err)
@@ -35,7 +39,9 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 	}
 	if name == "" {
 		name = path.Base(source)
-		if sifPath != "" {
+		if isORAS {
+			name, _, _ = strings.Cut(name, "@")
+		} else if sifPath != "" {
 			name = strings.TrimSuffix(name, ".sif")
 		}
 		wwlog.Info("Setting image name: %s", name)
@@ -74,8 +80,11 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		if Platform != "" {
 			wwlog.Warn("--platform is ignored for SIF images")
 		}
-		if err := image.ImportSIF(sifPath, name); err != nil {
-			_ = image.DeleteSource(name)
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if err := image.ImportSIFSource(ctx, sifPath, name, OciNoHttps, OciUsername, OciPassword); err != nil {
 			return fmt.Errorf("could not import image: %w", err)
 		}
 	} else if strings.HasPrefix(source, "docker://") || strings.HasPrefix(source, "docker-daemon://") ||

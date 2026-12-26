@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kinbiko/jsonassert"
@@ -120,6 +121,7 @@ users:
 	noShellPath := env.GetPath("no-shell.sif")
 	siftest.WriteSIF(t, noShellPath, map[string]string{"etc/hostname": ""})
 	env.WriteFile("image.tar", "not a sif")
+	registry := siftest.Registry(t, sifPath)
 
 	tests := []struct {
 		name   string
@@ -128,6 +130,23 @@ users:
 		status int
 		result string
 	}{
+		{
+			name:   "oras",
+			image:  "remote-sif",
+			uri:    registry,
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/remote-sif/rootfs/bin/sh",
+		},
+		{
+			name:   "oras without shell",
+			uri:    siftest.Registry(t, noShellPath),
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oras unsupported layer",
+			uri:    registry + ":other",
+			status: http.StatusBadRequest,
+		},
 		{
 			name:   "sif path",
 			image:  "sif-image",
@@ -184,6 +203,9 @@ users:
 				name = "rejected-image"
 			}
 			body := fmt.Sprintf(`{"uri": %q}`, tt.uri)
+			if strings.HasPrefix(tt.uri, "oras://") {
+				body = fmt.Sprintf(`{"uri": %q, "nohttps": true, "user": "test", "password": "secret"}`, tt.uri)
+			}
 			req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/images/"+name+"/import", bytes.NewBufferString(body))
 			assert.NoError(t, err)
 			req.SetBasicAuth("admin", "admin")

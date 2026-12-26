@@ -52,8 +52,8 @@ Importing Images
 ================
 
 Before any cluster nodes can be provisioned, you must import an image. Images
-may be imported from an OCI registry, a local OCI archive, a local SIF image, or
-a local directory or Apptainer sandbox.
+may be imported from an OCI registry, a local OCI archive or SIF file, a
+local directory, or an Apptainer sandbox.
 
 OCI Registry
 ------------
@@ -131,8 +131,8 @@ Podman can save a ``.tar`` archive of an OCI image.
    podman save ghcr.io/warewulf/warewulf-rockylinux:8 >rockylinux-8.tar
    wwctl image import rockylinux-8.tar rockylinux-8
 
-Local SIF Images
-----------------
+SIF Images
+----------
 
 Images in the Singularity Image Format (SIF), as built by Apptainer or
 SingularityCE, can be imported directly. Warewulf detects SIF images by their
@@ -145,7 +145,21 @@ Apptainer does not need to be installed on the Warewulf server.
    apptainer build rockylinux-8.sif docker://ghcr.io/warewulf/warewulf-rockylinux:8
    wwctl image import rockylinux-8.sif rockylinux-8
 
-If no name is given, the file name without its ``.sif`` extension is used.
+If no name is given for a local file, the file name without its ``.sif``
+extension is used.
+
+To import a SIF pushed to an OCI registry with Apptainer or SingularityCE,
+use an ``oras://`` URI with a tag or manifest digest.
+
+.. code-block:: shell
+
+   wwctl image import oras://registry.example.org/cluster/rockylinux:8 rockylinux-8
+
+The REST API accepts the same URI in the ``uri`` field of
+``POST /api/images/{name}/import``. The registry credentials and TLS settings
+described above also apply to ``oras://``. Warewulf downloads the single SIF
+layer to a temporary file and checks its size and digest before extraction.
+The temporary directory (``$TMPDIR`` or ``/tmp``) needs space for the SIF file.
 
 The primary system partition of the SIF image is extracted into the image. It
 must be a squashfs filesystem using a compressor that the installed
@@ -399,7 +413,7 @@ Consider the following file called ``warewulf-rockylinux-9.def``:
    rm -rf /boot/* /run/*
    dnf clean all
 
-A SIF image built from this definition can be imported directly (see `Local SIF
+A SIF image built from this definition can be imported directly (see `SIF
 Images`_), or the image can be built as a *sandbox*.
 
 .. code-block:: console
@@ -417,7 +431,7 @@ Once a sandbox container image has been built, it can be imported into Warewulf.
 
 .. note::
 
-   SIF images that Warewulf cannot import directly (see `Local SIF Images`_) can
+   SIF images that Warewulf cannot import directly (see `SIF Images`_) can
    be converted to a sandbox with Apptainer and then imported into Warewulf.
     
    .. code-block:: console

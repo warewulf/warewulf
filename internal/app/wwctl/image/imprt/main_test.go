@@ -389,3 +389,60 @@ func Test_CobraRunE_ImportSIF(t *testing.T) {
 		assert.ErrorContains(t, err, "invalid image name")
 	})
 }
+
+func Test_CobraRunE_ImportORAS(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	sifPath := env.GetPath("local.sif")
+	siftest.WriteSIF(t, sifPath, map[string]string{"bin/sh": "shell"})
+	uri := siftest.Registry(t, sifPath)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("WAREWULF_OCI_USERNAME", "test")
+	t.Setenv("WAREWULF_OCI_PASSWORD", "secret")
+	t.Setenv("WAREWULF_OCI_NOHTTPS", "false")
+
+	cmd := GetCommand()
+	resetFlags()
+	t.Cleanup(func() {
+		resetFlags()
+		OciNoHttps = false
+		cmd.SetArgs(nil)
+	})
+
+	// The registry's self-signed certificate must be rejected by default.
+	cmd.SetArgs([]string{uri})
+	assert.ErrorContains(t, cmd.ExecuteContext(t.Context()), "certificate")
+	assert.NoDirExists(t, env.GetPath("var/lib/warewulf/chroots/node"))
+
+	for _, tt := range []struct {
+		tag, wantErr string
+	}{
+		{"latest", ""},
+		{"legacy", ""},
+		{"other", "unexpected layer media type"},
+		{"corrupt", "digest mismatch"},
+		{"short", "size mismatch"},
+	} {
+		t.Run(tt.tag, func(t *testing.T) {
+			cmd.SetArgs([]string{"--nohttps", uri + ":" + tt.tag})
+			err := cmd.ExecuteContext(t.Context())
+			dir := "var/lib/warewulf/chroots/node:" + tt.tag
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
+			} else {
+				assert.ErrorContains(t, err, tt.wantErr)
+				assert.NoDirExists(t, env.GetPath(dir))
+			}
+			entries, err := os.ReadDir(tmp)
+			assert.NoError(t, err)
+			assert.Empty(t, entries)
+		})
+	}
+
+	env.WriteFile("var/lib/warewulf/chroots/existing/rootfs/bin/sh", "existing")
+	cmd.SetArgs([]string{"--update", uri, "existing"})
+	assert.ErrorContains(t, cmd.ExecuteContext(t.Context()), "--update is not supported for SIF images")
+	assert.Equal(t, "existing", env.ReadFile("var/lib/warewulf/chroots/existing/rootfs/bin/sh"))
+}

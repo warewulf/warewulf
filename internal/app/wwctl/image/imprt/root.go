@@ -15,6 +15,7 @@ var (
 optionally renaming it to NAME. The SOURCE must be in a supported URI format. Formats
 are:
  * docker://registry.example.org/example:latest
+ * oras://registry.example.org/example:latest (SIF)
  * docker-daemon://example:latest
  * file://path/to/archive/tar/ball
  * /path/to/archive/tar/ball
