@@ -23,6 +23,9 @@ func ValidateName(name string) error {
 	if name == "" {
 		return fmt.Errorf("overlay name must not be empty")
 	}
+	if name == "." || name == ".." {
+		return fmt.Errorf(`overlay name must not be "." or ".."`)
+	}
 	if !validOverlayName.MatchString(name) {
 		return fmt.Errorf("overlay name contains illegal characters: %s", name)
 	}

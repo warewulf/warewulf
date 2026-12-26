@@ -1,6 +1,32 @@
 package node
 
-import "slices"
+import (
+	"slices"
+	"strings"
+
+	"github.com/warewulf/warewulf/internal/pkg/hostlist"
+)
+
+// HasReference reports whether a local list includes name without a matching ~name.
+func HasReference(list []string, name string) bool {
+	return !strings.HasPrefix(name, "~") && slices.Contains(list, name) && !slices.Contains(list, "~"+name)
+}
+
+// FormatReferences lists the nodes and profiles that reference a resource.
+func FormatReferences(nodes, profiles []string) string {
+	var users []string
+	if len(nodes) == 1 {
+		users = append(users, "node "+nodes[0])
+	} else if len(nodes) > 1 {
+		users = append(users, "nodes "+hostlist.Compress(nodes))
+	}
+	if len(profiles) == 1 {
+		users = append(users, "profile "+profiles[0])
+	} else if len(profiles) > 1 {
+		users = append(users, "profiles "+strings.Join(profiles, ", "))
+	}
+	return strings.Join(users, " and ")
+}
 
 // ListAllNodes returns a slice of all node names defined in the Nodes map.
 func (config *NodesYaml) ListAllNodes() []string {
@@ -27,8 +53,8 @@ func (config *NodesYaml) ListAllProfiles() []string {
 // specified profileID.
 func (config *NodesYaml) ListNodesUsingProfile(profileID string) []string {
 	nodes := []string{}
-	for n := range config.Nodes {
-		if slices.Contains(config.Nodes[n].Profiles, profileID) {
+	for n, entry := range config.Nodes {
+		if entry != nil && slices.Contains(entry.Profiles, profileID) {
 			nodes = append(nodes, n)
 		}
 	}
@@ -40,8 +66,8 @@ func (config *NodesYaml) ListNodesUsingProfile(profileID string) []string {
 // that reference the specified profileID.
 func (config *NodesYaml) ListProfilesUsingProfile(profileID string) []string {
 	profiles := []string{}
-	for p := range config.NodeProfiles {
-		if slices.Contains(config.NodeProfiles[p].Profiles, profileID) {
+	for p, entry := range config.NodeProfiles {
+		if entry != nil && slices.Contains(entry.Profiles, profileID) {
 			profiles = append(profiles, p)
 		}
 	}
@@ -79,9 +105,9 @@ func (config *NodesYaml) ListProfilesUsingImage(image string) []string {
 // specified overlay in either RuntimeOverlay or SystemOverlay.
 func (config *NodesYaml) ListNodesUsingOverlay(overlay string) []string {
 	nodes := []string{}
-	for n := range config.Nodes {
-		if slices.Contains(config.Nodes[n].RuntimeOverlay, overlay) ||
-			slices.Contains(config.Nodes[n].SystemOverlay, overlay) {
+	for n, entry := range config.Nodes {
+		if entry != nil && (slices.Contains(entry.RuntimeOverlay, overlay) ||
+			slices.Contains(entry.SystemOverlay, overlay)) {
 			nodes = append(nodes, n)
 		}
 	}
@@ -93,9 +119,9 @@ func (config *NodesYaml) ListNodesUsingOverlay(overlay string) []string {
 // include the specified overlay in either RuntimeOverlay or SystemOverlay.
 func (config *NodesYaml) ListProfilesUsingOverlay(overlay string) []string {
 	profiles := []string{}
-	for p := range config.NodeProfiles {
-		if slices.Contains(config.NodeProfiles[p].RuntimeOverlay, overlay) ||
-			slices.Contains(config.NodeProfiles[p].SystemOverlay, overlay) {
+	for p, entry := range config.NodeProfiles {
+		if entry != nil && (slices.Contains(entry.RuntimeOverlay, overlay) ||
+			slices.Contains(entry.SystemOverlay, overlay)) {
 			profiles = append(profiles, p)
 		}
 	}

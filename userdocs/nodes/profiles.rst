@@ -79,6 +79,11 @@ make sense anywhere but a node (e.g., ``--hwaddr`` and ``--ipaddr``).
 When assigning an image with ``--image``, the image must already exist in
 Warewulf. A missing image causes the command to exit before saving changes.
 
+``wwctl profile set`` warns when you assign a missing profile with ``--profile``
+or a missing or invalid overlay with ``--system-overlays`` or
+``--runtime-overlays``. You can still save the change. The command checks only
+new references in the profile's own lists.
+
 Un-setting Profile Fields
 -------------------------
 
@@ -89,6 +94,14 @@ works the same way as ``wwctl node unset``.
 
    wwctl profile unset default --image
    wwctl profile unset default --netname=default --netmask
+
+Deleting Profiles
+=================
+
+``wwctl profile delete`` lists the nodes and profiles that still reference a
+profile and refuses to delete it, even with ``--yes``. Remove those references
+first or delete dependent profiles in the same command. If any profile in the
+batch is still in use, the command leaves the entire batch in place.
 
 Multiple Profiles
 =================

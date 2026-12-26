@@ -96,6 +96,11 @@ available fields is available with ``wwctl node set --help``.
 When assigning an image with ``--image``, the image must already exist in
 Warewulf. A missing image causes the command to exit before saving changes.
 
+``wwctl node set`` warns when you assign a missing profile with ``--profile``
+or a missing or invalid overlay with ``--system-overlays`` or
+``--runtime-overlays``. You can still save the change. The command checks only
+new references in the node's own lists.
+
 You can also edit nodes as YAML data in an interactive editor using ``wwctl node
 edit``.
 

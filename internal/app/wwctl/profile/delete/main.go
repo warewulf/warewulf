@@ -21,45 +21,30 @@ func CobraRunE(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to open node database: %w", err)
 	}
 
-	profiles, err := nodeDB.FindAllProfiles()
-	if err != nil {
-		return fmt.Errorf("could not load all profiles: %w", err)
-	}
-	for _, r := range args {
-		for _, p := range profiles {
-			if p.Id() == r {
-				nodes, err := nodeDB.FindAllNodes()
-				if err != nil {
-					return fmt.Errorf("could not load all nodes: %w", err)
-				}
-				for _, n := range nodes {
-					for i, np := range n.Profiles {
-						if np == r {
-							wwlog.Verbose("Removing profile from node %s: %s", n.Id(), r)
-							n.Profiles = append(n.Profiles[:i], n.Profiles[i+1:]...)
-						}
-					}
-				}
-			}
+	for _, name := range args {
+		profile, ok := nodeDB.NodeProfiles[name]
+		if !ok {
+			wwlog.Warn("Profile not found: %s", name)
+			continue
 		}
-	}
-
-	for _, r := range args {
-		var found bool
-		for _, p := range profiles {
-			if p.Id() == r {
-				count++
-				found = true
-				err := nodeDB.DelProfile(r)
-				if err != nil {
-					wwlog.Error("%s", err)
-				}
-			}
+		// Nested profiles are expanded before ~name takes effect, so a
+		// negated profile can still supply settings from its parents.
+		negated := func(list []string) bool {
+			return (profile == nil || len(profile.Profiles) == 0) && slices.Contains(list, "~"+name)
 		}
-
-		if !found {
-			wwlog.Warn("Profile not found: %s", r)
+		nodes := slices.DeleteFunc(nodeDB.ListNodesUsingProfile(name), func(id string) bool {
+			return negated(nodeDB.Nodes[id].Profiles)
+		})
+		profiles := slices.DeleteFunc(nodeDB.ListProfilesUsingProfile(name), func(id string) bool {
+			return slices.Contains(args, id) || negated(nodeDB.NodeProfiles[id].Profiles)
+		})
+		if users := node.FormatReferences(nodes, profiles); users != "" {
+			return fmt.Errorf("profile %q is in use by %s, cannot delete", name, users)
 		}
+		if err := nodeDB.DelProfile(name); err != nil {
+			return err
+		}
+		count++
 	}
 
 	if count == 0 {

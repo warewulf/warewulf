@@ -182,9 +182,10 @@ Multiple overlays can be applied to a single node, and overlays from multiple
 profiles are appended together when applied to a single node.
 
 ``wwctl node set`` and ``wwctl profile set`` warn if an overlay you add with
-``--system-overlays`` or ``--runtime-overlays`` does not exist. You can still save
-the change. The commands check only new entries in the node's or profile's own
-overlay lists.
+``--system-overlays`` or ``--runtime-overlays`` is missing or has an invalid name.
+You can still save the change. The commands check only new references in the
+node's or profile's own lists. Removing ``~example`` from ``example,~example``
+makes ``example`` active again and triggers a check.
 
 Building Overlays
 =================
@@ -284,6 +285,13 @@ built. ``--render`` and ``--render-host`` are mutually exclusive.
 
 Additional information for the file can be suppressed with the ``--quiet``
 option.
+
+When you delete an entire site overlay, ``wwctl overlay delete`` warns if a
+node, profile, or host service references it. If the command cannot read
+``nodes.conf``, it warns that it could not check node and profile references.
+These warnings allow deletion to proceed and leave the references unchanged.
+Non-empty overlays still require ``--force``. Deleting a single file skips the
+reference check.
 
 .. note::
 

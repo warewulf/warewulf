@@ -34,6 +34,8 @@ var validateOverlayNameTests = []struct {
 	{"valid.with.dots", false},
 	{"valid_underscore", false},
 	{"", true},
+	{".", true},
+	{"..", true},
 	{"../../etc", true},
 	{"../foo", true},
 	{"/etc/passwd", true},

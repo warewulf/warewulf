@@ -10,7 +10,59 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/testenv"
 	"github.com/warewulf/warewulf/internal/pkg/warewulfd"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
+
+func TestDeleteOverlayReferences(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  blank: null
+  parent:
+    runtime overlay: [site]
+  excluded:
+    system overlay: [~site]
+nodes:
+  empty: null
+  n01:
+    system overlay: [site]
+  n02:
+    runtime overlay: [site, ~site]`)
+	config.Get().Hostfile = &config.HostfileConf{Overlays: config.OverlayList{"site"}}
+	dir := filepath.Join(testenv.WWOverlaydir, "site")
+	env.WriteFile(filepath.Join(dir, "rootfs/file"), "test")
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	force := Force
+	t.Cleanup(func() {
+		Force = force
+		cmd.SetArgs(nil)
+	})
+	cmd.SetArgs([]string{"site", "file", "--force"})
+	assert.NoError(t, cmd.Execute())
+	assert.Empty(t, warnings.String())
+	assert.DirExists(t, env.GetPath(dir))
+
+	cmd.SetArgs([]string{"site", "--force"})
+	assert.NoError(t, cmd.Execute())
+	assert.Contains(t, warnings.String(), `overlay "site" is configured as a host overlay in warewulf.conf`)
+	assert.Contains(t, warnings.String(), `overlay "site" is in use by`)
+	assert.Contains(t, warnings.String(), "n01")
+	assert.Contains(t, warnings.String(), "parent")
+	assert.NotContains(t, warnings.String(), "excluded")
+	assert.NotContains(t, warnings.String(), "n02")
+	assert.NoDirExists(t, env.GetPath(dir))
+
+	warnings.Reset()
+	env.WriteFile("etc/warewulf/nodes.conf", "[")
+	env.MkdirAll(filepath.Join(dir, "rootfs"))
+	assert.NoError(t, cmd.Execute())
+	assert.Contains(t, warnings.String(), `could not check references to overlay "site"`)
+	assert.NoDirExists(t, env.GetPath(dir))
+}
 
 func Test_OverlayDelete(t *testing.T) {
 	tests := []struct {
