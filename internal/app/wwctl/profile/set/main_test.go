@@ -629,6 +629,72 @@ nodes: {}
 	}
 }
 
+func Test_Profile_Set_ReferenceWarnings(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll(filepath.Join(testenv.Datadir, "warewulf/overlays/dist"))
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  parent:
+    profiles: [inherited]
+  default:
+    profiles: [absent, ~absent]
+    system overlay: [old]
+    runtime overlay: [retained, missing, ~missing]
+nodes: {}`)
+	warewulfd.SetNoDaemon()
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"default", "--yes", "-P", "parent,absent", "--system-overlays=UNSET",
+		"--runtime-overlays=dist,retained,excluded,~excluded,missing"})
+	assert.NoError(t, cmd.Execute())
+	assert.Contains(t, warnings.String(), `profile "absent" does not exist`)
+	assert.Contains(t, warnings.String(), `runtime overlay "missing" does not exist`)
+	assert.Equal(t, 2, bytes.Count(warnings.Bytes(), []byte("WARN")))
+	assert.YAMLEq(t, `nodeprofiles:
+  parent:
+    profiles: [inherited]
+  default:
+    profiles: [parent, absent]
+    runtime overlay: [dist, retained, excluded, ~excluded, missing]
+nodes: {}`, env.ReadFile("etc/warewulf/nodes.conf"))
+
+	warnings.Reset()
+	cmd = GetCommand()
+	cmd.SetArgs([]string{"default", "--profile=UNSET", "--yes"})
+	assert.NoError(t, cmd.Execute())
+	assert.Empty(t, warnings.String())
+}
+
+func Test_Profile_Set_InvalidOverlays(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll(filepath.Join(testenv.WWOverlaydir, "site"))
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  default: {}`)
+	warewulfd.SetNoDaemon()
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"default", "--yes", "--system-overlays=~ignored",
+		"--runtime-overlays=foo/bar,my overlay,foo@bar,.,..,site,"})
+	assert.NoError(t, cmd.Execute())
+	invalid := []string{"foo/bar", "my overlay", "foo@bar", ".", "..", ""}
+	for _, name := range invalid {
+		assert.Contains(t, warnings.String(), `runtime overlay "`+name+`"`)
+	}
+	assert.Equal(t, len(invalid), bytes.Count(warnings.Bytes(), []byte("WARN")))
+	assert.YAMLEq(t, `nodeprofiles:
+  default:
+    system overlay: [~ignored]
+    runtime overlay: [foo/bar, my overlay, foo@bar, ., .., site, ""]
+nodes: {}`, env.ReadFile("etc/warewulf/nodes.conf"))
+}
+
 // Test_Profile_Set_Tagadd_List checks that a tag set with --tagadd is listed
 // only as a profile tag, and not also as a network tag. (#2292)
 func Test_Profile_Set_Tagadd_List(t *testing.T) {

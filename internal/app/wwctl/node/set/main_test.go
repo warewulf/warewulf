@@ -3,7 +3,9 @@ package set
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1043,6 +1045,99 @@ nodes:
 			assert.Equal(t, config, env.ReadFile("etc/warewulf/nodes.conf"))
 		})
 	}
+}
+
+func Test_Node_Set_ReferenceWarnings(t *testing.T) {
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	env.MkdirAll(filepath.Join(testenv.WWOverlaydir, "site"))
+	env.WriteFile("etc/warewulf/nodes.conf", `nodeprofiles:
+  default:
+    system overlay: [inherited]
+nodes:
+  n01:
+    profiles: [default, stale]
+    system overlay: [old]
+  n02:
+    profiles: [stale]
+    system overlay: [old]`)
+	warewulfd.SetNoDaemon()
+	var warnings bytes.Buffer
+	wwlog.SetLogWriterErr(&warnings)
+	defer wwlog.SetLogWriterErr(os.Stderr)
+
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"n[01-02]", "--profile=default,stale,absent,~excluded", "--system-overlays=old,site,missing", "--yes"})
+	assert.NoError(t, cmd.Execute())
+	assert.Contains(t, warnings.String(), `profile "absent" does not exist`)
+	assert.Contains(t, warnings.String(), `system overlay "missing" does not exist`)
+	assert.Equal(t, 2, bytes.Count(warnings.Bytes(), []byte("WARN")))
+	assert.YAMLEq(t, `nodeprofiles:
+  default:
+    system overlay: [inherited]
+nodes:
+  n01:
+    profiles: [default, stale, absent, ~excluded]
+    system overlay: [old, site, missing]
+  n02:
+    profiles: [default, stale, absent, ~excluded]
+    system overlay: [old, site, missing]`, env.ReadFile("etc/warewulf/nodes.conf"))
+
+	warnings.Reset()
+	cmd = GetCommand()
+	cmd.SetArgs([]string{"n01", "--comment=updated", "--yes"})
+	assert.NoError(t, cmd.Execute())
+	assert.Empty(t, warnings.String())
+}
+
+func Test_Node_Set_OverlayFlags(t *testing.T) {
+	for flag, kind := range map[string]string{"--wwinit": "system", "-O": "system", "--runtime": "runtime", "-R": "runtime"} {
+		t.Run(flag, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			env.WriteFile("etc/warewulf/nodes.conf", `nodes:
+  n01:
+    system overlay: [old]
+    runtime overlay: [old]
+  n02: {}
+  n03: {}`)
+			warewulfd.SetNoDaemon()
+			var warnings bytes.Buffer
+			wwlog.SetLogWriterErr(&warnings)
+			defer wwlog.SetLogWriterErr(os.Stderr)
+
+			cmd := GetCommand()
+			cmd.SetArgs([]string{"n[01-03]", flag, "old", "--yes"})
+			assert.NoError(t, cmd.Execute())
+			assert.Contains(t, warnings.String(), kind+` overlay "old" does not exist`)
+			assert.Equal(t, 1, bytes.Count(warnings.Bytes(), []byte("WARN")))
+		})
+	}
+}
+
+func Test_Node_Set_DeclineReferenceChange(t *testing.T) {
+	// promptui reads the process's stdin and writes the prompt to stdout.
+	if os.Getenv("WWCTL_TEST_DECLINE") == "" {
+		test := exec.Command(os.Args[0], "-test.run=^Test_Node_Set_DeclineReferenceChange$")
+		test.Env = append(os.Environ(), "WWCTL_TEST_DECLINE=1")
+		test.Stdin = strings.NewReader("n\n")
+		output, err := test.CombinedOutput()
+		assert.NoError(t, err, "%s", output)
+		warn := bytes.Index(output, []byte(`system overlay "missing" does not exist`))
+		prompt := bytes.Index(output, []byte("Apply these changes"))
+		assert.True(t, warn >= 0 && prompt > warn, "%s", output)
+		return
+	}
+
+	env := testenv.New(t)
+	defer env.RemoveAll()
+	const config = "nodes:\n  n01: {}\n"
+	env.WriteFile("etc/warewulf/nodes.conf", config)
+	warewulfd.SetNoDaemon()
+	cmd := GetCommand()
+	cmd.SetArgs([]string{"n01", "--system-overlays=missing"})
+	assert.NoError(t, cmd.Execute())
+	assert.Equal(t, config, env.ReadFile("etc/warewulf/nodes.conf"))
 }
 
 func Test_Node_Set_Nettagdel_Warning(t *testing.T) {

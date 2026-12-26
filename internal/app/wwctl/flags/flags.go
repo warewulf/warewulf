@@ -1,11 +1,14 @@
 package flags
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
 	"github.com/warewulf/warewulf/internal/pkg/image"
 	"github.com/warewulf/warewulf/internal/pkg/node"
+	"github.com/warewulf/warewulf/internal/pkg/overlay"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 // AddContainer adds the deprecated --container (-C) alias for --image.
@@ -19,6 +22,42 @@ func ValidateImage(cmd *cobra.Command, name string) error {
 		return fmt.Errorf("image %q does not exist", name)
 	}
 	return nil
+}
+
+// NewReferenceChecker warns once per command about each missing profile or
+// overlay added to a local list. Compare values after Flatten handles UNSET.
+func NewReferenceChecker(cmd *cobra.Command, db *node.NodesYaml) func(before, after *node.Profile) {
+	type reference struct{ kind, name string }
+	checked := make(map[reference]bool)
+	check := func(kind string, before, after []string) {
+		for _, name := range after {
+			ref := reference{kind, name}
+			if checked[ref] || !node.HasReference(after, name) || node.HasReference(before, name) {
+				continue
+			}
+			checked[ref] = true
+			if kind == "profile" {
+				if _, ok := db.NodeProfiles[name]; !ok {
+					wwlog.Warn("profile %q does not exist", name)
+				}
+			} else if _, err := overlay.Get(name); errors.Is(err, overlay.ErrDoesNotExist) {
+				wwlog.Warn("%s overlay %q does not exist", kind, name)
+			} else if err != nil {
+				wwlog.Warn("%s overlay %q: %v", kind, name, err)
+			}
+		}
+	}
+	return func(before, after *node.Profile) {
+		if cmd.Flags().Changed("profile") {
+			check("profile", before.Profiles, after.Profiles)
+		}
+		if cmd.Flags().Changed("system-overlays") {
+			check("system", before.SystemOverlay, after.SystemOverlay)
+		}
+		if cmd.Flags().Changed("runtime-overlays") {
+			check("runtime", before.RuntimeOverlay, after.RuntimeOverlay)
+		}
+	}
 }
 
 // AddWwinit adds the deprecated --wwinit alias for --system-overlays.
