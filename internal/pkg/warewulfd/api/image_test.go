@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kinbiko/jsonassert"
@@ -120,6 +121,11 @@ users:
 	noShellPath := env.GetPath("no-shell.sif")
 	siftest.WriteSIF(t, noShellPath, map[string]string{"etc/hostname": ""})
 	env.WriteFile("image.tar", "not a sif")
+	env.WriteFile("var/lib/warewulf/chroots/existing-remote/rootfs/bin/sh", "shell")
+	registry, pinned := siftest.Registry(t, sifPath, true)
+	noShell, _ := siftest.Registry(t, noShellPath, true)
+	notSIF, _ := siftest.Registry(t, env.GetPath("image.tar"), true)
+	t.Setenv("WAREWULF_OCI_PLATFORM", "")
 
 	tests := []struct {
 		name   string
@@ -128,6 +134,54 @@ users:
 		status int
 		result string
 	}{
+		{
+			name:   "oras",
+			image:  "remote-sif",
+			uri:    registry,
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/remote-sif/rootfs/bin/sh",
+		},
+		{
+			name:   "oras digest",
+			image:  "pinned",
+			uri:    pinned,
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/pinned/rootfs/bin/sh",
+		},
+		{
+			name:   "oras index",
+			image:  "index",
+			uri:    registry + ":index",
+			status: http.StatusOK,
+			result: "/var/lib/warewulf/chroots/index/rootfs/bin/sh",
+		},
+		{
+			name:   "oras existing image",
+			image:  "existing-remote",
+			uri:    registry,
+			status: http.StatusConflict,
+			result: "/var/lib/warewulf/chroots/existing-remote/rootfs/bin/sh",
+		},
+		{
+			name:   "invalid oras URI",
+			uri:    "oras://bad host/node",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oras non-SIF content",
+			uri:    notSIF,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oras without shell",
+			uri:    noShell,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oras unsupported layer",
+			uri:    registry + ":other",
+			status: http.StatusBadRequest,
+		},
 		{
 			name:   "sif path",
 			image:  "sif-image",
@@ -184,11 +238,20 @@ users:
 				name = "rejected-image"
 			}
 			body := fmt.Sprintf(`{"uri": %q}`, tt.uri)
+			if strings.HasPrefix(tt.uri, "oras://") {
+				body = fmt.Sprintf(`{"uri": %q, "nohttps": true, "user": "test", "password": "secret"}`, tt.uri)
+			}
 			req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/images/"+name+"/import", bytes.NewBufferString(body))
 			assert.NoError(t, err)
 			req.SetBasicAuth("admin", "admin")
 			resp, err := http.DefaultTransport.RoundTrip(req)
 			assert.NoError(t, err)
+			if tt.uri == noShell {
+				data, err := io.ReadAll(resp.Body)
+				assert.NoError(t, err)
+				assert.Contains(t, string(data), noShell)
+				assert.NotContains(t, string(data), env.BaseDir)
+			}
 			assert.NoError(t, resp.Body.Close())
 			assert.Equal(t, tt.status, resp.StatusCode)
 			if tt.result != "" {

@@ -15,6 +15,7 @@ var (
 optionally renaming it to NAME. The SOURCE must be in a supported URI format. Formats
 are:
  * docker://registry.example.org/example:latest
+ * oras://registry.example.org/example:latest (SIF)
  * docker-daemon://example:latest
  * file://path/to/archive/tar/ball
  * /path/to/archive/tar/ball
@@ -25,6 +26,9 @@ SIF images are detected by their contents and must have a squashfs primary
 system partition. They are extracted with unsquashfs (squashfs-tools);
 Apptainer and Singularity are not required. An existing image cannot be
 updated from a SIF image with --update; use --force to replace it.
+For a multi-architecture oras:// image, --platform selects the architecture
+(default: the server architecture). Local and single-architecture SIF images
+ignore --platform.
 Imported images are used to create bootable images.`,
 		Example: "wwctl image import docker://ghcr.io/warewulf/warewulf-rockylinux:8 rockylinux-8",
 		RunE:    CobraRunE,

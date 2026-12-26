@@ -64,6 +64,12 @@ func IsSIF(path string) (bool, error) {
 // as the image name. Only squashfs partitions are supported. The partition
 // is extracted with unsquashfs.
 func ImportSIF(uri string, name string) error {
+	return importSIF(uri, uri, name)
+}
+
+// For registry imports, use the original URI in diagnostics instead of the
+// temporary file used for extraction.
+func importSIF(filePath, uri, name string) error {
 	if !ValidName(name) {
 		return errors.New("Image name contains illegal characters: " + name)
 	}
@@ -73,7 +79,7 @@ func ImportSIF(uri string, name string) error {
 		return fmt.Errorf("importing SIF images requires unsquashfs (squashfs-tools): %w", err)
 	}
 
-	f, err := os.Open(uri)
+	f, err := os.Open(filePath)
 	if err != nil {
 		return err
 	}
@@ -127,7 +133,7 @@ func ImportSIF(uri string, name string) error {
 	}
 	hasOffset := unsquashfsHasOffset(unsquashfs)
 	if hasOffset {
-		args = append(args, "-o", strconv.FormatInt(d.Offset(), 10), uri)
+		args = append(args, "-o", strconv.FormatInt(d.Offset(), 10), filePath)
 	} else {
 		// unsquashfs before 4.4 (e.g., EL8) has no -o, so the partition is
 		// copied to a file of its own.
@@ -144,16 +150,17 @@ func ImportSIF(uri string, name string) error {
 		}
 		args = append(args, tmp.Name())
 	}
-	wwlog.Debug("%s %s", unsquashfs, strings.Join(args, " "))
+	wwlog.Debug("%s %s %s", unsquashfs, strings.Join(args[:len(args)-1], " "), uri)
 	out, err := exec.Command(unsquashfs, args...).CombinedOutput()
+	output := strings.ReplaceAll(strings.TrimSpace(string(out)), args[len(args)-1], uri)
 	if err != nil {
-		return fmt.Errorf("unsquashfs failed: %w: %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("unsquashfs failed: %w: %s", err, output)
 	}
-	wwlog.Debug("unsquashfs: %s", strings.TrimSpace(string(out)))
+	wwlog.Debug("unsquashfs: %s", output)
 	// unsquashfs before 4.4 exits 0 after non-fatal errors, which are only
 	// reported in its output.
 	if !hasOffset && (bytes.Contains(out, []byte("fail")) || bytes.Contains(out, []byte("could not"))) {
-		wwlog.Warn("unsquashfs reported errors importing %s: %s", uri, strings.TrimSpace(string(out)))
+		wwlog.Warn("unsquashfs reported errors importing %s: %s", uri, output)
 	}
 
 	// Resolve symlinks such as /bin -> /usr/bin inside the image, not on the

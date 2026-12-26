@@ -70,9 +70,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   Warewulf server itself. It is mutually exclusive with `--render`.
 - Add a comma-separated `overlays` list of host overlays for each configured
   service in `warewulf.conf`, applied by `wwctl configure`.
-- `wwctl image import` and the REST API can import SIF images. SIF images are
-  detected automatically and extracted with unsquashfs, without Apptainer or
-  Singularity. Warewulf now requires squashfs-tools.
+- `wwctl image import` and the REST API can import SIF images from local files
+  or OCI registries (`oras://`). For multi-architecture SIF images, `wwctl`
+  selects the server architecture by default and accepts `--platform` to
+  select another. Warewulf detects SIF images by their contents and extracts
+  them with unsquashfs, without Apptainer or Singularity.
+  Warewulf now requires squashfs-tools. #845
 - `GET /api/overlays/{name}/file?render={node}` now returns `render_type`
   (`plain`, `multi_file`, `symlink`, or `aborted`), `render_files`, and
   `symlink_target` fields describing the rendered output. The `contents` field
@@ -185,6 +188,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Image imports honor an explicit `--nohttps` flag or REST `nohttps` option
+  as well as `WAREWULF_OCI_NOHTTPS`.
 - Reject nonexistent images in `wwctl node set` and `wwctl profile set`. #1337
 - `wwctl overlay import --parents` now creates missing parent directories with
   mode 0755 rather than deriving it from the imported file, so a private file

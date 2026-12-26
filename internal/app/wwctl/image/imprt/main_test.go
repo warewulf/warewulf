@@ -147,6 +147,10 @@ func resetFlags() {
 	SetForce = false
 	SetBuild = false
 	SyncUser = false
+	OciNoHttps = false
+	OciUsername = ""
+	OciPassword = ""
+	Platform = ""
 }
 
 func Test_CobraRunE_Import(t *testing.T) {
@@ -387,5 +391,99 @@ func Test_CobraRunE_ImportSIF(t *testing.T) {
 
 		err := CobraRunE(&cobra.Command{}, []string{sifPath})
 		assert.ErrorContains(t, err, "invalid image name")
+	})
+}
+
+func Test_CobraRunE_ImportORAS(t *testing.T) {
+	sifPath := t.TempDir() + "/local.sif"
+	siftest.WriteSIF(t, sifPath, map[string]string{"bin/sh": "shell"})
+	uri, pinned := siftest.Registry(t, sifPath, true)
+	plain, _ := siftest.Registry(t, sifPath, false)
+	t.Setenv("WAREWULF_OCI_USERNAME", "test")
+	t.Setenv("WAREWULF_OCI_PASSWORD", "secret")
+	t.Setenv("WAREWULF_OCI_NOHTTPS", "false")
+	t.Setenv("WAREWULF_OCI_PLATFORM", "")
+
+	cmd := GetCommand()
+	run := func(t *testing.T, args ...string) error {
+		t.Helper()
+		resetFlags()
+		t.Cleanup(func() {
+			resetFlags()
+			cmd.SetArgs(nil)
+		})
+		cmd.SetArgs(args)
+		return cmd.ExecuteContext(t.Context())
+	}
+
+	t.Run("untrusted TLS", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		assert.ErrorContains(t, run(t, uri), "certificate")
+		assert.NoDirExists(t, env.GetPath("var/lib/warewulf/chroots/node"))
+	})
+
+	t.Run("update", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		path := "var/lib/warewulf/chroots/existing/rootfs/bin/sh"
+		env.WriteFile(path, "existing")
+		assert.ErrorContains(t, run(t, "--update", uri, "existing"), "--update is not supported for SIF images")
+		assert.Equal(t, "existing", env.ReadFile(path))
+	})
+
+	for _, tt := range []struct {
+		test, source, name, wantErr string
+	}{
+		{"HTTP", plain, "node", ""},
+		{"tag", uri + ":latest", "node:latest", ""},
+		{"legacy", uri + ":legacy", "node:legacy", ""},
+		{"pinned", pinned, "node", ""},
+		{"wrong digest", uri + "@sha256:" + strings.Repeat("0", 64), "node", "does not match"},
+		{"index", uri + ":index", "node:index", ""},
+		{"child digest", uri + ":badchild", "node:badchild", "does not match"},
+		{"child size", uri + ":badsize", "node:badsize", "size mismatch"},
+		{"unmatched", uri + ":unmatched", "node:unmatched", "no matching platform"},
+		{"other", uri + ":other", "node:other", "unexpected layer media type"},
+		{"corrupt", uri + ":corrupt", "node:corrupt", "digest mismatch"},
+		{"oversize", uri + ":oversize", "node:oversize", "size mismatch"},
+		{"truncated", uri + ":truncated", "node:truncated", "size mismatch"},
+		{"multiple layers", uri + ":multiple", "node:multiple", "expected exactly one SIF layer"},
+		{"v1", uri + ":v1", "node:v1", "expected an OCI or Docker v2 manifest"},
+		{"invalid URI", "oras://bad host/node", "node", "invalid ORAS reference"},
+	} {
+		t.Run(tt.test, func(t *testing.T) {
+			env := testenv.New(t)
+			defer env.RemoveAll()
+			// The SIF should be staged on the image filesystem even without a usable TMPDIR.
+			t.Setenv("TMPDIR", env.GetPath("missing"))
+			if tt.source == plain {
+				t.Setenv("WAREWULF_OCI_USERNAME", "")
+				t.Setenv("WAREWULF_OCI_PASSWORD", "")
+			}
+			err := run(t, "--nohttps", tt.source)
+			dir := "var/lib/warewulf/chroots/" + tt.name
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+				assert.NoDirExists(t, env.GetPath(dir))
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
+			entries, err := os.ReadDir(env.GetPath(dir))
+			assert.NoError(t, err)
+			assert.Len(t, entries, 1, "only rootfs should remain")
+		})
+	}
+
+	t.Run("platform overrides environment", func(t *testing.T) {
+		env := testenv.New(t)
+		defer env.RemoveAll()
+		t.Setenv("WAREWULF_OCI_PLATFORM", "amd64")
+		dir := "var/lib/warewulf/chroots/node:list"
+		assert.ErrorContains(t, run(t, "--nohttps", uri+":list"), "no image found")
+		assert.NoDirExists(t, env.GetPath(dir))
+		assert.NoError(t, run(t, "--nohttps", "--platform", "arm64", uri+":list"))
+		assert.Equal(t, "shell", env.ReadFile(dir+"/rootfs/bin/sh"))
 	})
 }

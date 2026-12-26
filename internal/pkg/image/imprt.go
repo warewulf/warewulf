@@ -84,18 +84,16 @@ func GetSystemContext(noHttps bool, username string, password string, platform s
 	if !noHttps {
 		val, ok := os.LookupEnv("WAREWULF_OCI_NOHTTPS")
 		if ok {
-
 			noHttps, err = strconv.ParseBool(val)
 			if err != nil {
 				return nil, fmt.Errorf("while parsing insecure http option: %w", err)
 			}
-
 		}
-		// only set this if we want to disable, otherwise leave as undefined
-		if noHttps {
-			sCtx.DockerInsecureSkipTLSVerify = types.NewOptionalBool(true)
-		}
-		sCtx.OCIInsecureSkipTLSVerify = noHttps
+	}
+	// Leave registry TLS policy unchanged unless explicitly disabled.
+	if noHttps {
+		sCtx.DockerInsecureSkipTLSVerify = types.NewOptionalBool(true)
+		sCtx.OCIInsecureSkipTLSVerify = true
 	}
 	if username == "" {
 		username, _ = os.LookupEnv("WAREWULF_OCI_USERNAME")
