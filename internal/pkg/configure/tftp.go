@@ -35,6 +35,11 @@ func TFTP() (err error) {
 	if err != nil {
 		return
 	}
+	// MkdirAll keeps the mode of an existing directory, which a host overlay
+	// build may have created with the mode of the overlay's rootfs (#1991).
+	if err := os.Chmod(tftpdir, 0755); err != nil {
+		wwlog.Warn("could not set the mode of %s to 0755, booting may not work: %s", tftpdir, err)
+	}
 
 	if controller.Warewulf.GrubBoot() {
 		err := CopyShimGrub()

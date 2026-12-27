@@ -304,8 +304,9 @@ directory and enables the TFTP service.
   cluster network. Set to ``false`` when managing TFTP separately.
 
 * ``tftp:tftproot``: Identifies the local path being served by the managed TFTP
-  server. Warewulf creates a ``warewulf/`` subdirectory and copies iPXE and/or
-  GRUB bootloader files to this location depending on the server configuration.
+  server. Warewulf creates a ``warewulf/`` subdirectory, sets its mode to 0755
+  each time, and copies iPXE and/or GRUB bootloader files to this location
+  depending on the server configuration.
 
 * ``systemd name``: Identifies the systemd service that manages the TFTP
   service. Used during ``wwctl configure tftp`` to restart the service.

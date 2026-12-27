@@ -244,6 +244,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   including the setuid, setgid and sticky bits, instead of applying the umask
   to a new file (`0777` became `0755`) or keeping the mode of an overwritten
   one. #1417
+- `wwctl configure tftp` sets `$tftproot/warewulf` to mode 0755 when the
+  directory already exists. A host overlay build that ran first, such as
+  `wwctl configure dhcp` in v4.6.5 to v4.7.3, created it with mode 0750, so a
+  TFTP server that drops privileges, such as dnsmasq, could not serve iPXE.
+  #1991
 
 ### Dependencies
 
