@@ -202,6 +202,14 @@ warewulf
   the Warewulf server during configuration. (Host overlays are used to
   configure external services on the server. See :ref:`host-overlays`.)
 
+* ``warewulf:image compression``: Set to ``zstd`` to build a zstd copy of each
+  image in addition to the gzip copy, and have nodes use it. The server needs
+  ``zstd``, the image kernel needs zstd initramfs support, and two-stage boot
+  needs ``zstd`` and an up-to-date ``warewulf-dracut`` in the image (without
+  them it keeps using gzip). Run ``wwctl image build --all`` after changing it.
+  iPXE cannot decompress zstd, so with the ``imgextract`` method the kernel
+  decompresses the image instead. GRUB boot and overlays still use gzip.
+
 * ``warewulf:grubboot``: Controls whether iPXE (default) or GRUB is used as the
   bootloader for PXE boot. UEFI HTTP boot ignores this setting and follows
   ``warewulf:http boot`` instead. (See :ref:`HTTP boot`.)

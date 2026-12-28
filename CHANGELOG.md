@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- `warewulf:image compression: zstd` builds a zstd copy of each image, which
+  nodes download instead of the gzip copy to decompress it faster. #2475
 - The `wwinit` overlay accepts `channel` and `user-slot` IPMI tags on nodes
   and profiles to select the BMC LAN channel and user slot at boot. The
   defaults are channel 1 and slot 2. #824

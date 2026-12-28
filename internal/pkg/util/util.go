@@ -457,6 +457,24 @@ func compressTo(src string, dst string) error {
 	return nil
 }
 
+// compressZstdTo writes a zstd-compressed copy of src to dst using zstd.
+func compressZstdTo(src string, dst string) error {
+	compressor, err := exec.LookPath("zstd")
+	if err != nil {
+		return fmt.Errorf("image compression is set to zstd, but zstd is not installed: %w", err)
+	}
+	wwlog.Verbose("Using compressor program: %s", compressor)
+
+	var stderr strings.Builder
+	// --force: dst is the empty temporary file made by createTempFor
+	proc := exec.Command(compressor, "--quiet", "--force", "--threads=0", "-o", dst, src)
+	proc.Stderr = &stderr
+	if err := proc.Run(); err != nil {
+		return fmt.Errorf("unable to compress %s with %s: %w: %s", src, compressor, err, stderr.String())
+	}
+	return nil
+}
+
 // createTempFor creates an empty temporary file in the same directory as path,
 // so that it can later be renamed over path. The file takes the mode of
 // modeFrom if that exists, and otherwise 0666 less the umask.
@@ -490,7 +508,8 @@ func removeIfExists(path string) {
 	}
 }
 
-// BuildFsImage creates imagePath and imagePath.gz from rootfsPath. Both are
+// BuildFsImage creates imagePath and imagePath.gz from rootfsPath, and
+// imagePath.zst if zstd is true; otherwise any imagePath.zst is removed. All are
 // built as temporary files beside their destinations and renamed into place,
 // so an existing image is replaced only by a complete one. A rebuilt image
 // keeps the mode of the image it replaces, and imagePath.gz takes the mode of
@@ -502,6 +521,7 @@ func BuildFsImage(
 	include []string,
 	ignore []string,
 	ignore_xdev bool,
+	zstd bool,
 	format string,
 	cpio_args ...string,
 ) (err error) {
@@ -545,6 +565,27 @@ func BuildFsImage(
 	err = compressTo(tmpImage, tmpGz)
 	if err != nil {
 		return fmt.Errorf("failed to compress image for %s: %s: %w", name, imagePath+".gz", err)
+	}
+
+	if zstd {
+		tmpZst, err := createTempFor(imagePath+".zst", tmpImage)
+		if err != nil {
+			return fmt.Errorf("failed to compress image for %s: %w", name, err)
+		}
+		defer removeIfExists(tmpZst)
+
+		err = compressZstdTo(tmpImage, tmpZst)
+		if err != nil {
+			return fmt.Errorf("failed to compress image for %s: %s: %w", name, imagePath+".zst", err)
+		}
+		err = os.Rename(tmpZst, imagePath+".zst")
+		if err != nil {
+			return fmt.Errorf("failed to compress image for %s: %s: %w", name, imagePath+".zst", err)
+		}
+		wwlog.Info("Compressed image for %s: %s", name, imagePath+".zst")
+	} else {
+		// A copy left from an earlier build would be served in place of the new image.
+		removeIfExists(imagePath + ".zst")
 	}
 
 	// Rename the image last. Freshness checks look only at the image, so a

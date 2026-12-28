@@ -44,14 +44,22 @@ get_stage() {
         system)  uri="${base}/system/${hwaddr}" ;;
         runtime) uri="${base}/runtime/${hwaddr}" ;;
     esac
+    # Overlays are always gzip. The image is zstd if the server offers it
+    # and this initramfs can decompress it.
+    local compress="gz"
+    local decompress="gzip -d"
+    if [ "${stage}" = "image" ] && [ "$(getarg wwinit.compress)" = "zst" ] && command -v zstd >/dev/null; then
+        compress="zst"
+        decompress="zstd -dc"
+    fi
     (
         curl --fail --location --get ${localport} ${cacert_opt} \
             --retry 60 --retry-connrefused --retry-delay 1 \
             --data-urlencode "assetkey=${wwinit_assetkey}" \
             --data-urlencode "uuid=${wwinit_uuid}" \
-            --data-urlencode "compress=gz" \
+            --data-urlencode "compress=${compress}" \
             "${uri}" \
-        | gzip -d \
+        | ${decompress} \
         | cpio -ium --directory="${NEWROOT}"
     )
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 
+	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
@@ -18,9 +19,11 @@ func Build(name string, buildForce bool) error {
 		return fmt.Errorf("image does not exist: %s", name)
 	}
 
+	zstd := warewulfconf.Get().Warewulf.ImageZstd()
+
 	if !buildForce {
 		wwlog.Debug("Checking if there have been any updates to the image source directory")
-		if util.PathIsNewer(rootfsPath, imagePath) {
+		if util.PathIsNewer(rootfsPath, imagePath) && (!zstd || util.IsFile(imagePath+".zst")) {
 			wwlog.Info("Skipping (Image is current)")
 			return nil
 		}
@@ -44,6 +47,7 @@ func Build(name string, buildForce bool) error {
 		ignore,
 		// ignore cross-device files
 		true,
+		zstd,
 		"newc")
 
 	return err

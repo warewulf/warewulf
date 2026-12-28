@@ -85,7 +85,7 @@ func Test_BuildFsImage(t *testing.T) {
 		out := t.TempDir()
 		image := filepath.Join(out, "image.img")
 
-		require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, "newc"))
+		require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, false, "newc"))
 
 		f, err := os.Open(image)
 		require.NoError(t, err)
@@ -102,7 +102,7 @@ func Test_BuildFsImage(t *testing.T) {
 		require.NoError(t, os.WriteFile(image, []byte("old image"), 0o600))
 		require.NoError(t, os.WriteFile(image+".gz", []byte("old compressed image"), 0o644))
 
-		require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, "newc"))
+		require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, false, "newc"))
 
 		f, err := os.Open(image)
 		require.NoError(t, err)
@@ -129,7 +129,7 @@ func Test_BuildFsImage_FailureKeepsExisting(t *testing.T) {
 	require.NoError(t, os.WriteFile(image, []byte("old image"), 0o644))
 	require.NoError(t, os.WriteFile(image+".gz", []byte("old compressed image"), 0o644))
 
-	err = util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, "newc")
+	err = util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, false, "newc")
 	assert.ErrorContains(t, err, "failed to compress image")
 
 	data, err := os.ReadFile(image)
@@ -138,5 +138,30 @@ func Test_BuildFsImage_FailureKeepsExisting(t *testing.T) {
 	data, err = os.ReadFile(image + ".gz")
 	require.NoError(t, err)
 	assert.Equal(t, "old compressed image", string(data))
+	assertOnlyFiles(t, out, "image.img", "image.img.gz")
+}
+
+func Test_BuildFsImage_Zstd(t *testing.T) {
+	zstd, err := exec.LookPath("zstd")
+	if err != nil {
+		t.Skip("zstd is not installed")
+	}
+	rootfs := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(rootfs, "new"), []byte("new"), 0o644))
+	out := t.TempDir()
+	image := filepath.Join(out, "image.img")
+
+	require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, true, "newc"))
+	assertOnlyFiles(t, out, "image.img", "image.img.gz", "image.img.zst")
+	assertMode(t, defaultMode(t), image+".zst")
+
+	want, err := os.ReadFile(image)
+	require.NoError(t, err)
+	got, err := exec.Command(zstd, "-dc", image+".zst").Output()
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	// building without zstd must not leave the old copy to be served
+	require.NoError(t, util.BuildFsImage("test", rootfs, image, []string{"*"}, nil, false, false, "newc"))
 	assertOnlyFiles(t, out, "image.img", "image.img.gz")
 }

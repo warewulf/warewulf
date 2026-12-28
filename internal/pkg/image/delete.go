@@ -66,6 +66,9 @@ func DeleteImage(name string) error {
 		errImg := os.Remove(imageFile)
 		wwlog.Verbose("removing %s for image %s", imageFile+".gz", name)
 		errGz := os.Remove(imageFile + ".gz")
+		if err := os.Remove(imageFile + ".zst"); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("problem deleting %s for image %s: %w", imageFile+".zst", name, err)
+		}
 		if errImg != nil {
 			return fmt.Errorf("problem deleting %s for image %s: %w", imageFile, name, errImg)
 		}
