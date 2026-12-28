@@ -16,6 +16,7 @@ type templateVars struct {
 	Id            string
 	Cluster       string
 	ImageName     string
+	ImageCompress string // "gz" or "zst": compression to request for the image
 	Ipxe          string
 	Hwaddr        string
 	Ipaddr        string

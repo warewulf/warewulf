@@ -250,7 +250,7 @@ func parseRequest(req *http.Request) (parsedRequest, error) {
 
 	if len(req.URL.Query()["compress"]) > 0 {
 		ret.compress = req.URL.Query()["compress"][0]
-		if ret.compress != "" && ret.compress != "gz" {
+		if ret.compress != "" && ret.compress != "gz" && ret.compress != "zst" {
 			return ret, errors.New("unsupported compression: " + ret.compress)
 		}
 	}

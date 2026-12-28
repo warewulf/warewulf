@@ -15,6 +15,7 @@ import (
 
 	"github.com/Masterminds/sprig/v3"
 	warewulfconf "github.com/warewulf/warewulf/internal/pkg/config"
+	"github.com/warewulf/warewulf/internal/pkg/image"
 	"github.com/warewulf/warewulf/internal/pkg/kernel"
 	"github.com/warewulf/warewulf/internal/pkg/node"
 	"github.com/warewulf/warewulf/internal/pkg/util"
@@ -56,6 +57,13 @@ func buildTemplateVars(conf *warewulfconf.WarewulfYaml, rinfo parsedRequest, rem
 		wwlog.Error("Could not parse request IP address: %s", rinfo.ipaddr)
 	}
 
+	// Ask a node for zstd only if the image was built with it.
+	imageCompress := "gz"
+	if conf.Warewulf.ImageZstd() && remoteNode.ImageName != "" &&
+		util.IsFile(image.ImageFile(remoteNode.ImageName)+".zst") {
+		imageCompress = "zst"
+	}
+
 	return &templateVars{
 		Id:            remoteNode.Id(),
 		Cluster:       remoteNode.ClusterName,
@@ -69,6 +77,7 @@ func buildTemplateVars(conf *warewulfconf.WarewulfYaml, rinfo parsedRequest, rem
 		Hostname:      remoteNode.Id(),
 		Hwaddr:        rinfo.hwaddr,
 		ImageName:     remoteNode.ImageName,
+		ImageCompress: imageCompress,
 		Ipxe:          remoteNode.Ipxe,
 		KernelArgs:    kernelArgs,
 		KernelVersion: kernelVersion,
@@ -143,8 +152,8 @@ func sendResponse(w http.ResponseWriter, req *http.Request, dir string, stageFil
 			wwlog.Info("send %s -> %s", stageFile, ctx.remoteNode.Id())
 
 		} else {
-			if ctx.rinfo.compress == "gz" {
-				stageFile += ".gz"
+			if ctx.rinfo.compress == "gz" || ctx.rinfo.compress == "zst" {
+				stageFile += "." + ctx.rinfo.compress
 
 				if !util.IsFile(stageFile) {
 					wwlog.Error("unprepared for compressed version of file %s",

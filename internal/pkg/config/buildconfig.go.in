@@ -58,6 +58,13 @@ type WarewulfConf struct {
 	GrubBootP          *bool         `yaml:"grubboot,omitempty" default:"false"`
 	HTTPBootP          string        `yaml:"http boot,omitempty" default:"grub"`
 	SystemdName        string        `yaml:"systemd name,omitempty"`
+	ImageCompression   string        `yaml:"image compression,omitempty"`
+}
+
+// ImageZstd reports whether images are also compressed with zstd. gzip
+// copies are always built, for clients that cannot decompress zstd.
+func (conf WarewulfConf) ImageZstd() bool {
+	return conf.ImageCompression == "zstd"
 }
 
 // Secure is an alias for SecureRuntime.

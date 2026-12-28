@@ -977,6 +977,8 @@ func BuildOverlay(nodeConf node.Node, allNodes []node.Node, context string, over
 		[]string{},
 		// ignore cross-device files
 		true,
+		// overlays are small; gzip only
+		false,
 		"newc")
 
 	return err
