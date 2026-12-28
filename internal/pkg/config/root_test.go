@@ -289,7 +289,7 @@ api:
 			err := conf.Parse([]byte(tt.input), false)
 			assert.NoError(t, err)
 			removePaths(conf)
-			result, err := conf.Dump()
+			result, _, err := conf.Dump()
 			assert.NoError(t, err)
 			assert.YAMLEq(t, tt.result, string(result))
 		})
@@ -490,7 +490,7 @@ func TestParseInterface(t *testing.T) {
 	assert.NoError(t, conf.Parse(input, true))
 	assert.Equal(t, "lo", conf.Interface)
 	assert.Equal(t, "lo", conf.Interface6)
-	dump, err := conf.Dump()
+	dump, _, err := conf.Dump()
 	assert.NoError(t, err)
 	assert.NotContains(t, string(dump), "interface")
 
@@ -553,4 +553,49 @@ func TestHTTPBoot(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDumpComments(t *testing.T) {
+	conf := New()
+	assert.NoError(t, conf.Parse([]byte(`# Site warewulf.conf
+
+ipaddr: 10.0.0.1 # head node
+warewulf:
+  # keep this off until GRUB is signed
+  grubboot: false
+dhcp:
+  # ranges for rack 1
+  range start: 10.0.1.1
+  range end: 10.0.1.255
+`), false))
+	out, _, err := conf.Dump()
+	assert.NoError(t, err)
+	for _, want := range []string{
+		"# Site warewulf.conf\n\nipaddr: 10.0.0.1 # head node\n",
+		"  # keep this off until GRUB is signed\n  grubboot: false\n",
+		"  # ranges for rack 1\n  range start: 10.0.1.1\n",
+	} {
+		assert.Contains(t, string(out), want)
+	}
+}
+
+func TestDumpCommentsOnly(t *testing.T) {
+	conf := New()
+	assert.NoError(t, conf.Parse([]byte("# site notes\n# managed by ops\n"), false))
+	out, _, err := conf.Dump()
+	assert.NoError(t, err)
+	assert.Regexp(t, "^# site notes\n# managed by ops\n\n", string(out))
+}
+
+func TestDumpWithoutCommentsUnchanged(t *testing.T) {
+	data, err := os.ReadFile("../../../etc/warewulf.conf")
+	assert.NoError(t, err)
+	conf := New()
+	assert.NoError(t, conf.Parse(data, false))
+	withDoc, _, err := conf.Dump()
+	assert.NoError(t, err)
+	conf.doc = nil
+	withoutDoc, _, err := conf.Dump()
+	assert.NoError(t, err)
+	assert.Equal(t, string(withoutDoc), string(withDoc))
 }

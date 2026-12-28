@@ -19,7 +19,7 @@ var (
 )
 
 func init() {
-	baseCmd.PersistentFlags().BoolVar(&NoHeader, "noheader", false, "Do not print header")
+	baseCmd.PersistentFlags().BoolVar(&NoHeader, "noheader", false, "Do not print the field template")
 }
 
 // GetRootCommand returns the root cobra.Command for the application.

@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
@@ -596,6 +596,17 @@ func ByteToString(b int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
+// HashFilePath returns the SHA-256 hash of the file at path. Unlike
+// HashFile, it sees a file that has been replaced, as some editors do.
+func HashFilePath(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+	return HashFile(file)
+}
+
 func HashFile(file *os.File) (string, error) {
 	if prevOffset, err := file.Seek(0, 0); err != nil {
 		return "", err
@@ -613,9 +624,16 @@ func HashFile(file *os.File) (string, error) {
 
 func EncodeYaml(data interface{}) ([]byte, error) {
 	buf := new(bytes.Buffer)
-	encoder := yaml.NewEncoder(buf)
-	encoder.SetIndent(2)
-	err := encoder.Encode(data)
+	// Write long values on one line, as yaml.v3 did, rather than at the
+	// 80 columns of WithV3Defaults.
+	dumper, err := yaml.NewDumper(buf, yaml.WithV3Defaults(), yaml.WithIndent(2), yaml.WithLineWidth(-1))
+	if err != nil {
+		return nil, err
+	}
+	if err := dumper.Dump(data); err != nil {
+		return nil, err
+	}
+	err = dumper.Close()
 	return buf.Bytes(), err
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/warewulf/warewulf/internal/pkg/util"
 	"github.com/warewulf/warewulf/internal/pkg/wwtype"
+	"go.yaml.in/yaml/v4"
 )
 
 func init() {
@@ -23,6 +24,10 @@ Structure of which goes to disk
 type NodesYaml struct {
 	NodeProfiles map[string]*Profile `yaml:"nodeprofiles"`
 	Nodes        map[string]*Node    `yaml:"nodes"`
+
+	// doc is the document as parsed from disk. Dump writes its comments
+	// back. It is nil when there is no parsed document.
+	doc *yaml.Node
 }
 
 /*

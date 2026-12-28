@@ -249,7 +249,7 @@ nodes: {}
 			}
 			config, configErr := node.New()
 			assert.NoError(t, configErr)
-			dumpBytes, _ := config.Dump()
+			dumpBytes, _, _ := config.Dump()
 			assert.YAMLEq(t, tt.outDb, string(dumpBytes))
 		})
 	}

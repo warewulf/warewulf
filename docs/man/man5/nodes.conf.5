@@ -16,6 +16,10 @@ be useful, the internal structure of the file is subject to change
 without notice between Warewulf versions. The recommended and only
 supported mechanism for updating \fBnodes.conf\fP is via
 \fBwwctl(1)\fP.
+.LP
+Comments in \fBnodes.conf\fP are kept when \fBwwctl(1)\fP writes the
+file. A comment stays with the node, profile, or field it is written
+above or beside, and is removed along with a deleted node or profile.
 
 .SH SEE ALSO
 

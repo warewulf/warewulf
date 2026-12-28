@@ -65,11 +65,14 @@ func UpgradeNodesConf(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	upgraded := legacy.Upgrade(retainLegacyHostOverlay)
+	upgradedYaml, dropped, err := upgraded.Dump()
+	if err != nil {
+		return err
+	}
+	for _, comment := range dropped {
+		wwlog.Warn("comment not carried over: %s", comment)
+	}
 	if outputPath == "-" {
-		upgradedYaml, err := upgraded.Dump()
-		if err != nil {
-			return err
-		}
 		fmt.Print(string(upgradedYaml))
 		return nil
 	} else {

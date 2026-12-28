@@ -5,8 +5,8 @@ import (
 	"os"
 
 	"github.com/pkg/errors"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
 
 	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )

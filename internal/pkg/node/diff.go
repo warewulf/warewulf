@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/warewulf/warewulf/internal/pkg/hostlist"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Change is a single field-level difference.
