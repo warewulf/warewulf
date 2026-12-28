@@ -27,7 +27,7 @@ require (
 	github.com/opencontainers/selinux v1.15.1
 	github.com/opencontainers/umoci v0.6.0
 	github.com/pkg/errors v0.9.1
-	github.com/siderolabs/go-smbios v0.3.3
+	github.com/siderolabs/go-smbios v0.3.5
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/swaggest/openapi-go v0.2.61
