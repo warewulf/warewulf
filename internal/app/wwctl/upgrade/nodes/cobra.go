@@ -10,6 +10,7 @@ import (
 	"github.com/warewulf/warewulf/internal/pkg/config"
 	"github.com/warewulf/warewulf/internal/pkg/upgrade"
 	"github.com/warewulf/warewulf/internal/pkg/util"
+	"github.com/warewulf/warewulf/internal/pkg/wwlog"
 )
 
 var (
@@ -74,6 +75,12 @@ func UpgradeNodesConf(cmd *cobra.Command, args []string) error {
 	legacy, err := upgrade.ParseNodes(data)
 	if err != nil {
 		return err
+	}
+	if outputPath == "-" {
+		// The upgraded nodes.conf is written to stdout, so informational
+		// messages must not be mixed into it.
+		defer wwlog.SetLogWriterInfo(os.Stdout)
+		wwlog.SetLogWriterInfo(os.Stderr)
 	}
 	upgraded := legacy.Upgrade(addDefaults, replaceOverlays, warewulfConf)
 	if outputPath == "-" {
