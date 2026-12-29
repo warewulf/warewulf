@@ -323,7 +323,10 @@ paths:
    /usr/share/GeoIP
 
 ``/etc/warewulf/excludes`` supports the patterns implemented by `filepath.Match
-<https://pkg.go.dev/path/filepath#Match>`_.
+<https://pkg.go.dev/path/filepath#Match>`_. Patterns are matched against the full
+path within the image, and apply to files, symlinks, and directories, including
+those at the top level of the image. Excluding a directory also excludes its
+contents.
 
 Exit Script
 -----------
