@@ -46,6 +46,7 @@ func Test_FindFiles(t *testing.T) {
 func Test_FindFilterFiles(t *testing.T) {
 	tests := map[string]struct {
 		createFiles []string
+		createLinks []string
 		include     []string
 		exclude     []string
 		findFiles   []string
@@ -76,6 +77,13 @@ func Test_FindFilterFiles(t *testing.T) {
 			exclude:     []string{"test1/*2", "test2"},
 			findFiles:   []string{"test1", "test1/test1"},
 		},
+		"excluded files and symlinks at the top level": {
+			createFiles: []string{"test1", "test2", "test3/test1"},
+			createLinks: []string{"link1", "link2"},
+			include:     []string{"*"},
+			exclude:     []string{"/test1", "/link1"},
+			findFiles:   []string{"link2", "test2", "test3", "test3/test1"},
+		},
 	}
 
 	for name, tt := range tests {
@@ -85,6 +93,9 @@ func Test_FindFilterFiles(t *testing.T) {
 			env.MkdirAll("/test")
 			for _, file_ := range tt.createFiles {
 				env.CreateFile(filepath.Join("/test", file_))
+			}
+			for _, link := range tt.createLinks {
+				env.Symlink("test3", filepath.Join("/test", link))
 			}
 
 			files, err := util.FindFilterFiles(env.GetPath("/test"), tt.include, tt.exclude, true)

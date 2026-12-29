@@ -212,6 +212,16 @@ func FindFilterFiles(
 		dev = pathStat.Sys().(*syscall.Stat_t).Dev
 	}
 
+	isIgnored := func(relPath string) bool {
+		for _, ignoredPattern := range ignorePattern {
+			if ignored, _ := filepath.Match(ignoredPattern, relPath); ignored {
+				wwlog.Debug("Ignored %s due to pattern %s", relPath, ignoredPattern)
+				return true
+			}
+		}
+		return false
+	}
+
 	for _, inc := range globedInclude {
 		wwlog.Debug("Processing include pattern: %s", inc)
 		stat, err := os.Lstat(inc)
@@ -246,14 +256,11 @@ func FindFilterFiles(
 					return nil
 				}
 
-				for _, ignoredPattern := range ignorePattern {
-					if ignored, _ := filepath.Match(ignoredPattern, relPath); ignored {
-						wwlog.Debug("Ignored %s due to pattern %s", relPath, ignoredPattern)
-						if info.IsDir() {
-							return filepath.SkipDir
-						}
-						return nil
+				if isIgnored(relPath) {
+					if info.IsDir() {
+						return filepath.SkipDir
 					}
+					return nil
 				}
 
 				ofiles = append(ofiles, relPath)
@@ -269,7 +276,9 @@ func FindFilterFiles(
 				wwlog.Warn("Error computing relative path for %s: %v", inc, relErr)
 				return ofiles, relErr
 			}
-			ofiles = append(ofiles, relPath)
+			if !isIgnored(relPath) {
+				ofiles = append(ofiles, relPath)
+			}
 		}
 	}
 
