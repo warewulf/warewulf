@@ -3,7 +3,7 @@ module github.com/warewulf/warewulf
 go 1.26.10
 
 require (
-	dario.cat/mergo v1.0.2
+	dario.cat/mergo v1.1.0
 	github.com/Masterminds/sprig/v3 v3.3.0
 	github.com/apptainer/sif/v2 v2.26.0
 	github.com/cavaliergopher/cpio v1.0.1
